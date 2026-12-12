@@ -28,9 +28,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import com.formdev.flatlaf.FlatClientProperties;
 
 import com.github.lrsegura.hybridworkcalendar.config.ScheduleConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
@@ -42,6 +45,7 @@ import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
  * configuration file lives in a temporary directory; persistence itself is covered by
  * {@link MainPanelPersistenceTest}.
  */
+@ExtendWith(FlatLafExtension.class)
 class MainPanelTest {
 
     /** Friday, December 11, 2026, at noon UTC. */
@@ -171,16 +175,21 @@ class MainPanelTest {
         }
 
         @Test
-        @DisplayName("Generate is highlighted as the primary action only while it is enabled")
-        void generateIsPrimaryWhileEnabled() {
-            assertNotEquals(CalendarStyle.PRIMARY_BUTTON_BACKGROUND,
-                    onEdt(() -> panel.getGenerateButton().getBackground()), "disabled without a selection");
+        @DisplayName("Generate is styled by the theme as the primary action and Reset as a secondary one")
+        void generateIsPrimaryAction() {
+            assertAll(
+                    () -> assertEquals(CalendarStyle.STYLE_PRIMARY_BUTTON, onEdt(() -> panel.getGenerateButton()
+                            .getClientProperty(FlatClientProperties.STYLE_CLASS))),
+                    () -> assertEquals(CalendarStyle.STYLE_SECONDARY_BUTTON, onEdt(() -> panel.getResetButton()
+                            .getClientProperty(FlatClientProperties.STYLE_CLASS))));
             selectWeek(WEEK_OF_DECEMBER_13);
             assertAll(
-                    () -> assertEquals(CalendarStyle.PRIMARY_BUTTON_BACKGROUND,
+                    () -> assertEquals(CalendarStyle.color(CalendarStyle.ACCENT),
                             onEdt(() -> panel.getGenerateButton().getBackground())),
-                    () -> assertEquals(CalendarStyle.PRIMARY_BUTTON_TEXT,
-                            onEdt(() -> panel.getGenerateButton().getForeground())));
+                    () -> assertEquals(CalendarStyle.color(CalendarStyle.PRIMARY_BUTTON_TEXT),
+                            onEdt(() -> panel.getGenerateButton().getForeground())),
+                    () -> assertNotEquals(CalendarStyle.color(CalendarStyle.ACCENT),
+                            onEdt(() -> panel.getResetButton().getBackground())));
         }
 
         @Test
@@ -291,7 +300,7 @@ class MainPanelTest {
                     () -> assertEquals(applied, onEdt(panel::getActiveSchedule)),
                     () -> assertEquals(colorsBefore, shownWorkModes()),
                     () -> assertEquals(expectedMessage, onEdt(panel::getStatusText)),
-                    () -> assertEquals(CalendarStyle.STATUS_ERROR_TEXT, onEdt(panel::getStatusColor)));
+                    () -> assertEquals(CalendarStyle.color(CalendarStyle.STATUS_ERROR_TEXT), onEdt(panel::getStatusColor)));
         }
 
         @Test
@@ -384,7 +393,7 @@ class MainPanelTest {
             assertAll(
                     () -> assertEquals(1, cells.stream().filter(DayCell::isToday).count()),
                     () -> assertTrue(cells.stream().filter(DayCell::isNonWorkingDay)
-                            .allMatch(cell -> CalendarStyle.NON_WORKING_DAY_BACKGROUND.equals(cell.getBackground()))));
+                            .allMatch(cell -> CalendarStyle.color(CalendarStyle.NON_WORKING_DAY_BACKGROUND).equals(cell.getBackground()))));
         }
     }
 
@@ -456,8 +465,8 @@ class MainPanelTest {
         List<DayCell> cells = onEdt(() -> panel.getCalendarPanel().getCells());
         for (DayCell cell : cells) {
             assertNull(cell.getWorkMode(), cell.getDate()::toString);
-            assertFalse(CalendarStyle.REMOTE_BACKGROUND.equals(cell.getBackground())
-                    || CalendarStyle.ON_SITE_BACKGROUND.equals(cell.getBackground()), cell.getDate()::toString);
+            assertFalse(CalendarStyle.color(CalendarStyle.REMOTE_BACKGROUND).equals(cell.getBackground())
+                    || CalendarStyle.color(CalendarStyle.ON_SITE_BACKGROUND).equals(cell.getBackground()), cell.getDate()::toString);
         }
     }
 
@@ -467,7 +476,7 @@ class MainPanelTest {
             LocalDate date = cell.getDate();
             if (CalendarMonth.isWeekend(date)) {
                 assertNull(cell.getWorkMode(), date::toString);
-                assertEquals(CalendarStyle.NON_WORKING_DAY_BACKGROUND, cell.getBackground(), date::toString);
+                assertEquals(CalendarStyle.color(CalendarStyle.NON_WORKING_DAY_BACKGROUND), cell.getBackground(), date::toString);
             } else {
                 WorkMode expected = schedule.getWorkMode(date);
                 assertEquals(expected, cell.getWorkMode(), date::toString);

@@ -34,6 +34,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.github.lrsegura.hybridworkcalendar.config.ScheduleConfigStore;
@@ -45,6 +46,7 @@ import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
  * Headless checks of how the window content saves and restores the cycle. Every test uses its own
  * temporary configuration file, never the real one in the user's home.
  */
+@ExtendWith(FlatLafExtension.class)
 class MainPanelPersistenceTest {
 
     /** Friday, December 11, 2026, at noon UTC. */
@@ -106,7 +108,7 @@ class MainPanelPersistenceTest {
         MainPanel panel = start();
         assertAll(
                 () -> assertTrue(onEdt(panel::getStatusText).startsWith("Could not create the configuration file")),
-                () -> assertEquals(CalendarStyle.STATUS_ERROR_TEXT, onEdt(panel::getStatusColor)),
+                () -> assertEquals(CalendarStyle.color(CalendarStyle.STATUS_ERROR_TEXT), onEdt(panel::getStatusColor)),
                 () -> assertNull(onEdt(panel::getActiveSchedule)),
                 () -> assertEquals(YearMonth.of(2026, 12), onEdt(panel::getVisibleMonth).getYearMonth()));
     }
@@ -163,7 +165,7 @@ class MainPanelPersistenceTest {
         assertAll(
                 () -> assertTrue(onEdt(panel::getStatusText).contains("must be a Sunday"),
                         () -> onEdt(panel::getStatusText)),
-                () -> assertEquals(CalendarStyle.STATUS_ERROR_TEXT, onEdt(panel::getStatusColor)),
+                () -> assertEquals(CalendarStyle.color(CalendarStyle.STATUS_ERROR_TEXT), onEdt(panel::getStatusColor)),
                 () -> assertNull(onEdt(panel::getActiveSchedule)),
                 () -> assertNull(onEdt(panel::getSelectedWeekStart)),
                 () -> assertEquals(3, onEdt(() -> panel.getRemoteWeeksSpinner().getValue())),
@@ -230,7 +232,7 @@ class MainPanelPersistenceTest {
                 () -> assertTrue(onEdt(panel::getStatusText).startsWith("Could not save the cycle ("),
                         () -> onEdt(panel::getStatusText)),
                 () -> assertTrue(onEdt(panel::getStatusText).endsWith("The previous cycle is still active.")),
-                () -> assertEquals(CalendarStyle.STATUS_ERROR_TEXT, onEdt(panel::getStatusColor)),
+                () -> assertEquals(CalendarStyle.color(CalendarStyle.STATUS_ERROR_TEXT), onEdt(panel::getStatusColor)),
                 () -> assertEquals(previous, onEdt(panel::getActiveSchedule)),
                 () -> assertTrue(onEdt(panel::getActiveCycleText).contains("3 remote weeks + 1 on-site week")));
         assertCellsMatch(panel, previous);

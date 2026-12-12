@@ -17,7 +17,9 @@ accounts or synchronization.
 - A graphical desktop to run the application (verified on Linux; the code uses only portable Java
   APIs, but Windows and macOS have not been tested)
 
-There are no runtime dependencies besides the JDK. JUnit is used for tests only.
+The only runtime dependency is [FlatLaf](https://www.formdev.com/flatlaf/) 3.8, which gives the
+interface its look; the build bundles it into the executable JAR, so running the application needs
+only the JDK. JUnit is used for tests only.
 
 ## Build and test
 
@@ -26,8 +28,11 @@ mvn clean verify
 ```
 
 This compiles the code, runs all automated tests and builds
-`target/hybrid-work-calendar-0.1.0-SNAPSHOT.jar`. The build fails early with a clear message if it
-is not run on JDK 25 or newer. Tests run headless (`java.awt.headless=true`), never open windows,
+`target/hybrid-work-calendar-0.1.0-SNAPSHOT.jar`, a self-contained executable JAR that includes
+FlatLaf (the Maven Shade plugin also leaves the JAR without dependencies as
+`target/original-hybrid-work-calendar-0.1.0-SNAPSHOT.jar`). Once Maven has downloaded the
+dependencies, later builds also work offline (`mvn -o clean verify`). The build fails early with a
+clear message if it is not run on JDK 25 or newer. Tests run headless (`java.awt.headless=true`), never open windows,
 and never touch your real configuration: every file test uses a temporary directory.
 
 To run only the tests:
@@ -44,11 +49,28 @@ After building:
 java -jar target/hybrid-work-calendar-0.1.0-SNAPSHOT.jar
 ```
 
-or, from the compiled classes:
+or, from the compiled classes, with FlatLaf from the local Maven repository:
 
 ```bash
-java -cp target/classes com.github.lrsegura.hybridworkcalendar.Main
+java -cp target/classes:$HOME/.m2/repository/com/formdev/flatlaf/3.8/flatlaf-3.8.jar com.github.lrsegura.hybridworkcalendar.Main
 ```
+
+(on Windows, separate the classpath entries with `;` instead of `:`).
+
+The application starts with FlatLaf Light. If the look and feel or its theme resources cannot be
+loaded, it reports the error in a dialog and on the standard error output, and exits with status 1.
+
+### Display scaling
+
+FlatLaf follows the scale factor of the desktop. To force one, for example on Linux desktops that
+do not report it, start the application with `-Dflatlaf.uiScale`:
+
+```bash
+java -Dflatlaf.uiScale=1.5 -jar target/hybrid-work-calendar-0.1.0-SNAPSHOT.jar
+```
+
+Window sizes grow with the scale factor (the initial size is 1000×760 and the minimum 720×560 at
+100%), but never beyond the usable screen area.
 
 ## Usage
 
@@ -63,8 +85,8 @@ java -cp target/classes com.github.lrsegura.hybridworkcalendar.Main
    Sunday always stay neutral gray.
 4. Changing the spinners or the selected week has no effect, and is not saved, until you press
    **Generate** again. Generating again replaces the cycle for every date.
-5. Use `<` and `>` to change month and **Today** to return to the current month. Navigation keeps
-   the selection and is never saved.
+5. Use the arrow buttons on either side of the month to change month and **Today** to return to
+   the current month. Navigation keeps the selection and is never saved.
 6. **Reset** saves the state without a cycle, then removes the cycle and the selection, restores
    3×1 and returns to the current month.
 
@@ -161,11 +183,27 @@ src/main/java/com/github/lrsegura/hybridworkcalendar/
 ├── Main.java    Entry point; opens the window on the Event Dispatch Thread
 ├── domain/      Cycle calculation and month dates, without Swing or file I/O
 ├── config/      Reading and writing the configuration file, without Swing
-└── ui/          Swing window, calendar grid and controls
+└── ui/          Swing window, calendar grid, controls and the FlatLaf appearance
+
+src/main/resources/com/github/lrsegura/hybridworkcalendar/ui/theme/
+├── FlatLaf.properties       Shapes, sizes, typography and style classes shared by every theme
+└── FlatLightLaf.properties  Colors of the light theme
 ```
+
+The look of the application lives in these two theme files, which FlatLaf loads on top of its own
+defaults; the Java code only refers to their keys and style classes. They are unrelated to the user
+configuration file.
 
 `SPECIFICATION.md` describes the requirements and `AGENTS.md` the development conventions.
 
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+### Third-party software
+
+The executable JAR bundles [FlatLaf](https://github.com/JFormDesigner/FlatLaf)
+(Copyright FormDev Software), licensed under the
+[Apache License, Version 2.0](https://www.apache.org/licenses/LICENSE-2.0). The JAR keeps its license
+as `META-INF/LICENSE`, the license of this project as `META-INF/LICENSE-hybrid-work-calendar.txt`, and
+a `META-INF/NOTICE` that describes both.
