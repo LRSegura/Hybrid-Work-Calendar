@@ -127,7 +127,7 @@ class MainPanelPersistenceTest {
                 () -> assertEquals(2, onEdt(() -> panel.getRemoteWeeksSpinner().getValue())),
                 () -> assertEquals(2, onEdt(() -> panel.getOnSiteWeeksSpinner().getValue())),
                 () -> assertEquals("2", onEdt(() -> textOf(panel.getRemoteWeeksSpinner()))),
-                () -> assertEquals("Selected week: Jan 5 – Jan 11, 2025", onEdt(panel::getSelectedWeekText)),
+                () -> assertEquals("Jan 5 – Jan 11, 2025", onEdt(panel::getSelectedWeekText)),
                 () -> assertEquals(YearMonth.of(2026, 12), onEdt(panel::getVisibleMonth).getYearMonth()),
                 () -> assertEquals("Restored the saved cycle.", onEdt(panel::getStatusText)),
                 () -> assertTrue(onEdt(() -> panel.getGenerateButton().isEnabled())));

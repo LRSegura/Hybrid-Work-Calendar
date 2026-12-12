@@ -37,10 +37,30 @@ final class CalendarStyle {
     static final Color STATUS_INFO_TEXT = new Color(0x424242);
     static final Color STATUS_ERROR_TEXT = new Color(0xB00020);
 
+    // Sections above the calendar: white cards with a light outline. Every text color keeps at
+    // least 4.5:1 contrast on white and on the field background.
+    static final Color SECTION_BACKGROUND = Color.WHITE;
+    static final Color SECTION_BORDER = new Color(0xD5DCE5);
+    static final Color SECTION_TITLE_TEXT = new Color(0x263348);
+    static final Color FIELD_CAPTION_TEXT = new Color(0x566577);
+    static final Color FIELD_BACKGROUND = new Color(0xF8FBFF);
+    static final Color FIELD_BORDER = new Color(0xC3CDDA);
+    static final Color VALUE_TEXT = new Color(0x28394E);
+    static final Color SECONDARY_TEXT = new Color(0x5F6D7E);
+    static final Color ACTIVE_CYCLE_INDICATOR = new Color(0x2E8A5F);
+    static final Color NO_CYCLE_INDICATOR = new Color(0x9AA5B1);
+    // White on this blue is 5.9:1.
+    static final Color PRIMARY_BUTTON_BACKGROUND = new Color(0x2E65A9);
+    static final Color PRIMARY_BUTTON_TEXT = Color.WHITE;
+
     static final float DAY_FONT_SIZE = 18f;
     static final float MODE_FONT_SIZE = 12f;
     static final float HEADER_FONT_SIZE = 14f;
     static final float MONTH_FONT_SIZE = 20f;
+    static final float SECTION_TITLE_FONT_SIZE = 15f;
+    static final float FIELD_CAPTION_FONT_SIZE = 11f;
+    static final float FIELD_VALUE_FONT_SIZE = 14f;
+    static final float NAVIGATION_ARROW_FONT_SIZE = 18f;
 
     private CalendarStyle() {
     }
