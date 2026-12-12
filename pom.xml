@@ -96,6 +96,12 @@
         <plugin>
           <artifactId>maven-jar-plugin</artifactId>
           <version>3.5.1</version>
+          <configuration>
+            <!-- Shade replaces the main JAR with the shaded one. Without forcing,
+                 a build without clean reuses that JAR as "up to date" and shades
+                 it again, failing on duplicate entries. -->
+            <forceCreation>true</forceCreation>
+          </configuration>
         </plugin>
         <plugin>
           <artifactId>maven-shade-plugin</artifactId>
