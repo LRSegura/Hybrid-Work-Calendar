@@ -3,6 +3,7 @@ package com.github.lrsegura.hybridworkcalendar.ui;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.onEdt;
@@ -81,8 +82,9 @@ class MainPanelTest {
                     () -> assertEquals(1, onEdt(() -> panel.getOnSiteWeeksSpinner().getValue())),
                     () -> assertNull(onEdt(panel::getSelectedWeekStart)),
                     () -> assertNull(onEdt(panel::getActiveSchedule)),
-                    () -> assertEquals("Selected week: None", onEdt(panel::getSelectedWeekText)),
+                    () -> assertEquals("Click a week in the calendar", onEdt(panel::getSelectedWeekText)),
                     () -> assertEquals("Active cycle: None", onEdt(panel::getActiveCycleText)),
+                    () -> assertEquals("No active cycle", onEdt(panel::getActiveCycleSummaryText)),
                     () -> assertFalse(onEdt(() -> panel.getGenerateButton().isEnabled())),
                     () -> assertNoWorkColors());
         }
@@ -109,7 +111,7 @@ class MainPanelTest {
             selectWeek(WEEK_OF_DECEMBER_13);
             assertAll(
                     () -> assertTrue(onEdt(() -> panel.getGenerateButton().isEnabled())),
-                    () -> assertEquals("Selected week: Dec 13 – Dec 19, 2026", onEdt(panel::getSelectedWeekText)),
+                    () -> assertEquals("Dec 13 – Dec 19, 2026", onEdt(panel::getSelectedWeekText)),
                     () -> assertEquals("Press Generate to apply the cycle.", onEdt(panel::getStatusText)),
                     () -> assertNull(onEdt(panel::getActiveSchedule)),
                     () -> assertNoWorkColors());
@@ -137,6 +139,7 @@ class MainPanelTest {
             assertAll(
                     () -> assertEquals("Active cycle: 2 remote weeks + 2 on-site weeks, starting with the week of "
                             + "Dec 13 – Dec 19, 2026", onEdt(panel::getActiveCycleText)),
+                    () -> assertEquals("Active: 2 remote + 2 on-site", onEdt(panel::getActiveCycleSummaryText)),
                     () -> assertEquals("Calendar generated and saved.", onEdt(panel::getStatusText)));
         }
 
@@ -149,6 +152,35 @@ class MainPanelTest {
             assertCellsMatch(onEdt(panel::getActiveSchedule));
             assertEquals("Active cycle: 3 remote weeks + 1 on-site week, starting with the week of "
                     + "Dec 13 – Dec 19, 2026", onEdt(panel::getActiveCycleText));
+        }
+
+        @Test
+        @DisplayName("The active cycle summary shows the applied cycle, not the pending edits")
+        void activeSummaryIgnoresPendingEdits() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            generate();
+            selectWeek(LocalDate.of(2026, 12, 27));
+            onEdt(() -> {
+                panel.getRemoteWeeksSpinner().setValue(2);
+                panel.getOnSiteWeeksSpinner().setValue(2);
+            });
+            assertAll(
+                    () -> assertEquals("Dec 27, 2026 – Jan 2, 2027", onEdt(panel::getSelectedWeekText)),
+                    () -> assertEquals("Active: 3 remote + 1 on-site", onEdt(panel::getActiveCycleSummaryText)),
+                    () -> assertEquals("Press Generate to apply the cycle.", onEdt(panel::getStatusText)));
+        }
+
+        @Test
+        @DisplayName("Generate is highlighted as the primary action only while it is enabled")
+        void generateIsPrimaryWhileEnabled() {
+            assertNotEquals(CalendarStyle.PRIMARY_BUTTON_BACKGROUND,
+                    onEdt(() -> panel.getGenerateButton().getBackground()), "disabled without a selection");
+            selectWeek(WEEK_OF_DECEMBER_13);
+            assertAll(
+                    () -> assertEquals(CalendarStyle.PRIMARY_BUTTON_BACKGROUND,
+                            onEdt(() -> panel.getGenerateButton().getBackground())),
+                    () -> assertEquals(CalendarStyle.PRIMARY_BUTTON_TEXT,
+                            onEdt(() -> panel.getGenerateButton().getForeground())));
         }
 
         @Test
@@ -334,8 +366,9 @@ class MainPanelTest {
                     () -> assertEquals("3", onEdt(() -> textOf(panel.getRemoteWeeksSpinner()))),
                     () -> assertEquals("1", onEdt(() -> textOf(panel.getOnSiteWeeksSpinner()))),
                     () -> assertEquals(YearMonth.of(2026, 12), onEdt(panel::getVisibleMonth).getYearMonth()),
-                    () -> assertEquals("Selected week: None", onEdt(panel::getSelectedWeekText)),
+                    () -> assertEquals("Click a week in the calendar", onEdt(panel::getSelectedWeekText)),
                     () -> assertEquals("Active cycle: None", onEdt(panel::getActiveCycleText)),
+                    () -> assertEquals("No active cycle", onEdt(panel::getActiveCycleSummaryText)),
                     () -> assertEquals(" ", onEdt(panel::getStatusText)),
                     () -> assertFalse(onEdt(() -> panel.getGenerateButton().isEnabled())),
                     () -> assertNoWorkColors());
