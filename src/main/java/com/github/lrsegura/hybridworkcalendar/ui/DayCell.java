@@ -20,7 +20,8 @@ import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 
 /**
- * One date of the monthly grid. The cell is reused when the visible month changes.
+ * One date of the monthly grid. The cell is reused when the visible month changes, and its
+ * colors and outlines follow the theme through {@link #refreshTheme()}.
  *
  * <p>The cell stays enabled on weekends: it only looks non-working, so that row hover and
  * selection receive mouse events from every day of the week. The work mode is shown both as a
@@ -38,9 +39,10 @@ final class DayCell extends JPanel {
 
     private final JLabel dayLabel = new JLabel();
     private final JLabel modeLabel = new JLabel();
-    // Both borders have the same insets, so marking today never shifts the cell content.
-    private final Border regularBorder;
-    private final Border todayBorder;
+    // Both borders have the same insets, so marking today never shifts the cell content. They hold
+    // theme colors, so they are created again when the theme changes.
+    private Border regularBorder;
+    private Border todayBorder;
 
     private LocalDate date;
     private boolean inVisibleMonth;
@@ -50,13 +52,7 @@ final class DayCell extends JPanel {
     DayCell() {
         super(new BorderLayout());
         setOpaque(true);
-        int arc = CalendarStyle.size(CalendarStyle.CELL_ARC);
-        // FlatLaf paints the background with the same rounded corners as the outline.
-        putClientProperty(FlatClientProperties.STYLE, "arc: " + arc);
-        regularBorder = new FlatLineBorder(PADDING, CalendarStyle.color(CalendarStyle.CELL_BORDER),
-                REGULAR_OUTLINE_WIDTH, arc);
-        todayBorder = new FlatLineBorder(PADDING, CalendarStyle.color(CalendarStyle.TODAY_OUTLINE),
-                TODAY_OUTLINE_WIDTH, arc);
+        createBorders();
         dayLabel.setHorizontalAlignment(JLabel.LEADING);
         dayLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_DAY_NUMBER);
         modeLabel.setHorizontalAlignment(JLabel.LEADING);
@@ -86,16 +82,57 @@ final class DayCell extends JPanel {
         dayLabel.setText(Integer.toString(date.getDayOfMonth()));
         dayLabel.putClientProperty(FlatClientProperties.STYLE_CLASS,
                 today ? CalendarStyle.STYLE_TODAY_NUMBER : CalendarStyle.STYLE_DAY_NUMBER);
-        dayLabel.setForeground(CalendarStyle.color(textColorKey()));
         modeLabel.setText(workMode == null ? " " : modeName(workMode));
-        modeLabel.setForeground(CalendarStyle.color(
-                inVisibleMonth ? CalendarStyle.MODE_TEXT : CalendarStyle.ADJACENT_MONTH_MODE_TEXT));
-        setBackground(backgroundColor());
-        setBorder(today ? todayBorder : regularBorder);
+        applyThemeColors();
 
         String description = describe();
         setToolTipText(description);
         getAccessibleContext().setAccessibleName(description);
+    }
+
+    /**
+     * Takes the colors and outlines of the installed theme, keeping the date, the work mode and
+     * the texts. The UI delegates do not do it: these colors and borders are set by the cell.
+     */
+    void refreshTheme() {
+        createBorders();
+        if (date == null) {
+            setBorder(regularBorder);
+        } else {
+            applyThemeColors();
+        }
+    }
+
+    private void createBorders() {
+        int arc = CalendarStyle.size(CalendarStyle.CELL_ARC);
+        // FlatLaf paints the background with the same rounded corners as the outline.
+        putClientProperty(FlatClientProperties.STYLE, "arc: " + arc);
+        regularBorder = new FlatLineBorder(PADDING, CalendarStyle.color(CalendarStyle.CELL_BORDER),
+                REGULAR_OUTLINE_WIDTH, arc);
+        todayBorder = new FlatLineBorder(PADDING, CalendarStyle.color(CalendarStyle.TODAY_OUTLINE),
+                TODAY_OUTLINE_WIDTH, arc);
+    }
+
+    private void applyThemeColors() {
+        dayLabel.setForeground(CalendarStyle.color(textColorKey()));
+        modeLabel.setForeground(CalendarStyle.color(
+                inVisibleMonth ? CalendarStyle.MODE_TEXT : CalendarStyle.ADJACENT_MONTH_MODE_TEXT));
+        setBackground(backgroundColor());
+        setBorder(today ? todayBorder : regularBorder);
+    }
+
+    /**
+     * FlatLaf line borders are UI resources, which updating the UI replaces with the panel
+     * default (none). The cell keeps its outline and padding; {@link #refreshTheme()} gives the
+     * outline the colors of a new theme.
+     */
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        // Null while the panel constructor runs, before the borders exist.
+        if (regularBorder != null) {
+            setBorder(today ? todayBorder : regularBorder);
+        }
     }
 
     /** Returns the English name of a work mode, as shown in cells and in the legend. */

@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import javax.swing.UIManager;
+import javax.swing.border.Border;
+import javax.swing.border.EmptyBorder;
+import javax.swing.plaf.UIResource;
 
 import com.formdev.flatlaf.util.UIScale;
 
@@ -14,8 +17,14 @@ import com.formdev.flatlaf.util.UIScale;
  * so this class holds only their keys and the names the code uses for them.
  *
  * <p>Values are read when they are needed, on the Event Dispatch Thread, so they always match
- * the installed look and feel. Sizes are returned unscaled; custom painting and layout gaps
- * scale them with {@link #scale(int)}, while FlatLaf borders and fonts scale themselves.
+ * the installed look and feel; nothing is cached, and components read them again when the theme
+ * changes. Sizes are returned unscaled; custom painting and layout gaps scale them with
+ * {@link #scale(int)} and {@link #padding(int, int, int, int)}, while FlatLaf scales its own
+ * borders and fonts.
+ *
+ * <p>Colors and borders returned here are not UI resources. Swing replaces UI resources with
+ * the theme defaults whenever a component's UI is updated, which would drop the calendar colors
+ * and the padding of the panels; values set by the application are kept and refreshed by it.
  */
 final class CalendarStyle {
 
@@ -45,11 +54,17 @@ final class CalendarStyle {
     static final String WEEK_FOCUS_OUTLINE = PREFIX + "weekFocusOutlineColor";
 
     // ---- Settings and status ------------------------------------------------------------
+    // Some of these colors are only referenced by the style classes; they are listed so that
+    // every theme is checked for them.
 
     static final String ACCENT = PREFIX + "accentColor";
+    static final String ACCENT_HOVER = PREFIX + "accentHoverColor";
+    static final String ACCENT_PRESSED = PREFIX + "accentPressedColor";
     static final String PRIMARY_BUTTON_TEXT = PREFIX + "primaryButtonForeground";
+    static final String PRIMARY_BUTTON_FOCUS = PREFIX + "primaryButtonFocusColor";
     static final String PANEL_BACKGROUND = PREFIX + "panelBackground";
     static final String SUBTLE_BORDER = PREFIX + "subtleBorderColor";
+    static final String READ_ONLY_FIELD_BACKGROUND = PREFIX + "readOnlyFieldBackground";
     static final String SECONDARY_TEXT = PREFIX + "secondaryForeground";
     static final String ACTIVE_CYCLE_INDICATOR = PREFIX + "activeCycleColor";
     static final String NO_CYCLE_INDICATOR = PREFIX + "noCycleColor";
@@ -85,9 +100,9 @@ final class CalendarStyle {
             CELL_BORDER, DAY_TEXT, NON_WORKING_DAY_TEXT, ADJACENT_MONTH_DAY_TEXT,
             ADJACENT_MONTH_NON_WORKING_DAY_TEXT, MODE_TEXT, ADJACENT_MONTH_MODE_TEXT, DAY_NAME_TEXT,
             WEEKEND_DAY_NAME_TEXT, TODAY_OUTLINE, WEEK_SELECTION_OUTLINE, WEEK_SELECTION_FILL,
-            WEEK_HOVER_FILL, WEEK_FOCUS_OUTLINE, ACCENT, PRIMARY_BUTTON_TEXT, PANEL_BACKGROUND,
-            SUBTLE_BORDER, SECONDARY_TEXT, ACTIVE_CYCLE_INDICATOR, NO_CYCLE_INDICATOR,
-            STATUS_INFO_TEXT, STATUS_ERROR_TEXT);
+            WEEK_HOVER_FILL, WEEK_FOCUS_OUTLINE, ACCENT, ACCENT_HOVER, ACCENT_PRESSED, PRIMARY_BUTTON_TEXT,
+            PRIMARY_BUTTON_FOCUS, PANEL_BACKGROUND, SUBTLE_BORDER, READ_ONLY_FIELD_BACKGROUND, SECONDARY_TEXT,
+            ACTIVE_CYCLE_INDICATOR, NO_CYCLE_INDICATOR, STATUS_INFO_TEXT, STATUS_ERROR_TEXT);
     private static final List<String> SIZE_KEYS = List.of(CONTROL_MINIMUM_HEIGHT, CELL_ARC, WEEK_ARC);
     private static final List<String> STYLE_CLASS_KEYS = List.of(
             "[style]Panel." + STYLE_SECTION, "[style]Panel." + STYLE_TOOLBAR_SECTION,
@@ -113,7 +128,15 @@ final class CalendarStyle {
         if (color == null) {
             throw new IllegalStateException("The application theme does not define the color " + key + ".");
         }
-        return color;
+        return color instanceof UIResource ? new Color(color.getRGB(), true) : color;
+    }
+
+    /**
+     * Returns empty space around a component, in unscaled pixels scaled for the display. Negative
+     * values are allowed; they cancel the outer gaps of a layout.
+     */
+    static Border padding(int top, int left, int bottom, int right) {
+        return new EmptyBorder(UIScale.scale(top), UIScale.scale(left), UIScale.scale(bottom), UIScale.scale(right));
     }
 
     /**
