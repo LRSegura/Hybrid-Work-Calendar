@@ -11,6 +11,8 @@ import javax.swing.UnsupportedLookAndFeelException;
 
 import com.formdev.flatlaf.FlatLaf;
 
+import com.github.lrsegura.hybridworkcalendar.config.ThemePreference;
+
 /**
  * Installs and changes the look and feel of the application: one of the {@link ApplicationTheme}
  * FlatLaf themes, completed by the application's own defaults in the {@code ui/theme} resources
@@ -19,7 +21,7 @@ import com.formdev.flatlaf.FlatLaf;
  *
  * <p>Every method must run on the Event Dispatch Thread. The first installation happens before
  * any Swing component is created. This is the only class that installs a look and feel, and no
- * business logic depends on it.
+ * business logic depends on it. It never reads or writes files: the saved theme is passed in.
  */
 public final class Appearance {
 
@@ -32,7 +34,47 @@ public final class Appearance {
     }
 
     /**
-     * Installs the default theme (Light) with the application defaults, at startup.
+     * Installs the saved theme at startup, before any component is created, so that the window
+     * opens directly with it. If the saved theme cannot be installed, the default theme (Light)
+     * is installed instead; the saved preference is not changed.
+     *
+     * @param saved the theme read from the configuration file, or the default one
+     * @throws IllegalStateException if the default theme cannot be installed either
+     */
+    public static void installAtStartup(ThemePreference saved) {
+        installAtStartup(ApplicationTheme.of(Objects.requireNonNull(saved, "Theme must not be null.")),
+                Appearance::install);
+    }
+
+    /**
+     * Installs a theme at startup, falling back to the default theme.
+     *
+     * @param installer installs a theme or throws {@link IllegalStateException}; tests use it to
+     *                  simulate failures
+     * @return the theme that was installed
+     */
+    static ApplicationTheme installAtStartup(ApplicationTheme saved, Consumer<ApplicationTheme> installer) {
+        try {
+            installer.accept(saved);
+            return saved;
+        } catch (IllegalStateException failure) {
+            if (saved == ApplicationTheme.DEFAULT) {
+                throw failure;
+            }
+            LOGGER.log(Level.WARNING, "The saved " + saved.getDisplayName() + " theme could not be installed; "
+                    + "starting with the " + ApplicationTheme.DEFAULT.getDisplayName() + " theme.", failure);
+            try {
+                installer.accept(ApplicationTheme.DEFAULT);
+            } catch (IllegalStateException defaultFailure) {
+                defaultFailure.addSuppressed(failure);
+                throw defaultFailure;
+            }
+            return ApplicationTheme.DEFAULT;
+        }
+    }
+
+    /**
+     * Installs the default theme (Light) with the application defaults.
      *
      * @throws IllegalStateException if the look and feel cannot be installed or the application
      *                               defaults are missing, for example because the theme resources

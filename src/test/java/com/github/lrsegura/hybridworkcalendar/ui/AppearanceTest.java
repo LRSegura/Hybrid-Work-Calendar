@@ -95,7 +95,7 @@ class AppearanceTest {
     @DisplayName("A look and feel that is not one of the themes is not reported as a theme")
     void foreignLookAndFeelIsNoTheme() {
         assertAll(
-                () -> assertEquals(Optional.empty(), ApplicationTheme.of(null)),
+                () -> assertEquals(Optional.empty(), ApplicationTheme.of((javax.swing.LookAndFeel) null)),
                 () -> assertEquals(Optional.empty(), ApplicationTheme.of(new javax.swing.plaf.metal.MetalLookAndFeel())),
                 // A subclass has other colors, so it is not taken for the theme it extends.
                 () -> assertEquals(Optional.empty(), ApplicationTheme.of(new FlatLightLaf() {

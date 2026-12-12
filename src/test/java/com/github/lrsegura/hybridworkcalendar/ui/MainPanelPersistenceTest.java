@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.onEdt;
+import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.startPanel;
 import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.waitOnEdtUntil;
 
 import java.io.IOException;
@@ -19,10 +20,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
-import java.util.ArrayDeque;
 import java.util.List;
-import java.util.Queue;
-import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.stream.Stream;
@@ -37,7 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
-import com.github.lrsegura.hybridworkcalendar.config.ScheduleConfigStore;
+import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
@@ -54,7 +52,7 @@ class MainPanelPersistenceTest {
     private static final LocalDate WEEK_OF_DECEMBER_13 = LocalDate.of(2026, 12, 13);
     private static final LocalDate WEEK_OF_DECEMBER_6 = LocalDate.of(2026, 12, 6);
     private static final String NO_CYCLE_CONTENT =
-            "schemaVersion=1\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n";
+            "schemaVersion=1\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\ntheme=LIGHT\n";
 
     @TempDir
     Path temporaryDirectory;
@@ -77,8 +75,8 @@ class MainPanelPersistenceTest {
 
     /** Opens the window content as at application startup and waits until loading finishes. */
     private MainPanel start() {
-        ScheduleConfigStore store = new ScheduleConfigStore(configFile());
-        MainPanel panel = onEdt(() -> new MainPanel(CLOCK, store, ioExecutor));
+        ApplicationConfigStore store = new ApplicationConfigStore(configFile());
+        MainPanel panel = startPanel(CLOCK, store, ioExecutor);
         waitUntilIdle(panel);
         return panel;
     }
@@ -144,7 +142,7 @@ class MainPanelPersistenceTest {
         setSpinners(first, 2, 2);
         generate(first);
 
-        assertEquals("schemaVersion=1\nremoteWeeks=2\nonSiteWeeks=2\nreferenceWeekStart=2026-12-13\n",
+        assertEquals("schemaVersion=1\nremoteWeeks=2\nonSiteWeeks=2\nreferenceWeekStart=2026-12-13\ntheme=LIGHT\n",
                 Files.readString(configFile()));
 
         MainPanel second = start();
@@ -175,7 +173,7 @@ class MainPanelPersistenceTest {
         // An explicit Generate may replace the invalid file.
         selectWeek(panel, WEEK_OF_DECEMBER_13);
         generate(panel);
-        assertEquals("schemaVersion=1\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=2026-12-13\n",
+        assertEquals("schemaVersion=1\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=2026-12-13\ntheme=LIGHT\n",
                 Files.readString(configFile()));
     }
 
@@ -280,15 +278,12 @@ class MainPanelPersistenceTest {
     @DisplayName("Generate saves first and applies only after the save completes; controls wait meanwhile")
     void savesBeforeApplying() throws IOException {
         ManualExecutor manualExecutor = new ManualExecutor();
-        ScheduleConfigStore store = new ScheduleConfigStore(configFile());
-        MainPanel panel = onEdt(() -> new MainPanel(CLOCK, store, manualExecutor));
-
-        // The startup load is pending: Reset waits for it.
+        ApplicationConfigStore store = new ApplicationConfigStore(configFile());
+        MainPanel panel = startPanel(CLOCK, store, manualExecutor);
+        // The configuration was read before the panel was created: no file operation is queued.
         assertAll(
-                () -> assertTrue(onEdt(panel::isBusy)),
-                () -> assertFalse(onEdt(() -> panel.getResetButton().isEnabled())));
-        manualExecutor.runNext();
-        waitUntilIdle(panel);
+                () -> assertFalse(onEdt(panel::isBusy)),
+                () -> assertEquals(0, manualExecutor.pendingCount()));
 
         selectWeek(panel, WEEK_OF_DECEMBER_13);
         onEdt(() -> panel.getGenerateButton().doClick(0));
@@ -316,28 +311,6 @@ class MainPanelPersistenceTest {
 
     // ---- Helpers ---------------------------------------------------------------------------
 
-    /** Queues tasks until the test runs them, on the test thread rather than the EDT. */
-    private static final class ManualExecutor implements Executor {
-
-        private final Queue<Runnable> tasks = new ArrayDeque<>();
-
-        @Override
-        public synchronized void execute(Runnable task) {
-            tasks.add(task);
-        }
-
-        void runNext() {
-            Runnable task;
-            synchronized (this) {
-                task = tasks.remove();
-            }
-            task.run();
-        }
-
-        synchronized int pendingCount() {
-            return tasks.size();
-        }
-    }
 
     private static void waitUntilIdle(MainPanel panel) {
         waitOnEdtUntil(() -> !panel.isBusy(), "the configuration operation finishes");

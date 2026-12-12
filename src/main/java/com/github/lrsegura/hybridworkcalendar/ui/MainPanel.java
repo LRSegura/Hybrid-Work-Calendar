@@ -41,7 +41,8 @@ import javax.swing.UIManager;
 import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.util.UIScale;
 import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult;
-import com.github.lrsegura.hybridworkcalendar.config.ScheduleConfigStore;
+import com.github.lrsegura.hybridworkcalendar.config.ThemePreference;
+import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
@@ -91,7 +92,7 @@ final class MainPanel extends JPanel {
     private static final int LEGEND_ROW_GAP = 4;
 
     private final Clock clock;
-    private final ScheduleConfigStore configStore;
+    private final ApplicationConfigStore configStore;
     private final Executor ioExecutor;
     private final CalendarPanel calendarPanel = new CalendarPanel();
     private final JSpinner remoteWeeksSpinner = createWeeksSpinner(WorkSchedule.DEFAULT_REMOTE_WEEKS);
@@ -117,20 +118,34 @@ final class MainPanel extends JPanel {
     private LocalDate selectedWeekStart;
     /** Cycle applied by the last successful Generate or restored at startup, or null. */
     private WorkSchedule activeSchedule;
-    /** True while a file operation is running; no other one may start meanwhile. */
+    /** True while Generate or Reset is saving; no other one may start meanwhile. */
     private boolean busy;
+    /**
+     * Theme the configuration file holds once the queued file operations complete, or null when
+     * that is not known (the file could not be read, holds an invalid theme or a save failed).
+     * Choosing this theme again writes nothing.
+     */
+    private ThemePreference expectedSavedTheme;
+    /** Number of theme saves requested, and of those completed; they complete in order. */
+    private int themeSavesRequested;
+    private int themeSavesCompleted;
+    /** The theme save failure shown in the status area, or null; a later successful save replaces it. */
+    private String themeSaveError;
     /** Kind of the message in the status area, kept apart from its color, which follows the theme. */
     private StatusSeverity statusSeverity = StatusSeverity.INFO;
 
     /**
-     * Creates the content and starts restoring the saved cycle in the background.
+     * Creates the content and restores the configuration read at startup.
      *
      * @param clock       source of the current date
-     * @param configStore where the applied cycle is saved
-     * @param ioExecutor  runs file operations outside the Event Dispatch Thread
+     * @param configStore where the cycle and the theme are saved
+     * @param loaded      the configuration read at startup, before the window was created
+     * @param ioExecutor  runs file operations outside the Event Dispatch Thread, one at a time and
+     *                    in order
      */
-    MainPanel(Clock clock, ScheduleConfigStore configStore, Executor ioExecutor) {
+    MainPanel(Clock clock, ApplicationConfigStore configStore, ConfigLoadResult loaded, Executor ioExecutor) {
         super(new BorderLayout());
+        Objects.requireNonNull(loaded, "Loaded configuration must not be null.");
         this.clock = Objects.requireNonNull(clock, "Clock must not be null.");
         this.configStore = Objects.requireNonNull(configStore, "Configuration store must not be null.");
         this.ioExecutor = Objects.requireNonNull(ioExecutor, "Executor must not be null.");
@@ -152,8 +167,8 @@ final class MainPanel extends JPanel {
 
         showMonth(currentMonth());
         updateLabels();
-        runInBackground(configStore::load, this::applyLoadResult,
-                failure -> showError(ScheduleConfigStore.describe(failure)));
+        applyLoadResult(loaded);
+        expectedSavedTheme = loaded.theme().orElse(null);
     }
 
     // ---- Theme -----------------------------------------------------------------------------
@@ -177,6 +192,49 @@ final class MainPanel extends JPanel {
         calendarPanel.refreshTheme();
         revalidate();
         repaint();
+    }
+
+    /**
+     * Saves the theme chosen in the menu, once it has been applied, without touching the cycle,
+     * the pending settings or the status message. Nothing is written if the file holds this
+     * theme already, or will once the queued operations complete. A failed save is reported and
+     * leaves the theme active; choosing the theme again retries it.
+     */
+    void saveTheme(ThemePreference theme) {
+        Objects.requireNonNull(theme, "Theme must not be null.");
+        if (theme == expectedSavedTheme) {
+            return;
+        }
+        expectedSavedTheme = theme;
+        int request = ++themeSavesRequested;
+        runInBackground(false, () -> {
+            configStore.saveTheme(theme);
+            return null;
+        }, saved -> {
+            themeSavesCompleted = request;
+            // Only a failure reported before is followed by a message; a normal save shows none.
+            if (themeSaveError != null && themeSaveError.equals(statusArea.getText())) {
+                showInfo("Your appearance preference was saved.");
+            }
+            themeSaveError = null;
+        }, failure -> {
+            themeSavesCompleted = request;
+            // The outcome of an older choice is not reported: the latest choice reports its own.
+            if (request == themeSavesRequested) {
+                expectedSavedTheme = null;
+                themeSaveError = "The theme was applied, but your appearance preference could not be saved ("
+                        + ApplicationConfigStore.describe(failure) + "). Choose the theme again in View > Appearance "
+                        + "to retry.";
+                showError(themeSaveError);
+            }
+        });
+    }
+
+    /** Generate and Reset write the theme the file held; it is the expected one unless a theme save follows. */
+    private void themeKeptBySave(ThemePreference savedTheme) {
+        if (themeSavesCompleted == themeSavesRequested) {
+            expectedSavedTheme = savedTheme;
+        }
     }
 
     // ---- Actions ---------------------------------------------------------------------------
@@ -220,13 +278,11 @@ final class MainPanel extends JPanel {
             showError(exception.getMessage());
             return;
         }
-        runInBackground(() -> {
-            configStore.save(candidate);
-            return null;
-        }, saved -> {
+        runInBackground(true, () -> configStore.saveSchedule(candidate), savedTheme -> {
+            themeKeptBySave(savedTheme);
             activate(candidate);
             showInfo("Calendar generated and saved.");
-        }, failure -> showError("Could not save the cycle (" + ScheduleConfigStore.describe(failure)
+        }, failure -> showError("Could not save the cycle (" + ApplicationConfigStore.describe(failure)
                 + "). The previous cycle is still active."));
     }
 
@@ -240,11 +296,11 @@ final class MainPanel extends JPanel {
         if (busy) {
             return;
         }
-        runInBackground(() -> {
-            configStore.saveWithoutCycle();
-            return null;
-        }, saved -> resetInMemory(), failure -> showError("Could not reset the saved configuration ("
-                + ScheduleConfigStore.describe(failure) + "). The current cycle and selection were not changed."));
+        runInBackground(true, configStore::saveWithoutCycle, savedTheme -> {
+            themeKeptBySave(savedTheme);
+            resetInMemory();
+        }, failure -> showError("Could not reset the saved configuration ("
+                + ApplicationConfigStore.describe(failure) + "). The current cycle and selection were not changed."));
     }
 
     private void resetInMemory() {
@@ -277,10 +333,18 @@ final class MainPanel extends JPanel {
 
     /**
      * Runs a file operation on the I/O executor and handles its outcome on the Event Dispatch
-     * Thread. Unexpected (non-I/O) failures are programming errors and are rethrown.
+     * Thread. Operations run one at a time, in the order they were requested, and their outcomes
+     * are handled in the same order. Unexpected (non-I/O) failures are programming errors and are
+     * rethrown.
+     *
+     * @param blocksActions true for Generate and Reset, which disable both buttons until they
+     *                      complete; a theme save does not
      */
-    private <T> void runInBackground(Callable<T> operation, Consumer<T> onSuccess, Consumer<IOException> onFailure) {
-        setBusy(true);
+    private <T> void runInBackground(boolean blocksActions, Callable<T> operation, Consumer<T> onSuccess,
+            Consumer<IOException> onFailure) {
+        if (blocksActions) {
+            setBusy(true);
+        }
         SwingWorker<T, Void> worker = new SwingWorker<>() {
             @Override
             protected T doInBackground() throws Exception {
@@ -289,7 +353,9 @@ final class MainPanel extends JPanel {
 
             @Override
             protected void done() {
-                setBusy(false);
+                if (blocksActions) {
+                    setBusy(false);
+                }
                 T result;
                 try {
                     result = get();
@@ -762,6 +828,16 @@ final class MainPanel extends JPanel {
 
     boolean isBusy() {
         return busy;
+    }
+
+    /** True while a theme save is queued or running. */
+    boolean isThemeSavePending() {
+        return themeSavesCompleted != themeSavesRequested;
+    }
+
+    /** Theme the file is expected to hold, or null if unknown. */
+    ThemePreference getExpectedSavedTheme() {
+        return expectedSavedTheme;
     }
 
     String getMonthText() {

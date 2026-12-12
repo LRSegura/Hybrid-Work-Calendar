@@ -5,7 +5,7 @@ Hybrid Work Calendar shows a large monthly calendar in which every working week 
 **remote** or **on-site**, following a repeating cycle such as one on-site week followed by three
 remote weeks. You choose how many weeks of each kind the cycle has and which calendar week starts
 the on-site block; the application then classifies any past or future week. It runs entirely
-offline and keeps only the last applied cycle in a small local file.
+offline and keeps only the last applied cycle and the chosen theme in a small local file.
 
 It is not an appointment, attendance or HR tool: there are no holidays, vacations, exceptions,
 accounts or synchronization.
@@ -57,7 +57,8 @@ java -cp target/classes:$HOME/.m2/repository/com/formdev/flatlaf/3.8/flatlaf-3.8
 
 (on Windows, separate the classpath entries with `;` instead of `:`).
 
-The application starts with the Light theme. If the look and feel or its theme resources cannot be
+The application starts with the theme saved in the configuration file, or with the Light theme if
+none is saved (see [Themes](#themes)). If the look and feel or its theme resources cannot be
 loaded, it reports the error in a dialog and on the standard error output, and exits with status 1.
 
 ### Display scaling
@@ -114,10 +115,23 @@ month, the active cycle, the selected week, the pending values (even text still 
 field), the message below the fields and the window size and position stay as they are. Changing
 the theme never applies or saves pending settings, and **Reset** does not change the theme.
 
-The application always starts with the Light theme: the theme you choose lasts for the session
-only and is not stored in the configuration file. If a theme cannot be loaded, an error dialog
-explains it and the previous theme stays active. The window keeps the operating system's own title
-bar in both themes.
+The chosen theme is saved at once in the [configuration file](#configuration-file), without
+pressing **Generate** or closing the application, and the next start opens directly with it: the
+configuration is read before the window is created, so the window never appears in Light and then
+switches to Dark. Light remains the default: it is used on first start, when the file has no
+`theme` (files written by earlier versions), when the saved value is not valid, and when the file
+cannot be read. **Generate** and **Reset** keep the saved theme, and saving the theme keeps the
+saved cycle.
+
+- If a theme cannot be loaded, an error dialog explains it, the previous theme stays active and
+  nothing is saved. If the saved theme cannot be loaded at startup, the application starts with
+  Light and leaves the saved preference as it is.
+- If the theme is applied but cannot be saved (for example, the directory is read-only), it stays
+  active for the session, the file is left as it was, and the message below the fields says so.
+  Choosing the same theme again retries the save; when it succeeds, the message says so.
+- Choosing the theme that is already active and saved does nothing at all.
+
+The window keeps the operating system's own title bar in both themes.
 
 ### Example patterns
 
@@ -151,7 +165,7 @@ in both months.
 
 ## Configuration file
 
-The last applied cycle is stored locally in a Java properties file:
+The last applied cycle and the chosen theme are stored locally in a Java properties file:
 
 | System | Location |
 | --- | --- |
@@ -159,39 +173,56 @@ The last applied cycle is stored locally in a Java properties file:
 | Windows | `%USERPROFILE%\.hybrid-work-calendar\config.properties` |
 
 The location is derived from the Java `user.home` property. No other data is stored (no window
-size, visited month, theme, history or personal data), and nothing is sent over the network.
+size, visited month, history or personal data), and nothing is sent over the network.
 
-With an active cycle:
+With an active cycle and the Dark theme:
 
 ```properties
 schemaVersion=1
 remoteWeeks=3
 onSiteWeeks=1
 referenceWeekStart=2026-12-13
+theme=DARK
 ```
 
 - `remoteWeeks` and `onSiteWeeks` are whole numbers from 1 to 52.
 - `referenceWeekStart` is the Sunday of the first on-site week, as an ISO-8601 date
   (`yyyy-MM-dd`). Empty means that no cycle is active.
-- On first start, the directory and the file are created with `remoteWeeks=3`, `onSiteWeeks=1`
-  and an empty `referenceWeekStart`. **Reset** writes the same content.
+- `theme` is `LIGHT` or `DARK`, exactly as written here. It is optional: a file without it, such as
+  one written by an earlier version, is valid and uses Light; it is not rewritten for that reason,
+  and gets the property on its next save. `schemaVersion` stays `1`.
+- On first start, the directory and the file are created with `remoteWeeks=3`, `onSiteWeeks=1`,
+  an empty `referenceWeekStart` and `theme=LIGHT`. **Reset** writes the same cycle values and keeps
+  the saved theme, so after **Reset** in Dark the file holds `referenceWeekStart=` and `theme=DARK`.
 
-The file is written only by **Generate** and **Reset**, immediately and before the new state is
-shown. Each write goes to a temporary file in the same directory, which then replaces
-`config.properties` (atomically where the file system supports it, otherwise with a plain
-replace), so the file is never left half-written. File operations run in the background, one at a
-time; **Generate** and **Reset** are disabled while one is in progress.
+The file is written by **Generate**, **Reset** and a theme change, immediately, and never when the
+application closes. **Generate** and **Reset** save before the new state is shown. Every save reads
+the current file and changes only its own entries: **Generate** and **Reset** keep the theme, and
+a theme change keeps the cycle exactly as the file holds it, even if it is invalid. Each write goes
+to a temporary file in the same directory, which then replaces `config.properties` (atomically
+where the file system supports it, otherwise with a plain replace), so the file is never left
+half-written. File operations run in the background, one at a time and in the order they were
+requested, so quick theme changes or a theme change during **Generate** lose nothing; closing the
+window lets queued saves finish. **Generate** and **Reset** are disabled while one of them is in
+progress.
 
 ### Errors and recovery
 
 - If the file is unreadable, malformed, has an unknown `schemaVersion`, out-of-range week counts,
   or a `referenceWeekStart` that is not a valid Sunday, the application shows a warning and starts
   without a cycle. The file is **not** modified; fix it by hand, or press **Generate** or **Reset**
-  to replace it.
+  to replace it. A valid `theme` is still restored if only the cycle values are invalid; if the
+  file cannot be read at all or has an unknown `schemaVersion`, the application starts with Light.
+- An invalid `theme` (for example `theme=UNKNOWN`) starts the application with Light and logs a
+  warning on the standard error output; a valid cycle in the same file is restored, and the file
+  is not modified. **Generate**, **Reset** or choosing a theme writes a valid value.
+- A theme change never replaces a file it cannot keep as it is (unreadable, malformed or with an
+  unknown `schemaVersion`): the theme stays active for the session and the message explains why
+  it was not saved. **Generate** and **Reset** replace such a file, with the Light theme.
 - If the file cannot be created on first start, a warning is shown and the calendar opens
   without a cycle; **Generate** and **Reset** try again.
-- If saving fails (for example, the directory is read-only), an error is shown and the previous
-  cycle stays active, both on screen and in the file.
+- If saving a cycle fails (for example, the directory is read-only), an error is shown and the
+  previous cycle stays active, both on screen and in the file.
 - To start over completely, close the application and delete the `.hybrid-work-calendar`
   directory.
 
@@ -201,7 +232,8 @@ time; **Generate** and **Reset** are disabled while one is in progress.
 src/main/java/com/github/lrsegura/hybridworkcalendar/
 ├── Main.java    Entry point; opens the window on the Event Dispatch Thread
 ├── domain/      Cycle calculation and month dates, without Swing or file I/O
-├── config/      Reading and writing the configuration file, without Swing
+├── config/      The configuration file (ApplicationConfigStore) and the saved theme
+│                (ThemePreference), without Swing
 └── ui/          Swing window, calendar grid, controls and the FlatLaf appearance
 
 src/main/resources/com/github/lrsegura/hybridworkcalendar/ui/theme/
@@ -212,8 +244,10 @@ src/main/resources/com/github/lrsegura/hybridworkcalendar/ui/theme/
 
 The look of the application lives in these theme files, which FlatLaf loads on top of its own
 defaults; the two color files define the same keys, and the Java code only refers to those keys and
-to the style classes. In `ui/`, `Appearance` installs and changes the theme and `MainMenuBar` holds
-the View → Appearance menu. The theme files are unrelated to the user configuration file.
+to the style classes. In `ui/`, `Appearance` installs and changes the theme (it never reads or
+writes files), `ApplicationTheme` links each saved `ThemePreference` to its FlatLaf look and feel,
+and `MainMenuBar` holds the View → Appearance menu. The theme files are unrelated to the user
+configuration file.
 
 `SPECIFICATION.md` describes the requirements and `AGENTS.md` the development conventions.
 

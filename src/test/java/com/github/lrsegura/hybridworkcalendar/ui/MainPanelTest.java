@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.onEdt;
+import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.startPanel;
 import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.waitOnEdtUntil;
 
 import java.nio.file.Path;
@@ -35,7 +36,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import com.formdev.flatlaf.FlatClientProperties;
 
-import com.github.lrsegura.hybridworkcalendar.config.ScheduleConfigStore;
+import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
@@ -62,8 +63,8 @@ class MainPanelTest {
     @BeforeEach
     void createPanel() {
         ioExecutor = Executors.newSingleThreadExecutor();
-        ScheduleConfigStore store = new ScheduleConfigStore(temporaryDirectory.resolve("config.properties"));
-        panel = onEdt(() -> new MainPanel(CLOCK, store, ioExecutor));
+        ApplicationConfigStore store = new ApplicationConfigStore(temporaryDirectory.resolve("config.properties"));
+        panel = startPanel(CLOCK, store, ioExecutor);
         waitUntilIdle();
     }
 

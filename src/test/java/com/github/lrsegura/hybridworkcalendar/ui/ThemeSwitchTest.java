@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.onEdt;
+import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.startPanel;
 import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.waitOnEdtUntil;
 
 import java.awt.Color;
@@ -22,13 +23,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Queue;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -55,7 +53,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import com.formdev.flatlaf.FlatLightLaf;
 import com.formdev.flatlaf.ui.FlatLineBorder;
 
-import com.github.lrsegura.hybridworkcalendar.config.ScheduleConfigStore;
+import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
@@ -84,7 +82,7 @@ class ThemeSwitchTest {
     @BeforeEach
     void createPanel() {
         ioExecutor = Executors.newSingleThreadExecutor();
-        panel = onEdt(() -> new MainPanel(CLOCK, new ScheduleConfigStore(configFile()), ioExecutor));
+        panel = startPanel(CLOCK, new ApplicationConfigStore(configFile()), ioExecutor);
         waitUntilIdle(panel);
     }
 
@@ -268,7 +266,7 @@ class ThemeSwitchTest {
         }
 
         @Test
-        @DisplayName("Changing the theme neither applies nor saves pending settings, and changes no file")
+        @DisplayName("Refreshing for a new theme neither applies nor saves pending settings, and writes no file")
         void leavesConfigurationFileAlone() throws IOException {
             generateTwoByTwo();
             setSpinners(5, 1);
@@ -329,26 +327,29 @@ class ThemeSwitchTest {
         @Test
         @DisplayName("A theme change during a file operation keeps it running and the actions disabled")
         void busyStateSurvives() throws IOException {
-            // A damaged file: loading it ends with an error message once the operation completes.
+            // A damaged file: the panel opens with its error message.
             Files.writeString(configFile(), "schemaVersion=1\nremoteWeeks=x\nonSiteWeeks=1\nreferenceWeekStart=\n");
             ManualExecutor executor = new ManualExecutor();
-            MainPanel loadingPanel = onEdt(() -> new MainPanel(CLOCK, new ScheduleConfigStore(configFile()), executor));
-            assertTrue(onEdt(loadingPanel::isBusy));
+            MainPanel resettingPanel = startPanel(CLOCK, new ApplicationConfigStore(configFile()), executor);
+            onEdt(() -> resettingPanel.getResetButton().doClick(0));
+            assertTrue(onEdt(resettingPanel::isBusy));
 
-            assertTrue(FlatLafExtension.changeTheme(ApplicationTheme.DARK, loadingPanel, loadingPanel::refreshTheme));
+            assertTrue(FlatLafExtension.changeTheme(ApplicationTheme.DARK, resettingPanel, resettingPanel::refreshTheme));
             assertAll(
-                    () -> assertTrue(onEdt(loadingPanel::isBusy)),
-                    () -> assertFalse(onEdt(() -> loadingPanel.getResetButton().isEnabled())),
-                    () -> assertFalse(onEdt(() -> loadingPanel.getGenerateButton().isEnabled())),
-                    () -> assertEquals(1, executor.pendingCount(), "neither cancelled nor started twice"));
+                    () -> assertTrue(onEdt(resettingPanel::isBusy)),
+                    () -> assertFalse(onEdt(() -> resettingPanel.getResetButton().isEnabled())),
+                    () -> assertFalse(onEdt(() -> resettingPanel.getGenerateButton().isEnabled())),
+                    () -> assertEquals(1, executor.pendingCount(), "neither cancelled nor started twice"),
+                    () -> assertEquals(StatusSeverity.ERROR, onEdt(resettingPanel::getStatusSeverity)),
+                    () -> assertTrue(onEdt(resettingPanel::getStatusText).contains("remoteWeeks"),
+                            () -> onEdt(resettingPanel::getStatusText)),
+                    () -> assertEquals(new Color(0xFCA5A5), onEdt(resettingPanel::getStatusColor), "the dark error color"));
 
             executor.runNext();
-            waitUntilIdle(loadingPanel);
+            waitUntilIdle(resettingPanel);
             assertAll(
-                    () -> assertEquals(StatusSeverity.ERROR, onEdt(loadingPanel::getStatusSeverity)),
-                    () -> assertTrue(onEdt(loadingPanel::getStatusText).contains("remoteWeeks"), () -> onEdt(loadingPanel::getStatusText)),
-                    () -> assertEquals(new Color(0xFCA5A5), onEdt(loadingPanel::getStatusColor), "the dark error color"),
-                    () -> assertTrue(onEdt(() -> loadingPanel.getResetButton().isEnabled())),
+                    () -> assertEquals(StatusSeverity.INFO, onEdt(resettingPanel::getStatusSeverity)),
+                    () -> assertTrue(onEdt(() -> resettingPanel.getResetButton().isEnabled())),
                     () -> assertEquals(0, executor.pendingCount()));
         }
 
@@ -356,9 +357,7 @@ class ThemeSwitchTest {
         @DisplayName("A cycle saved after a theme change is shown with the colors of the new theme")
         void generateCompletesInNewTheme() {
             ManualExecutor executor = new ManualExecutor();
-            MainPanel savingPanel = onEdt(() -> new MainPanel(CLOCK, new ScheduleConfigStore(configFile()), executor));
-            executor.runNext();
-            waitUntilIdle(savingPanel);
+            MainPanel savingPanel = startPanel(CLOCK, new ApplicationConfigStore(configFile()), executor);
             selectWeek(savingPanel, WEEK_OF_DECEMBER_13);
             onEdt(() -> savingPanel.getGenerateButton().doClick(0));
             assertTrue(onEdt(savingPanel::isBusy));
@@ -433,28 +432,6 @@ class ThemeSwitchTest {
         }
     }
 
-    /** Queues tasks until the test runs them, so a theme change can happen while one is pending. */
-    private static final class ManualExecutor implements Executor {
-
-        private final Queue<Runnable> tasks = new ArrayDeque<>();
-
-        @Override
-        public synchronized void execute(Runnable task) {
-            tasks.add(task);
-        }
-
-        void runNext() {
-            Runnable task;
-            synchronized (this) {
-                task = tasks.remove();
-            }
-            task.run();
-        }
-
-        synchronized int pendingCount() {
-            return tasks.size();
-        }
-    }
 
     private void switchTo(ApplicationTheme theme) {
         assertTrue(FlatLafExtension.changeTheme(theme, panel, panel::refreshTheme), () -> "changed to " + theme);
