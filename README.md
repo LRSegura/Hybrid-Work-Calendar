@@ -1,2 +1,166 @@
 # Hybrid-Work-Calendar
 An open-source Java Swing desktop application for visualizing and managing recurring hybrid work schedules.
+
+Hybrid Work Calendar shows a large monthly calendar in which every working week is marked as
+**remote** or **on-site**, following a repeating cycle such as one on-site week followed by three
+remote weeks. You choose how many weeks of each kind the cycle has and which calendar week starts
+the on-site block; the application then classifies any past or future week. It runs entirely
+offline and keeps only the last applied cycle in a small local file.
+
+It is not an appointment, attendance or HR tool: there are no holidays, vacations, exceptions,
+accounts or synchronization.
+
+## Requirements
+
+- JDK 25 (check with `java -version` and `mvn -version`)
+- Maven 3.9 or newer, to build
+- A graphical desktop to run the application (verified on Linux; the code uses only portable Java
+  APIs, but Windows and macOS have not been tested)
+
+There are no runtime dependencies besides the JDK. JUnit is used for tests only.
+
+## Build and test
+
+```bash
+mvn clean verify
+```
+
+This compiles the code, runs all automated tests and builds
+`target/hybrid-work-calendar-0.1.0-SNAPSHOT.jar`. The build fails early with a clear message if it
+is not run on JDK 25 or newer. Tests run headless (`java.awt.headless=true`), never open windows,
+and never touch your real configuration: every file test uses a temporary directory.
+
+To run only the tests:
+
+```bash
+mvn clean test
+```
+
+## Run
+
+After building:
+
+```bash
+java -jar target/hybrid-work-calendar-0.1.0-SNAPSHOT.jar
+```
+
+or, from the compiled classes:
+
+```bash
+java -cp target/classes com.github.lrsegura.hybridworkcalendar.Main
+```
+
+## Usage
+
+1. Set **Remote weeks** and **On-site weeks** (whole numbers from 1 to 52). Without a saved
+   cycle, the defaults are 3 remote weeks and 1 on-site week (3×1).
+2. Select the first on-site week: click any day of a row, weekends included, or move between rows
+   with the Up/Down arrow keys and press Enter or Space. The whole week (Sunday to Saturday) is
+   selected and its range is shown, for example `Selected week: Dec 13 – Dec 19, 2026`.
+3. Press **Generate**. The cycle is saved and then applied: Monday to Friday are colored and
+   labeled `Remote` (green) or `On-site` (orange), in past and future months alike. Saturday and
+   Sunday always stay neutral gray.
+4. Changing the spinners or the selected week has no effect, and is not saved, until you press
+   **Generate** again. Generating again replaces the cycle for every date.
+5. Use `<` and `>` to change month and **Today** to return to the current month. Navigation keeps
+   the selection and is never saved.
+6. **Reset** saves the state without a cycle, then removes the cycle and the selection, restores
+   3×1 and returns to the current month.
+
+The next time the application starts, it restores the last generated cycle (spinners, selected
+week and colors) and shows the current month, without pressing **Generate**.
+
+The legend explains the colors; today has a red border and the selected week a blue one. Every
+day also has a tooltip describing its date and work mode.
+
+### Example patterns
+
+The notation **R×O** means *R remote weeks × O on-site weeks*. The cycle always starts with the
+on-site block, so the selected row is the first on-site week. The dates below are only an example.
+
+**3×1**: select one row; it is on-site, the next three weeks are remote, and so on.
+
+| Week starting | Mode (Monday–Friday) |
+| --- | --- |
+| Sun, Dec 6, 2026 | Remote |
+| **Sun, Dec 13, 2026** (selected) | **On-site** |
+| Sun, Dec 20, 2026 | Remote |
+| Sun, Dec 27, 2026 | Remote |
+| Sun, Jan 3, 2027 | Remote |
+| Sun, Jan 10, 2027 | On-site |
+
+**2×2**: select only the first of the two on-site weeks; the second follows automatically.
+
+| Week starting | Mode (Monday–Friday) |
+| --- | --- |
+| Sun, Dec 6, 2026 | Remote |
+| **Sun, Dec 13, 2026** (selected) | **On-site** |
+| Sun, Dec 20, 2026 | On-site |
+| Sun, Dec 27, 2026 | Remote |
+| Sun, Jan 3, 2027 | Remote |
+| Sun, Jan 10, 2027 | On-site |
+
+A week that spans two months or years, such as Dec 27, 2026 – Jan 2, 2027, keeps the same mode
+in both months.
+
+## Configuration file
+
+The last applied cycle is stored locally in a Java properties file:
+
+| System | Location |
+| --- | --- |
+| Linux, macOS | `~/.hybrid-work-calendar/config.properties` |
+| Windows | `%USERPROFILE%\.hybrid-work-calendar\config.properties` |
+
+The location is derived from the Java `user.home` property. No other data is stored (no window
+size, visited month, history or personal data), and nothing is sent over the network.
+
+With an active cycle:
+
+```properties
+schemaVersion=1
+remoteWeeks=3
+onSiteWeeks=1
+referenceWeekStart=2026-12-13
+```
+
+- `remoteWeeks` and `onSiteWeeks` are whole numbers from 1 to 52.
+- `referenceWeekStart` is the Sunday of the first on-site week, as an ISO-8601 date
+  (`yyyy-MM-dd`). Empty means that no cycle is active.
+- On first start, the directory and the file are created with `remoteWeeks=3`, `onSiteWeeks=1`
+  and an empty `referenceWeekStart`. **Reset** writes the same content.
+
+The file is written only by **Generate** and **Reset**, immediately and before the new state is
+shown. Each write goes to a temporary file in the same directory, which then replaces
+`config.properties` (atomically where the file system supports it, otherwise with a plain
+replace), so the file is never left half-written. File operations run in the background, one at a
+time; **Generate** and **Reset** are disabled while one is in progress.
+
+### Errors and recovery
+
+- If the file is unreadable, malformed, has an unknown `schemaVersion`, out-of-range week counts,
+  or a `referenceWeekStart` that is not a valid Sunday, the application shows a warning and starts
+  without a cycle. The file is **not** modified; fix it by hand, or press **Generate** or **Reset**
+  to replace it.
+- If the file cannot be created on first start, a warning is shown and the calendar opens
+  without a cycle; **Generate** and **Reset** try again.
+- If saving fails (for example, the directory is read-only), an error is shown and the previous
+  cycle stays active, both on screen and in the file.
+- To start over completely, close the application and delete the `.hybrid-work-calendar`
+  directory.
+
+## Project structure
+
+```text
+src/main/java/com/github/lrsegura/hybridworkcalendar/
+├── Main.java    Entry point; opens the window on the Event Dispatch Thread
+├── domain/      Cycle calculation and month dates, without Swing or file I/O
+├── config/      Reading and writing the configuration file, without Swing
+└── ui/          Swing window, calendar grid and controls
+```
+
+`SPECIFICATION.md` describes the requirements and `AGENTS.md` the development conventions.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

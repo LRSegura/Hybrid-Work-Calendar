@@ -1,0 +1,446 @@
+package com.github.lrsegura.hybridworkcalendar.ui;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.onEdt;
+import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.waitOnEdtUntil;
+
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.stream.Collectors;
+
+import javax.swing.JSpinner;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.github.lrsegura.hybridworkcalendar.config.ScheduleConfigStore;
+import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
+import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
+
+/**
+ * Headless checks of the cycle flow: pending controls, Generate, Reset and navigation. The
+ * configuration file lives in a temporary directory; persistence itself is covered by
+ * {@link MainPanelPersistenceTest}.
+ */
+class MainPanelTest {
+
+    /** Friday, December 11, 2026, at noon UTC. */
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-11T12:00:00Z"), ZoneOffset.UTC);
+    private static final LocalDate WEEK_OF_DECEMBER_13 = LocalDate.of(2026, 12, 13);
+    private static final LocalDate WEEK_OF_DECEMBER_6 = LocalDate.of(2026, 12, 6);
+
+    @TempDir
+    Path temporaryDirectory;
+
+    private ExecutorService ioExecutor;
+    private MainPanel panel;
+
+    @BeforeEach
+    void createPanel() {
+        ioExecutor = Executors.newSingleThreadExecutor();
+        ScheduleConfigStore store = new ScheduleConfigStore(temporaryDirectory.resolve("config.properties"));
+        panel = onEdt(() -> new MainPanel(CLOCK, store, ioExecutor));
+        waitUntilIdle();
+    }
+
+    @AfterEach
+    void stopExecutor() {
+        ioExecutor.shutdownNow();
+    }
+
+    @Nested
+    @DisplayName("Initial state")
+    class InitialState {
+
+        @Test
+        @DisplayName("Starts in the current month with 3x1, no selection and no work colors")
+        void startsWithoutCycle() {
+            assertAll(
+                    () -> assertEquals(YearMonth.of(2026, 12), onEdt(panel::getVisibleMonth).getYearMonth()),
+                    () -> assertEquals("December 2026", onEdt(panel::getMonthText)),
+                    () -> assertEquals(3, onEdt(() -> panel.getRemoteWeeksSpinner().getValue())),
+                    () -> assertEquals(1, onEdt(() -> panel.getOnSiteWeeksSpinner().getValue())),
+                    () -> assertNull(onEdt(panel::getSelectedWeekStart)),
+                    () -> assertNull(onEdt(panel::getActiveSchedule)),
+                    () -> assertEquals("Selected week: None", onEdt(panel::getSelectedWeekText)),
+                    () -> assertEquals("Active cycle: None", onEdt(panel::getActiveCycleText)),
+                    () -> assertFalse(onEdt(() -> panel.getGenerateButton().isEnabled())),
+                    () -> assertNoWorkColors());
+        }
+
+        @Test
+        @DisplayName("Spinners accept only 1 to 52 weeks")
+        void spinnerBounds() {
+            JSpinner spinner = onEdt(panel::getRemoteWeeksSpinner);
+            onEdt(() -> spinner.setValue(52));
+            assertEquals(52, onEdt(spinner::getValue));
+            assertNull(onEdt(spinner::getNextValue));
+            onEdt(() -> spinner.setValue(1));
+            assertNull(onEdt(spinner::getPreviousValue));
+        }
+    }
+
+    @Nested
+    @DisplayName("Generate")
+    class Generate {
+
+        @Test
+        @DisplayName("Selecting a week enables Generate without applying anything")
+        void selectionEnablesGenerate() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            assertAll(
+                    () -> assertTrue(onEdt(() -> panel.getGenerateButton().isEnabled())),
+                    () -> assertEquals("Selected week: Dec 13 – Dec 19, 2026", onEdt(panel::getSelectedWeekText)),
+                    () -> assertEquals("Press Generate to apply the cycle.", onEdt(panel::getStatusText)),
+                    () -> assertNull(onEdt(panel::getActiveSchedule)),
+                    () -> assertNoWorkColors());
+        }
+
+        @Test
+        @DisplayName("T25 generating 2x2 from one selected row gives two on-site weeks, then two remote")
+        void generatesTwoByTwo() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            setSpinners(2, 2);
+            generate();
+
+            assertEquals(new WorkSchedule(WEEK_OF_DECEMBER_13, 2, 2), onEdt(panel::getActiveSchedule));
+            Map<LocalDate, WorkMode> modes = shownWorkModes();
+            assertAll(
+                    () -> assertEquals(WorkMode.REMOTE, modes.get(LocalDate.of(2026, 11, 30))),
+                    () -> assertEquals(WorkMode.REMOTE, modes.get(LocalDate.of(2026, 12, 7))),
+                    () -> assertEquals(WorkMode.ON_SITE, modes.get(LocalDate.of(2026, 12, 14))),
+                    () -> assertEquals(WorkMode.ON_SITE, modes.get(LocalDate.of(2026, 12, 18))),
+                    () -> assertEquals(WorkMode.ON_SITE, modes.get(LocalDate.of(2026, 12, 21))),
+                    () -> assertEquals(WorkMode.REMOTE, modes.get(LocalDate.of(2026, 12, 28))),
+                    () -> assertEquals(WorkMode.REMOTE, modes.get(LocalDate.of(2027, 1, 4))),
+                    () -> assertNull(modes.get(LocalDate.of(2026, 12, 13)), "Sunday has no work color"),
+                    () -> assertNull(modes.get(LocalDate.of(2026, 12, 19)), "Saturday has no work color"));
+            assertAll(
+                    () -> assertEquals("Active cycle: 2 remote weeks + 2 on-site weeks, starting with the week of "
+                            + "Dec 13 – Dec 19, 2026", onEdt(panel::getActiveCycleText)),
+                    () -> assertEquals("Calendar generated and saved.", onEdt(panel::getStatusText)));
+        }
+
+        @Test
+        @DisplayName("Generating 3x1 colors working days only and matches the domain for every cell")
+        void generatesThreeByOne() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            generate();
+            assertEquals(new WorkSchedule(WEEK_OF_DECEMBER_13, 3, 1), onEdt(panel::getActiveSchedule));
+            assertCellsMatch(onEdt(panel::getActiveSchedule));
+            assertEquals("Active cycle: 3 remote weeks + 1 on-site week, starting with the week of "
+                    + "Dec 13 – Dec 19, 2026", onEdt(panel::getActiveCycleText));
+        }
+
+        @Test
+        @DisplayName("Generate keeps the visible month and the selection")
+        void keepsVisibleMonthAndSelection() {
+            click(panel.getNextMonthButton());
+            selectWeek(LocalDate.of(2027, 1, 10));
+            generate();
+            assertAll(
+                    () -> assertEquals(YearMonth.of(2027, 1), onEdt(panel::getVisibleMonth).getYearMonth()),
+                    () -> assertEquals(LocalDate.of(2027, 1, 10), onEdt(panel::getSelectedWeekStart)),
+                    () -> assertEquals(LocalDate.of(2027, 1, 10),
+                            onEdt(() -> panel.getCalendarPanel().getSelectedWeekStart())));
+        }
+
+        @Test
+        @DisplayName("Generating again replaces the previous cycle for every date")
+        void generatingAgainReplacesCycle() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            generate();
+            selectWeek(WEEK_OF_DECEMBER_6);
+            setSpinners(1, 1);
+            generate();
+            WorkSchedule expected = new WorkSchedule(WEEK_OF_DECEMBER_6, 1, 1);
+            assertEquals(expected, onEdt(panel::getActiveSchedule));
+            assertCellsMatch(expected);
+        }
+
+        @Test
+        @DisplayName("Generate confirms a valid value still being typed in a spinner")
+        void confirmsPendingSpinnerText() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            typeInSpinner(panel.getRemoteWeeksSpinner(), " 2 ");
+            typeInSpinner(panel.getOnSiteWeeksSpinner(), "2");
+            generate();
+            assertAll(
+                    () -> assertEquals(new WorkSchedule(WEEK_OF_DECEMBER_13, 2, 2), onEdt(panel::getActiveSchedule)),
+                    () -> assertEquals(2, onEdt(() -> panel.getRemoteWeeksSpinner().getValue())));
+        }
+    }
+
+    @Nested
+    @DisplayName("Pending changes (T24, in memory)")
+    class PendingChanges {
+
+        @Test
+        @DisplayName("T24 editing spinners or selecting another row does not change the active cycle")
+        void pendingEditsDoNotChangeActiveCycle() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            generate();
+            WorkSchedule applied = onEdt(panel::getActiveSchedule);
+            Map<LocalDate, WorkMode> colorsBefore = shownWorkModes();
+
+            setSpinners(2, 2);
+            selectWeek(WEEK_OF_DECEMBER_6);
+            typeInSpinner(panel.getOnSiteWeeksSpinner(), "5");
+
+            assertAll(
+                    () -> assertEquals(applied, onEdt(panel::getActiveSchedule)),
+                    () -> assertEquals(colorsBefore, shownWorkModes()),
+                    () -> assertEquals(applied, onEdt(() -> panel.getCalendarPanel().getWorkSchedule())),
+                    () -> assertEquals(WEEK_OF_DECEMBER_6, onEdt(panel::getSelectedWeekStart)),
+                    () -> assertEquals("Press Generate to apply the cycle.", onEdt(panel::getStatusText)),
+                    () -> assertTrue(onEdt(panel::getActiveCycleText).contains("3 remote weeks + 1 on-site week")));
+        }
+
+        @Test
+        @DisplayName("T24 a pending selection without Generate never colors the calendar")
+        void selectionAloneDoesNotColor() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            setSpinners(2, 2);
+            click(panel.getNextMonthButton());
+            assertAll(
+                    () -> assertNull(onEdt(panel::getActiveSchedule)),
+                    () -> assertNoWorkColors());
+        }
+    }
+
+    @Nested
+    @DisplayName("Invalid input")
+    class InvalidInput {
+
+        @ParameterizedTest(name = "Remote weeks \"{0}\" is rejected and keeps the active cycle")
+        @ValueSource(strings = {"0", "53", "-1", "abc", "2.5", "2abc", "", "99999999999"})
+        void rejectsInvalidRemoteWeeks(String text) {
+            assertRejected(panel.getRemoteWeeksSpinner(), text,
+                    "Remote weeks must be a whole number between 1 and 52.");
+        }
+
+        @ParameterizedTest(name = "On-site weeks \"{0}\" is rejected and keeps the active cycle")
+        @ValueSource(strings = {"0", "53", "1,5", " "})
+        void rejectsInvalidOnSiteWeeks(String text) {
+            assertRejected(panel.getOnSiteWeeksSpinner(), text,
+                    "On-site weeks must be a whole number between 1 and 52.");
+        }
+
+        private void assertRejected(JSpinner spinner, String text, String expectedMessage) {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            generate();
+            WorkSchedule applied = onEdt(panel::getActiveSchedule);
+            Map<LocalDate, WorkMode> colorsBefore = shownWorkModes();
+
+            selectWeek(WEEK_OF_DECEMBER_6);
+            typeInSpinner(spinner, text);
+            generate();
+
+            assertAll(
+                    () -> assertEquals(applied, onEdt(panel::getActiveSchedule)),
+                    () -> assertEquals(colorsBefore, shownWorkModes()),
+                    () -> assertEquals(expectedMessage, onEdt(panel::getStatusText)),
+                    () -> assertEquals(CalendarStyle.STATUS_ERROR_TEXT, onEdt(panel::getStatusColor)));
+        }
+
+        @Test
+        @DisplayName("An invalid first attempt without an active cycle applies nothing")
+        void invalidInputWithoutActiveCycle() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            typeInSpinner(panel.getRemoteWeeksSpinner(), "60");
+            generate();
+            assertAll(
+                    () -> assertNull(onEdt(panel::getActiveSchedule)),
+                    () -> assertNoWorkColors());
+        }
+    }
+
+    @Nested
+    @DisplayName("Navigation with an active cycle")
+    class Navigation {
+
+        @Test
+        @DisplayName("Navigating in both directions keeps the cycle, the selection and the controls")
+        void navigationKeepsState() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            generate();
+            WorkSchedule applied = onEdt(panel::getActiveSchedule);
+
+            for (int step = 0; step < 3; step++) {
+                click(panel.getPreviousMonthButton());
+                assertCellsMatch(applied);
+            }
+            assertEquals(YearMonth.of(2026, 9), onEdt(panel::getVisibleMonth).getYearMonth());
+            for (int step = 0; step < 16; step++) {
+                click(panel.getNextMonthButton());
+                assertCellsMatch(applied);
+            }
+            assertEquals(YearMonth.of(2028, 1), onEdt(panel::getVisibleMonth).getYearMonth());
+
+            click(panel.getTodayButton());
+            assertAll(
+                    () -> assertEquals(YearMonth.of(2026, 12), onEdt(panel::getVisibleMonth).getYearMonth()),
+                    () -> assertEquals(applied, onEdt(panel::getActiveSchedule)),
+                    () -> assertEquals(WEEK_OF_DECEMBER_13, onEdt(panel::getSelectedWeekStart)),
+                    () -> assertEquals(3, onEdt(() -> panel.getRemoteWeeksSpinner().getValue())),
+                    () -> assertEquals(1, onEdt(() -> panel.getOnSiteWeeksSpinner().getValue())));
+            assertCellsMatch(applied);
+        }
+    }
+
+    @Nested
+    @DisplayName("Reset (in memory)")
+    class Reset {
+
+        @Test
+        @DisplayName("Reset removes the cycle and selection, restores 3x1 and returns to the current month")
+        void resetRestoresInitialState() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            setSpinners(2, 2);
+            generate();
+            click(panel.getNextMonthButton());
+            click(panel.getNextMonthButton());
+            typeInSpinner(panel.getRemoteWeeksSpinner(), "abc");
+
+            reset();
+
+            assertAll(
+                    () -> assertNull(onEdt(panel::getActiveSchedule)),
+                    () -> assertNull(onEdt(panel::getSelectedWeekStart)),
+                    () -> assertNull(onEdt(() -> panel.getCalendarPanel().getSelectedWeekStart())),
+                    () -> assertNull(onEdt(() -> panel.getCalendarPanel().getHoveredWeekStart())),
+                    () -> assertNull(onEdt(() -> panel.getCalendarPanel().getWorkSchedule())),
+                    () -> assertEquals(3, onEdt(() -> panel.getRemoteWeeksSpinner().getValue())),
+                    () -> assertEquals(1, onEdt(() -> panel.getOnSiteWeeksSpinner().getValue())),
+                    () -> assertEquals("3", onEdt(() -> textOf(panel.getRemoteWeeksSpinner()))),
+                    () -> assertEquals("1", onEdt(() -> textOf(panel.getOnSiteWeeksSpinner()))),
+                    () -> assertEquals(YearMonth.of(2026, 12), onEdt(panel::getVisibleMonth).getYearMonth()),
+                    () -> assertEquals("Selected week: None", onEdt(panel::getSelectedWeekText)),
+                    () -> assertEquals("Active cycle: None", onEdt(panel::getActiveCycleText)),
+                    () -> assertEquals(" ", onEdt(panel::getStatusText)),
+                    () -> assertFalse(onEdt(() -> panel.getGenerateButton().isEnabled())),
+                    () -> assertNoWorkColors());
+        }
+
+        @Test
+        @DisplayName("Reset keeps weekends neutral and today highlighted")
+        void resetKeepsNeutralStyles() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            generate();
+            reset();
+            List<DayCell> cells = onEdt(() -> panel.getCalendarPanel().getCells());
+            assertAll(
+                    () -> assertEquals(1, cells.stream().filter(DayCell::isToday).count()),
+                    () -> assertTrue(cells.stream().filter(DayCell::isNonWorkingDay)
+                            .allMatch(cell -> CalendarStyle.NON_WORKING_DAY_BACKGROUND.equals(cell.getBackground()))));
+        }
+    }
+
+    @Test
+    @DisplayName("describe() uses singular and plural week units")
+    void describesCycle() {
+        assertAll(
+                () -> assertEquals("1 remote week + 1 on-site week, starting with the week of Dec 13 – Dec 19, 2026",
+                        MainPanel.describe(new WorkSchedule(WEEK_OF_DECEMBER_13, 1, 1))),
+                () -> assertEquals("52 remote weeks + 2 on-site weeks, starting with the week of "
+                                + "Dec 27, 2026 – Jan 2, 2027",
+                        MainPanel.describe(new WorkSchedule(LocalDate.of(2026, 12, 27), 52, 2))));
+    }
+
+    // ---- Helpers ---------------------------------------------------------------------------
+
+    /** Selects a visible week through the calendar's own keyboard path, which notifies the panel. */
+    private void selectWeek(LocalDate weekStart) {
+        onEdt(() -> {
+            CalendarPanel calendar = panel.getCalendarPanel();
+            int row = calendar.getVisibleMonth().getWeekStarts().indexOf(weekStart);
+            assertTrue(row >= 0, () -> weekStart + " is not visible");
+            calendar.moveFocus(-CalendarMonth.WEEK_COUNT);
+            calendar.moveFocus(row);
+            calendar.selectFocusedWeek();
+        });
+    }
+
+    private void setSpinners(int remoteWeeks, int onSiteWeeks) {
+        onEdt(() -> {
+            panel.getRemoteWeeksSpinner().setValue(remoteWeeks);
+            panel.getOnSiteWeeksSpinner().setValue(onSiteWeeks);
+        });
+    }
+
+    private static void typeInSpinner(JSpinner spinner, String text) {
+        onEdt(() -> ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField().setText(text));
+    }
+
+    private static String textOf(JSpinner spinner) {
+        return ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField().getText();
+    }
+
+    private void generate() {
+        click(panel.getGenerateButton());
+        waitUntilIdle();
+    }
+
+    private void reset() {
+        click(panel.getResetButton());
+        waitUntilIdle();
+    }
+
+    private void waitUntilIdle() {
+        waitOnEdtUntil(() -> !panel.isBusy(), "the configuration operation finishes");
+    }
+
+    private static void click(javax.swing.JButton button) {
+        onEdt(() -> button.doClick(0));
+    }
+
+    private Map<LocalDate, WorkMode> shownWorkModes() {
+        return onEdt(() -> panel.getCalendarPanel().getCells().stream()
+                .filter(cell -> cell.getWorkMode() != null)
+                .collect(Collectors.toMap(DayCell::getDate, DayCell::getWorkMode)));
+    }
+
+    private void assertNoWorkColors() {
+        List<DayCell> cells = onEdt(() -> panel.getCalendarPanel().getCells());
+        for (DayCell cell : cells) {
+            assertNull(cell.getWorkMode(), cell.getDate()::toString);
+            assertFalse(CalendarStyle.REMOTE_BACKGROUND.equals(cell.getBackground())
+                    || CalendarStyle.ON_SITE_BACKGROUND.equals(cell.getBackground()), cell.getDate()::toString);
+        }
+    }
+
+    private void assertCellsMatch(WorkSchedule schedule) {
+        List<DayCell> cells = onEdt(() -> panel.getCalendarPanel().getCells());
+        for (DayCell cell : cells) {
+            LocalDate date = cell.getDate();
+            if (CalendarMonth.isWeekend(date)) {
+                assertNull(cell.getWorkMode(), date::toString);
+                assertEquals(CalendarStyle.NON_WORKING_DAY_BACKGROUND, cell.getBackground(), date::toString);
+            } else {
+                WorkMode expected = schedule.getWorkMode(date);
+                assertEquals(expected, cell.getWorkMode(), date::toString);
+                assertEquals(DayCell.modeBackground(expected), cell.getBackground(), date::toString);
+                assertEquals(DayCell.modeName(expected), cell.getModeLabel().getText(), date::toString);
+            }
+        }
+    }
+}
