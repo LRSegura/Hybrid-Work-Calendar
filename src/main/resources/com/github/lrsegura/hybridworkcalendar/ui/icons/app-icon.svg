@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Hybrid Work Calendar application icon: master vector source.
+  A calendar holding two equal sections: a house (remote work, green) and an office building
+  (on-site work, orange). Copyright (c) 2026 Hybrid Work Calendar contributors, MIT License.
+
+  Drawn on a 256-unit grid; every edge sits on a multiple of 8 units, so the shapes stay sharp
+  at 32, 64, 128, 256 and 512 pixels. app-icon-16.svg is the simplified 16-pixel version.
+  The PNG files next to this one are rendered from it; see the README to regenerate them.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>Hybrid Work Calendar</title>
+  <!-- Background tile; the 16 units around it stay transparent. -->
+  <rect id="background" x="16" y="16" width="224" height="224" rx="48" fill="#263548"/>
+  <!-- Calendar sheet and its header. -->
+  <rect id="calendar" x="40" y="56" width="176" height="160" rx="16" fill="#F8FAFC"/>
+  <path id="header" d="M40 104V72a16 16 0 0 1 16-16h144a16 16 0 0 1 16 16v32z" fill="#64748B"/>
+  <!-- Binder rings, centered over the two sections. -->
+  <rect id="ring-left" x="80" y="40" width="16" height="32" rx="8" fill="#F8FAFC"/>
+  <rect id="ring-right" x="160" y="40" width="16" height="32" rx="8" fill="#F8FAFC"/>
+  <!-- Remote work: green section with a house (the door is a cut-out). -->
+  <rect id="remote" x="56" y="120" width="64" height="80" rx="8" fill="#48A879"/>
+  <path id="house" d="M88 132l24 24h-8v32h-8v-20h-16v20h-8v-32h-8z" fill="#FFFFFF"/>
+  <!-- On-site work: orange section with an office building (windows and door are cut-outs). -->
+  <rect id="on-site" x="136" y="120" width="64" height="80" rx="8" fill="#DB9147"/>
+  <path id="building" fill="#FFFFFF" fill-rule="evenodd"
+        d="M144 128h48v64h-48z
+           M152 136v8h8v-8z M176 136v8h8v-8z
+           M152 152v8h8v-8z M176 152v8h8v-8z
+           M160 168v24h16v-24z"/>
+</svg>

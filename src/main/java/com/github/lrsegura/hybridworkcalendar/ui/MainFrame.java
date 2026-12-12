@@ -25,8 +25,9 @@ import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult;
 import com.github.lrsegura.hybridworkcalendar.ui.Appearance.ThemeChangeException;
 
 /**
- * Main window of the application: the menu bar and, as content, {@link MainPanel}, which
- * coordinates the pending, active and persisted cycle and saves the chosen theme.
+ * Main window of the application: the application icon, the menu bar and, as content,
+ * {@link MainPanel}, which coordinates the pending, active and persisted cycle and saves the chosen
+ * theme.
  */
 public final class MainFrame extends JFrame {
 
@@ -55,6 +56,9 @@ public final class MainFrame extends JFrame {
      */
     MainFrame(Clock clock, ApplicationConfigStore configStore, ConfigLoadResult loaded) {
         super(TITLE);
+        // Every available size, so the platform picks the best one for each place it shows the
+        // icon. The icon is the same in every theme, so theme changes leave it as it is.
+        setIconImages(ApplicationIcons.load());
         // A single thread runs every file operation in order. It is not a daemon thread, and it is
         // shut down when the window closes, so a save in progress completes before the JVM exits.
         ExecutorService ioExecutor = Executors.newSingleThreadExecutor(
