@@ -56,7 +56,8 @@ java -cp target/classes com.github.lrsegura.hybridworkcalendar.Main
    cycle, the defaults are 3 remote weeks and 1 on-site week (3×1).
 2. Select the first on-site week: click any day of a row, weekends included, or move between rows
    with the Up/Down arrow keys and press Enter or Space. The whole week (Sunday to Saturday) is
-   selected and its range is shown, for example `Selected week: Dec 13 – Dec 19, 2026`.
+   selected and its range is shown in the **First on-site week** field, for example
+   `Dec 13 – Dec 19, 2026`.
 3. Press **Generate**. The cycle is saved and then applied: Monday to Friday are colored and
    labeled `Remote` (green) or `On-site` (orange), in past and future months alike. Saturday and
    Sunday always stay neutral gray.
@@ -66,6 +67,10 @@ java -cp target/classes com.github.lrsegura.hybridworkcalendar.Main
    the selection and is never saved.
 6. **Reset** saves the state without a cycle, then removes the cycle and the selection, restores
    3×1 and returns to the current month.
+
+The applied cycle is summarized above **Reset** and **Generate**, for example
+`Active: 3 remote + 1 on-site` (its tooltip names the first on-site week), separately from the
+pending values in the fields. Messages appear below the fields.
 
 The next time the application starts, it restores the last generated cycle (spinners, selected
 week and colors) and shows the current month, without pressing **Generate**.
