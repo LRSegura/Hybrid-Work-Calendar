@@ -2,17 +2,11 @@ package com.github.lrsegura.hybridworkcalendar.ui;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
-import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
-import java.awt.Font;
 import java.awt.FontMetrics;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
-import java.awt.Insets;
-import java.awt.RenderingHints;
 import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.time.Clock;
@@ -29,7 +23,6 @@ import java.util.regex.Pattern;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
-import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JFormattedTextField;
@@ -41,13 +34,16 @@ import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingWorker;
 import javax.swing.UIManager;
-import javax.swing.border.Border;
 
+import com.formdev.flatlaf.FlatClientProperties;
+import com.formdev.flatlaf.ui.FlatEmptyBorder;
+import com.formdev.flatlaf.util.UIScale;
 import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult;
 import com.github.lrsegura.hybridworkcalendar.config.ScheduleConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
+import com.github.lrsegura.hybridworkcalendar.ui.ChevronIcon.Direction;
 
 /**
  * Content of the main window: the cycle settings, the month toolbar, the calendar and the legend.
@@ -79,16 +75,15 @@ final class MainPanel extends JPanel {
     private static final String NO_SELECTED_WEEK_TEXT = "Click a week in the calendar";
     private static final String NO_ACTIVE_CYCLE_TEXT = "No active cycle";
 
+    // Spacing in unscaled pixels: FlatLaf borders scale it themselves, layout gaps are scaled
+    // with CalendarStyle.scale. Control heights come from the theme (controlMinimumHeight).
     /** Space between the window sides and the sections; it lines them up with the calendar cells. */
     private static final int OUTER_PADDING = 11;
     private static final int SECTION_GAP = 8;
-    // Sized so that the cycle settings fit on one row at the minimum window width, leaving the
-    // calendar enough height to show both the day number and the work mode in every cell.
-    private static final int FIELD_HEIGHT = 28;
     private static final int FIELD_GAP = 16;
     private static final int FIELD_ROW_GAP = 6;
-    private static final int MINIMUM_BUTTON_WIDTH = 88;
-    private static final int MINIMUM_SPINNER_WIDTH = 80;
+    private static final int CAPTION_GAP = 4;
+    private static final int LEGEND_ROW_GAP = 4;
 
     private final Clock clock;
     private final ScheduleConfigStore configStore;
@@ -100,8 +95,8 @@ final class MainPanel extends JPanel {
     private final JButton resetButton = new JButton("Reset");
     private final JLabel selectedWeekLabel = new JLabel();
     private final JLabel monthLabel = new JLabel("", SwingConstants.CENTER);
-    private final JButton previousMonthButton = new JButton("‹");
-    private final JButton nextMonthButton = new JButton("›");
+    private final JButton previousMonthButton = new JButton();
+    private final JButton nextMonthButton = new JButton();
     private final JButton todayButton = new JButton("Today");
     private final JLabel activeCycleLabel = new JLabel();
     private final JTextArea statusArea = createStatusArea();
@@ -127,8 +122,8 @@ final class MainPanel extends JPanel {
         this.configStore = Objects.requireNonNull(configStore, "Configuration store must not be null.");
         this.ioExecutor = Objects.requireNonNull(ioExecutor, "Executor must not be null.");
 
-        JPanel headerPanel = new JPanel(new BorderLayout(0, SECTION_GAP));
-        headerPanel.setBorder(BorderFactory.createEmptyBorder(SECTION_GAP, OUTER_PADDING, SECTION_GAP, OUTER_PADDING));
+        JPanel headerPanel = new JPanel(new BorderLayout(0, CalendarStyle.scale(SECTION_GAP)));
+        headerPanel.setBorder(new FlatEmptyBorder(SECTION_GAP, OUTER_PADDING, SECTION_GAP, OUTER_PADDING));
         headerPanel.add(createConfigurationPanel(), BorderLayout.NORTH);
         headerPanel.add(createNavigationPanel(), BorderLayout.CENTER);
         add(headerPanel, BorderLayout.NORTH);
@@ -318,19 +313,19 @@ final class MainPanel extends JPanel {
     private void updateLabels() {
         if (selectedWeekStart == null) {
             selectedWeekLabel.setText(NO_SELECTED_WEEK_TEXT);
-            selectedWeekLabel.setForeground(CalendarStyle.SECONDARY_TEXT);
+            selectedWeekLabel.setForeground(CalendarStyle.color(CalendarStyle.SECONDARY_TEXT));
         } else {
             selectedWeekLabel.setText(WeekRangeFormat.format(selectedWeekStart));
-            selectedWeekLabel.setForeground(CalendarStyle.VALUE_TEXT);
+            selectedWeekLabel.setForeground(UIManager.getColor("Label.foreground"));
         }
 
         if (activeSchedule == null) {
             activeCycleLabel.setText(NO_ACTIVE_CYCLE_TEXT);
-            activeCycleLabel.setIcon(new IndicatorIcon(CalendarStyle.NO_CYCLE_INDICATOR));
+            activeCycleLabel.setIcon(new IndicatorIcon(CalendarStyle.color(CalendarStyle.NO_CYCLE_INDICATOR)));
         } else {
             activeCycleLabel.setText("Active: " + activeSchedule.getRemoteWeeks() + " remote + "
                     + activeSchedule.getOnSiteWeeks() + " on-site");
-            activeCycleLabel.setIcon(new IndicatorIcon(CalendarStyle.ACTIVE_CYCLE_INDICATOR));
+            activeCycleLabel.setIcon(new IndicatorIcon(CalendarStyle.color(CalendarStyle.ACTIVE_CYCLE_INDICATOR)));
         }
         // The short summary is completed by a full sentence, with the first on-site week, for
         // the tooltip and screen readers.
@@ -361,11 +356,11 @@ final class MainPanel extends JPanel {
     }
 
     private void showInfo(String message) {
-        showStatus(message, CalendarStyle.STATUS_INFO_TEXT);
+        showStatus(message, CalendarStyle.color(CalendarStyle.STATUS_INFO_TEXT));
     }
 
     private void showError(String message) {
-        showStatus(message, CalendarStyle.STATUS_ERROR_TEXT);
+        showStatus(message, CalendarStyle.color(CalendarStyle.STATUS_ERROR_TEXT));
     }
 
     private void showStatus(String message, Color color) {
@@ -395,38 +390,38 @@ final class MainPanel extends JPanel {
      * size, so the active cycle sits where the captions are, above the actions it results from.
      */
     private JPanel createConfigurationPanel() {
-        JLabel remoteWeeksCaption = fieldCaption("REMOTE WEEKS");
+        JLabel remoteWeeksCaption = fieldCaption("Remote weeks");
         remoteWeeksCaption.setLabelFor(remoteWeeksSpinner);
         remoteWeeksCaption.setDisplayedMnemonic(KeyEvent.VK_R);
         remoteWeeksSpinner.setToolTipText("Number of consecutive remote weeks (1 to 52)");
         textField(remoteWeeksSpinner).getAccessibleContext().setAccessibleName("Remote weeks");
 
-        JLabel onSiteWeeksCaption = fieldCaption("ON-SITE WEEKS");
+        JLabel onSiteWeeksCaption = fieldCaption("On-site weeks");
         onSiteWeeksCaption.setLabelFor(onSiteWeeksSpinner);
         onSiteWeeksCaption.setDisplayedMnemonic(KeyEvent.VK_O);
         onSiteWeeksSpinner.setToolTipText("Number of consecutive on-site weeks (1 to 52)");
         textField(onSiteWeeksSpinner).getAccessibleContext().setAccessibleName("On-site weeks");
 
         JComponent selectedWeekField = createSelectedWeekField();
-        JLabel selectedWeekCaption = fieldCaption("FIRST ON-SITE WEEK");
-        selectedWeekCaption.setLabelFor(selectedWeekField);
+        JLabel selectedWeekCaption = fieldCaption("First on-site week");
+        selectedWeekCaption.setLabelFor(selectedWeekLabel);
 
         // FlowLayout puts its vertical gap above the first row and below the last one too; the
         // negative insets cancel those, so the gap only separates rows when the fields wrap.
-        JPanel fieldsPanel = new JPanel(new WrapLayout(FlowLayout.LEADING, 0, FIELD_ROW_GAP));
+        JPanel fieldsPanel = new JPanel(new WrapLayout(FlowLayout.LEADING, 0, CalendarStyle.scale(FIELD_ROW_GAP)));
         fieldsPanel.setOpaque(false);
-        fieldsPanel.setBorder(BorderFactory.createEmptyBorder(-FIELD_ROW_GAP, 0, -FIELD_ROW_GAP, 0));
+        fieldsPanel.setBorder(new FlatEmptyBorder(-FIELD_ROW_GAP, 0, -FIELD_ROW_GAP, 0));
         fieldsPanel.add(labeledField(remoteWeeksCaption, remoteWeeksSpinner));
         fieldsPanel.add(labeledField(onSiteWeeksCaption, onSiteWeeksSpinner));
         fieldsPanel.add(labeledField(selectedWeekCaption, selectedWeekField));
 
-        JPanel controlsPanel = new JPanel(new BorderLayout(FIELD_GAP, 0));
+        JPanel controlsPanel = new JPanel(new BorderLayout(CalendarStyle.scale(FIELD_GAP), 0));
         controlsPanel.setOpaque(false);
         controlsPanel.add(fieldsPanel, BorderLayout.CENTER);
         controlsPanel.add(createActionButtons(), BorderLayout.EAST);
 
-        JPanel section = createSection(BorderFactory.createEmptyBorder(8, 16, 6, 16));
-        section.setLayout(new BorderLayout(0, 6));
+        JPanel section = createSection(CalendarStyle.STYLE_SECTION);
+        section.setLayout(new BorderLayout(0, CalendarStyle.scale(4)));
         section.add(controlsPanel, BorderLayout.CENTER);
         section.add(statusArea, BorderLayout.SOUTH);
         return section;
@@ -434,17 +429,14 @@ final class MainPanel extends JPanel {
 
     /**
      * Read-only box showing the pending selected week, the first on-site week of the cycle to
-     * generate. Its width fits the widest range, so it does not change when another week is
-     * selected.
+     * generate. It is a filled label, without a caret or focus, so it does not look editable.
+     * Its width fits the widest range, so it does not change when another week is selected, and
+     * it is as tall as the spinners next to it.
      */
     private JComponent createSelectedWeekField() {
-        selectedWeekLabel.setFont(selectedWeekLabel.getFont().deriveFont(Font.BOLD, CalendarStyle.FIELD_VALUE_FONT_SIZE));
-
         JPanel field = new JPanel(new BorderLayout());
-        field.setBackground(CalendarStyle.FIELD_BACKGROUND);
-        field.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(CalendarStyle.FIELD_BORDER, 1, true),
-                BorderFactory.createEmptyBorder(0, 10, 0, 10)));
+        field.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_READ_ONLY_FIELD);
+        field.setFocusable(false);
         field.add(selectedWeekLabel, BorderLayout.CENTER);
         field.setToolTipText(SELECTED_WEEK_TOOLTIP);
         selectedWeekLabel.setToolTipText(SELECTED_WEEK_TOOLTIP);
@@ -456,9 +448,18 @@ final class MainPanel extends JPanel {
         for (LocalDate weekStart = LocalDate.of(2025, 12, 28); weekStart.getYear() < 2027; weekStart = weekStart.plusWeeks(1)) {
             valueWidth = Math.max(valueWidth, valueMetrics.stringWidth(WeekRangeFormat.format(weekStart)));
         }
-        int width = valueWidth + field.getInsets().left + field.getInsets().right + 8;
-        field.setPreferredSize(new Dimension(width, FIELD_HEIGHT));
-        return field;
+        int width = valueWidth + field.getInsets().left + field.getInsets().right + CalendarStyle.scale(8);
+
+        // FlatLaf reserves room for the focus ring around spinners and buttons. The field has no
+        // focus ring, so it leaves the same room empty around itself to line up with them.
+        int focusWidth = UIScale.scale(UIManager.getInt("Component.focusWidth"));
+        int height = remoteWeeksSpinner.getPreferredSize().height - 2 * focusWidth;
+        field.setPreferredSize(new Dimension(width, height));
+        JPanel aligned = new JPanel(new BorderLayout());
+        aligned.setOpaque(false);
+        aligned.setBorder(BorderFactory.createEmptyBorder(focusWidth, focusWidth, focusWidth, focusWidth));
+        aligned.add(field, BorderLayout.CENTER);
+        return aligned;
     }
 
     /**
@@ -466,26 +467,26 @@ final class MainPanel extends JPanel {
      * Generate is the primary action.
      */
     private JPanel createActionButtons() {
-        activeCycleLabel.setFont(activeCycleLabel.getFont().deriveFont(Font.BOLD, CalendarStyle.FIELD_CAPTION_FONT_SIZE));
-        activeCycleLabel.setForeground(CalendarStyle.VALUE_TEXT);
+        activeCycleLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_ACTIVE_CYCLE);
+        // FlatLaf scales the gap between icon and text itself.
         activeCycleLabel.setIconTextGap(6);
         activeCycleLabel.setHorizontalAlignment(SwingConstants.TRAILING);
 
         generateButton.setMnemonic(KeyEvent.VK_G);
+        // The primary style comes from the theme; FlatLaf keeps its own disabled look.
+        generateButton.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_PRIMARY_BUTTON);
         resetButton.setToolTipText("Remove the active cycle and restore the initial settings");
-        sizeControl(resetButton, MINIMUM_BUTTON_WIDTH);
-        sizeControl(generateButton, MINIMUM_BUTTON_WIDTH + 16);
-        stylePrimaryButton(generateButton);
+        resetButton.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_SECONDARY_BUTTON);
 
         JPanel buttons = new JPanel();
         buttons.setOpaque(false);
         buttons.setLayout(new BoxLayout(buttons, BoxLayout.X_AXIS));
         buttons.add(resetButton);
-        buttons.add(Box.createHorizontalStrut(8));
+        buttons.add(Box.createHorizontalStrut(CalendarStyle.scale(8)));
         buttons.add(generateButton);
 
         // Laid out like a field: the active cycle takes the place of a caption.
-        JPanel column = new JPanel(new BorderLayout(0, 3));
+        JPanel column = new JPanel(new BorderLayout(0, CalendarStyle.scale(CAPTION_GAP)));
         column.setOpaque(false);
         column.add(activeCycleLabel, BorderLayout.NORTH);
         column.add(buttons, BorderLayout.CENTER);
@@ -497,32 +498,16 @@ final class MainPanel extends JPanel {
         return aligned;
     }
 
-    /**
-     * Gives the primary action a solid color while it is enabled. When disabled it returns to the
-     * look-and-feel colors, so that its disabled state stays recognizable.
-     */
-    private static void stylePrimaryButton(JButton button) {
-        button.addPropertyChangeListener("enabled", event -> applyPrimaryColors(button));
-        applyPrimaryColors(button);
-    }
-
-    private static void applyPrimaryColors(JButton button) {
-        if (button.isEnabled()) {
-            button.setBackground(CalendarStyle.PRIMARY_BUTTON_BACKGROUND);
-            button.setForeground(CalendarStyle.PRIMARY_BUTTON_TEXT);
-        } else {
-            button.setBackground(UIManager.getColor("Button.background"));
-            button.setForeground(UIManager.getColor("Button.foreground"));
-        }
-    }
-
     // ---- Construction: month toolbar -------------------------------------------------------
 
     /**
-     * Builds the month toolbar: a title on the left, the month between its arrows in the center,
-     * and Today on the right. Both sides get the same width so the month stays centered.
+     * Builds the month toolbar: the month between its arrows in the center and Today on the
+     * right. An empty side as wide as Today balances it, so the month stays centered.
      */
     private JPanel createNavigationPanel() {
+        Color arrowColor = UIManager.getColor("Button.foreground");
+        previousMonthButton.setIcon(new ChevronIcon(Direction.LEFT, arrowColor));
+        nextMonthButton.setIcon(new ChevronIcon(Direction.RIGHT, arrowColor));
         previousMonthButton.setToolTipText("Previous month");
         previousMonthButton.getAccessibleContext().setAccessibleName("Previous month");
         previousMonthButton.addActionListener(event -> showMonth(visibleMonth.previous()));
@@ -533,16 +518,13 @@ final class MainPanel extends JPanel {
 
         todayButton.setToolTipText("Go to the current month");
         todayButton.addActionListener(event -> showMonth(currentMonth()));
+        todayButton.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_SECONDARY_BUTTON);
 
         for (JButton arrow : new JButton[] {previousMonthButton, nextMonthButton}) {
-            arrow.setFont(arrow.getFont().deriveFont(Font.PLAIN, CalendarStyle.NAVIGATION_ARROW_FONT_SIZE));
-            arrow.setMargin(new Insets(0, 4, 0, 4));
-            sizeControl(arrow, 44);
+            arrow.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_MONTH_ARROW);
         }
-        sizeControl(todayButton, 80);
 
-        monthLabel.setFont(monthLabel.getFont().deriveFont(Font.BOLD, CalendarStyle.MONTH_FONT_SIZE));
-        monthLabel.setForeground(CalendarStyle.SECTION_TITLE_TEXT);
+        monthLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_MONTH_TITLE);
         // As wide as the longest month name, so the arrows do not move between months.
         FontMetrics monthMetrics = monthLabel.getFontMetrics(monthLabel.getFont());
         int monthWidth = 0;
@@ -550,18 +532,16 @@ final class MainPanel extends JPanel {
             monthWidth = Math.max(monthWidth,
                     monthMetrics.stringWidth(new CalendarMonth(YearMonth.of(2026, month)).getDisplayName()));
         }
-        monthLabel.setPreferredSize(new Dimension(monthWidth + 16, FIELD_HEIGHT));
+        monthLabel.setPreferredSize(new Dimension(monthWidth + CalendarStyle.scale(24), monthMetrics.getHeight()));
 
-        JPanel monthSwitcher = new JPanel(new FlowLayout(FlowLayout.CENTER, 8, 0));
+        JPanel monthSwitcher = new JPanel(new FlowLayout(FlowLayout.CENTER, CalendarStyle.scale(4), 0));
         monthSwitcher.setOpaque(false);
         monthSwitcher.add(previousMonthButton);
         monthSwitcher.add(monthLabel);
         monthSwitcher.add(nextMonthButton);
 
-        JLabel title = sectionTitle("Calendar");
         JPanel leading = new JPanel(new BorderLayout());
         leading.setOpaque(false);
-        leading.add(title, BorderLayout.WEST);
         JPanel trailing = new JPanel(new BorderLayout());
         trailing.setOpaque(false);
         trailing.add(todayButton, BorderLayout.EAST);
@@ -572,7 +552,7 @@ final class MainPanel extends JPanel {
             side.setMinimumSize(size);
         }
 
-        JPanel toolbar = createSection(BorderFactory.createEmptyBorder(4, 16, 4, 16));
+        JPanel toolbar = createSection(CalendarStyle.STYLE_TOOLBAR_SECTION);
         toolbar.setLayout(new GridBagLayout());
         GridBagConstraints constraints = new GridBagConstraints();
         constraints.gridy = 0;
@@ -591,19 +571,23 @@ final class MainPanel extends JPanel {
     // ---- Construction: legend --------------------------------------------------------------
 
     private JPanel createFooterPanel() {
-        JPanel legendRow = new JPanel(new WrapLayout(FlowLayout.LEADING, 0, 2));
+        Color cellBorder = CalendarStyle.color(CalendarStyle.CELL_BORDER);
+        Color workingDay = CalendarStyle.color(CalendarStyle.WORKING_DAY_BACKGROUND);
+        // As in the settings, the negative insets keep the row gap only between wrapped rows.
+        JPanel legendRow = new JPanel(new WrapLayout(FlowLayout.LEADING, 0, CalendarStyle.scale(LEGEND_ROW_GAP)));
+        legendRow.setBorder(new FlatEmptyBorder(-LEGEND_ROW_GAP, 0, -LEGEND_ROW_GAP, 0));
         legendRow.add(legendEntry(DayCell.modeName(WorkMode.REMOTE),
-                DayCell.modeBackground(WorkMode.REMOTE), CalendarStyle.CELL_BORDER, 1));
+                DayCell.modeBackground(WorkMode.REMOTE), cellBorder, 1f));
         legendRow.add(legendEntry(DayCell.modeName(WorkMode.ON_SITE),
-                DayCell.modeBackground(WorkMode.ON_SITE), CalendarStyle.CELL_BORDER, 1));
+                DayCell.modeBackground(WorkMode.ON_SITE), cellBorder, 1f));
         legendRow.add(legendEntry("Non-working days",
-                CalendarStyle.NON_WORKING_DAY_BACKGROUND, CalendarStyle.CELL_BORDER, 1));
-        legendRow.add(legendEntry("Today", CalendarStyle.WORKING_DAY_BACKGROUND, CalendarStyle.TODAY_BORDER, 2));
+                CalendarStyle.color(CalendarStyle.NON_WORKING_DAY_BACKGROUND), cellBorder, 1f));
+        legendRow.add(legendEntry("Today", workingDay, CalendarStyle.color(CalendarStyle.TODAY_OUTLINE), 2f));
         legendRow.add(legendEntry("Selected week",
-                CalendarStyle.WORKING_DAY_BACKGROUND, CalendarStyle.ROW_SELECTION_BORDER, 3));
+                workingDay, CalendarStyle.color(CalendarStyle.WEEK_SELECTION_OUTLINE), 2.5f));
 
         JPanel footerPanel = new JPanel(new BorderLayout());
-        footerPanel.setBorder(BorderFactory.createEmptyBorder(0, OUTER_PADDING, 6, OUTER_PADDING));
+        footerPanel.setBorder(new FlatEmptyBorder(2, OUTER_PADDING + 2, 8, OUTER_PADDING));
         footerPanel.add(legendRow, BorderLayout.CENTER);
         return footerPanel;
     }
@@ -613,11 +597,10 @@ final class MainPanel extends JPanel {
     private static JSpinner createWeeksSpinner(int initialValue) {
         JSpinner spinner = new JSpinner(
                 new SpinnerNumberModel(initialValue, WorkSchedule.MIN_WEEKS, WorkSchedule.MAX_WEEKS, 1));
+        spinner.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_CYCLE_WEEKS);
         JFormattedTextField field = textField(spinner);
         field.setColumns(3);
-        field.setFont(field.getFont().deriveFont(Font.BOLD, CalendarStyle.FIELD_VALUE_FONT_SIZE));
         field.setHorizontalAlignment(SwingConstants.LEADING);
-        sizeControl(spinner, MINIMUM_SPINNER_WIDTH);
         return spinner;
     }
 
@@ -625,43 +608,24 @@ final class MainPanel extends JPanel {
         return ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField();
     }
 
-    /** Gives a control the common field height and at least the given width. */
-    private static void sizeControl(JComponent control, int minimumWidth) {
-        Dimension preferred = control.getPreferredSize();
-        Dimension size = new Dimension(Math.max(preferred.width, minimumWidth), FIELD_HEIGHT);
-        control.setPreferredSize(size);
-        control.setMinimumSize(size);
-        control.setMaximumSize(size);
-    }
-
-    /** A white section with a light rounded outline. */
-    private static JPanel createSection(Border padding) {
+    /** A panel styled by the theme as a section: white, with a subtle rounded outline. */
+    private static JPanel createSection(String styleClass) {
         JPanel section = new JPanel();
-        section.setBackground(CalendarStyle.SECTION_BACKGROUND);
-        section.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(CalendarStyle.SECTION_BORDER, 1, true), padding));
+        section.putClientProperty(FlatClientProperties.STYLE_CLASS, styleClass);
         return section;
-    }
-
-    private static JLabel sectionTitle(String text) {
-        JLabel title = new JLabel(text);
-        title.setFont(title.getFont().deriveFont(Font.BOLD, CalendarStyle.SECTION_TITLE_FONT_SIZE));
-        title.setForeground(CalendarStyle.SECTION_TITLE_TEXT);
-        return title;
     }
 
     private static JLabel fieldCaption(String text) {
         JLabel caption = new JLabel(text);
-        caption.setFont(caption.getFont().deriveFont(Font.BOLD, CalendarStyle.FIELD_CAPTION_FONT_SIZE));
-        caption.setForeground(CalendarStyle.FIELD_CAPTION_TEXT);
+        caption.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_FIELD_CAPTION);
         return caption;
     }
 
-    /** A caption above its control, with room on the right and below for the next field or row. */
+    /** A caption above its control, with room on the right for the next field. */
     private static JPanel labeledField(JLabel caption, JComponent control) {
-        JPanel field = new JPanel(new BorderLayout(0, 3));
+        JPanel field = new JPanel(new BorderLayout(0, CalendarStyle.scale(CAPTION_GAP)));
         field.setOpaque(false);
-        field.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, FIELD_GAP));
+        field.setBorder(new FlatEmptyBorder(0, 0, 0, FIELD_GAP));
         field.add(caption, BorderLayout.NORTH);
         field.add(control, BorderLayout.CENTER);
         return field;
@@ -680,39 +644,12 @@ final class MainPanel extends JPanel {
         return area;
     }
 
-    private static JLabel legendEntry(String text, Color fill, Color outline, int outlineWidth) {
+    private static JLabel legendEntry(String text, Color fill, Color outline, float outlineWidth) {
         JLabel entry = new JLabel(text, new SwatchIcon(fill, outline, outlineWidth), SwingConstants.LEADING);
-        entry.setIconTextGap(6);
-        entry.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 20));
+        entry.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_LEGEND);
+        entry.setIconTextGap(8);
+        entry.setBorder(new FlatEmptyBorder(0, 0, 0, 24));
         return entry;
-    }
-
-    /** Small filled circle that tells at a glance whether a cycle is active. */
-    private record IndicatorIcon(Color color) implements Icon {
-
-        private static final int SIZE = 9;
-
-        @Override
-        public void paintIcon(Component component, Graphics graphics, int x, int y) {
-            Graphics2D dot = (Graphics2D) graphics.create();
-            try {
-                dot.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                dot.setColor(color);
-                dot.fillOval(x, y, SIZE, SIZE);
-            } finally {
-                dot.dispose();
-            }
-        }
-
-        @Override
-        public int getIconWidth() {
-            return SIZE;
-        }
-
-        @Override
-        public int getIconHeight() {
-            return SIZE;
-        }
     }
 
     // ---- Accessors for tests ---------------------------------------------------------------

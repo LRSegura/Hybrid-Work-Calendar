@@ -1,67 +1,160 @@
 package com.github.lrsegura.hybridworkcalendar.ui;
 
 import java.awt.Color;
+import java.util.List;
+import java.util.stream.Stream;
+
+import javax.swing.UIManager;
+
+import com.formdev.flatlaf.util.UIScale;
 
 /**
- * Colors and sizes shared by the calendar components.
+ * Colors and sizes of the application, read from the UI defaults that {@link Appearance}
+ * installs. The values themselves live in the theme resources ({@code ui/theme/*.properties}),
+ * so this class holds only their keys and the names the code uses for them.
+ *
+ * <p>Values are read when they are needed, on the Event Dispatch Thread, so they always match
+ * the installed look and feel. Sizes are returned unscaled; custom painting and layout gaps
+ * scale them with {@link #scale(int)}, while FlatLaf borders and fonts scale themselves.
  */
 final class CalendarStyle {
 
-    static final Color WORKING_DAY_BACKGROUND = Color.WHITE;
-    static final Color NON_WORKING_DAY_BACKGROUND = new Color(0xE9E9E9);
-    static final Color REMOTE_BACKGROUND = new Color(0xDAEDE0);
-    static final Color ON_SITE_BACKGROUND = new Color(0xFFE0B2);
+    private static final String PREFIX = "HybridWorkCalendar.";
 
-    static final Color DAY_TEXT = new Color(0x212121);
-    static final Color NON_WORKING_DAY_TEXT = new Color(0x6B6B6B);
-    // Adjacent-month days are dimmed but keep at least 3:1 contrast on every background
-    // (#767676 is 3.6:1 on the on-site orange; #808080 is 3.25:1 on the weekend gray).
-    static final Color ADJACENT_MONTH_DAY_TEXT = new Color(0x767676);
-    static final Color ADJACENT_MONTH_NON_WORKING_DAY_TEXT = new Color(0x808080);
+    // ---- Calendar -----------------------------------------------------------------------
 
-    static final Color CELL_BORDER = new Color(0xD6D6D6);
-    static final Color TODAY_BORDER = new Color(0xC62828);
+    static final String WORKING_DAY_BACKGROUND = PREFIX + "workingDayBackground";
+    static final String NON_WORKING_DAY_BACKGROUND = PREFIX + "nonWorkingDayBackground";
+    static final String REMOTE_BACKGROUND = PREFIX + "remoteBackground";
+    static final String ON_SITE_BACKGROUND = PREFIX + "onSiteBackground";
+    static final String CELL_BORDER = PREFIX + "cellBorderColor";
 
-    // Row decorations are translucent overlays, so they tint but never replace the colors below.
-    // Over white, the hover overlay renders close to #E5EDF6. The selection is identified by its
-    // solid border; its tint is kept very light because a stronger blue (such as #A9C4E8) turns
-    // the on-site orange brownish and the remote green gray.
-    static final Color ROW_HOVER_FILL = new Color(0x2F, 0x6F, 0xBF, 31);
-    static final Color ROW_SELECTION_FILL = new Color(0x2F, 0x6F, 0xBF, 20);
-    static final Color ROW_SELECTION_BORDER = new Color(0x2F6FBF);
-    static final Color ROW_FOCUS_BORDER = new Color(0x202020);
+    static final String DAY_TEXT = PREFIX + "dayForeground";
+    static final String NON_WORKING_DAY_TEXT = PREFIX + "nonWorkingDayForeground";
+    static final String ADJACENT_MONTH_DAY_TEXT = PREFIX + "adjacentMonthDayForeground";
+    static final String ADJACENT_MONTH_NON_WORKING_DAY_TEXT = PREFIX + "adjacentMonthNonWorkingDayForeground";
+    static final String MODE_TEXT = PREFIX + "workModeForeground";
+    static final String ADJACENT_MONTH_MODE_TEXT = PREFIX + "adjacentMonthWorkModeForeground";
+    static final String DAY_NAME_TEXT = PREFIX + "dayNameForeground";
+    static final String WEEKEND_DAY_NAME_TEXT = PREFIX + "weekendDayNameForeground";
 
-    static final Color MODE_TEXT = new Color(0x424242);
-    static final Color ADJACENT_MONTH_MODE_TEXT = new Color(0x757575);
+    static final String TODAY_OUTLINE = PREFIX + "todayOutlineColor";
+    static final String WEEK_SELECTION_OUTLINE = PREFIX + "weekSelectionOutlineColor";
+    static final String WEEK_SELECTION_FILL = PREFIX + "weekSelectionBackground";
+    static final String WEEK_HOVER_FILL = PREFIX + "weekHoverBackground";
+    static final String WEEK_FOCUS_OUTLINE = PREFIX + "weekFocusOutlineColor";
 
-    static final Color STATUS_INFO_TEXT = new Color(0x424242);
-    static final Color STATUS_ERROR_TEXT = new Color(0xB00020);
+    // ---- Settings and status ------------------------------------------------------------
 
-    // Sections above the calendar: white cards with a light outline. Every text color keeps at
-    // least 4.5:1 contrast on white and on the field background.
-    static final Color SECTION_BACKGROUND = Color.WHITE;
-    static final Color SECTION_BORDER = new Color(0xD5DCE5);
-    static final Color SECTION_TITLE_TEXT = new Color(0x263348);
-    static final Color FIELD_CAPTION_TEXT = new Color(0x566577);
-    static final Color FIELD_BACKGROUND = new Color(0xF8FBFF);
-    static final Color FIELD_BORDER = new Color(0xC3CDDA);
-    static final Color VALUE_TEXT = new Color(0x28394E);
-    static final Color SECONDARY_TEXT = new Color(0x5F6D7E);
-    static final Color ACTIVE_CYCLE_INDICATOR = new Color(0x2E8A5F);
-    static final Color NO_CYCLE_INDICATOR = new Color(0x9AA5B1);
-    // White on this blue is 5.9:1.
-    static final Color PRIMARY_BUTTON_BACKGROUND = new Color(0x2E65A9);
-    static final Color PRIMARY_BUTTON_TEXT = Color.WHITE;
+    static final String ACCENT = PREFIX + "accentColor";
+    static final String PRIMARY_BUTTON_TEXT = PREFIX + "primaryButtonForeground";
+    static final String PANEL_BACKGROUND = PREFIX + "panelBackground";
+    static final String SUBTLE_BORDER = PREFIX + "subtleBorderColor";
+    static final String SECONDARY_TEXT = PREFIX + "secondaryForeground";
+    static final String ACTIVE_CYCLE_INDICATOR = PREFIX + "activeCycleColor";
+    static final String NO_CYCLE_INDICATOR = PREFIX + "noCycleColor";
+    static final String STATUS_INFO_TEXT = PREFIX + "statusForeground";
+    static final String STATUS_ERROR_TEXT = PREFIX + "statusErrorForeground";
 
-    static final float DAY_FONT_SIZE = 18f;
-    static final float MODE_FONT_SIZE = 12f;
-    static final float HEADER_FONT_SIZE = 14f;
-    static final float MONTH_FONT_SIZE = 20f;
-    static final float SECTION_TITLE_FONT_SIZE = 15f;
-    static final float FIELD_CAPTION_FONT_SIZE = 11f;
-    static final float FIELD_VALUE_FONT_SIZE = 14f;
-    static final float NAVIGATION_ARROW_FONT_SIZE = 18f;
+    // ---- Sizes (unscaled pixels) --------------------------------------------------------
+
+    static final String CONTROL_MINIMUM_HEIGHT = PREFIX + "controlMinimumHeight";
+    static final String CELL_ARC = PREFIX + "cellArc";
+    static final String WEEK_ARC = PREFIX + "weekArc";
+
+    // ---- Style classes defined in the theme resources -----------------------------------
+
+    static final String STYLE_SECTION = "section";
+    static final String STYLE_TOOLBAR_SECTION = "toolbarSection";
+    static final String STYLE_READ_ONLY_FIELD = "readOnlyField";
+    static final String STYLE_CYCLE_WEEKS = "cycleWeeks";
+    static final String STYLE_PRIMARY_BUTTON = "primary";
+    static final String STYLE_SECONDARY_BUTTON = "secondary";
+    static final String STYLE_MONTH_ARROW = "monthArrow";
+    static final String STYLE_FIELD_CAPTION = "fieldCaption";
+    static final String STYLE_ACTIVE_CYCLE = "activeCycle";
+    static final String STYLE_MONTH_TITLE = "monthTitle";
+    static final String STYLE_DAY_NAME = "dayName";
+    static final String STYLE_DAY_NUMBER = "dayNumber";
+    static final String STYLE_TODAY_NUMBER = "todayNumber";
+    static final String STYLE_WORK_MODE = "workMode";
+    static final String STYLE_LEGEND = "legend";
+
+    private static final List<String> COLOR_KEYS = List.of(
+            WORKING_DAY_BACKGROUND, NON_WORKING_DAY_BACKGROUND, REMOTE_BACKGROUND, ON_SITE_BACKGROUND,
+            CELL_BORDER, DAY_TEXT, NON_WORKING_DAY_TEXT, ADJACENT_MONTH_DAY_TEXT,
+            ADJACENT_MONTH_NON_WORKING_DAY_TEXT, MODE_TEXT, ADJACENT_MONTH_MODE_TEXT, DAY_NAME_TEXT,
+            WEEKEND_DAY_NAME_TEXT, TODAY_OUTLINE, WEEK_SELECTION_OUTLINE, WEEK_SELECTION_FILL,
+            WEEK_HOVER_FILL, WEEK_FOCUS_OUTLINE, ACCENT, PRIMARY_BUTTON_TEXT, PANEL_BACKGROUND,
+            SUBTLE_BORDER, SECONDARY_TEXT, ACTIVE_CYCLE_INDICATOR, NO_CYCLE_INDICATOR,
+            STATUS_INFO_TEXT, STATUS_ERROR_TEXT);
+    private static final List<String> SIZE_KEYS = List.of(CONTROL_MINIMUM_HEIGHT, CELL_ARC, WEEK_ARC);
+    private static final List<String> STYLE_CLASS_KEYS = List.of(
+            "[style]Panel." + STYLE_SECTION, "[style]Panel." + STYLE_TOOLBAR_SECTION,
+            "[style]Panel." + STYLE_READ_ONLY_FIELD, "[style]Spinner." + STYLE_CYCLE_WEEKS,
+            "[style]Button." + STYLE_PRIMARY_BUTTON, "[style]Button." + STYLE_SECONDARY_BUTTON,
+            "[style]Button." + STYLE_MONTH_ARROW, "[style]Label." + STYLE_FIELD_CAPTION,
+            "[style]Label." + STYLE_ACTIVE_CYCLE,
+            "[style]Label." + STYLE_MONTH_TITLE, "[style]Label." + STYLE_DAY_NAME,
+            "[style]Label." + STYLE_DAY_NUMBER, "[style]Label." + STYLE_TODAY_NUMBER,
+            "[style]Label." + STYLE_WORK_MODE, "[style]Label." + STYLE_LEGEND);
 
     private CalendarStyle() {
+    }
+
+    /**
+     * Returns a color of the application theme.
+     *
+     * @param key one of the color keys of this class
+     * @throws IllegalStateException if the theme does not define it
+     */
+    static Color color(String key) {
+        Color color = UIManager.getColor(key);
+        if (color == null) {
+            throw new IllegalStateException("The application theme does not define the color " + key + ".");
+        }
+        return color;
+    }
+
+    /**
+     * Returns a size of the application theme, in unscaled pixels.
+     *
+     * @param key one of the size keys of this class
+     * @throws IllegalStateException if the theme does not define it
+     */
+    static int size(String key) {
+        if (!(UIManager.get(key) instanceof Integer size)) {
+            throw new IllegalStateException("The application theme does not define the size " + key + ".");
+        }
+        return size;
+    }
+
+    /** Scales a size in pixels for the display, as FlatLaf scales its own sizes. */
+    static int scale(int pixels) {
+        return UIScale.scale(pixels);
+    }
+
+    /** Scales a stroke width or other fractional size for the display. */
+    static float scale(float pixels) {
+        return UIScale.scale(pixels);
+    }
+
+    /**
+     * Checks that the application theme is installed completely, so that a missing or damaged
+     * theme resource is reported at startup instead of when a component is first painted.
+     *
+     * @throws IllegalStateException naming the missing keys
+     */
+    static void requireDefaults() {
+        List<String> missing = Stream.of(
+                        COLOR_KEYS.stream().filter(key -> UIManager.getColor(key) == null),
+                        SIZE_KEYS.stream().filter(key -> !(UIManager.get(key) instanceof Integer)),
+                        STYLE_CLASS_KEYS.stream().filter(key -> !(UIManager.get(key) instanceof String)))
+                .flatMap(keys -> keys)
+                .toList();
+        if (!missing.isEmpty()) {
+            throw new IllegalStateException("The application theme is incomplete; missing: "
+                    + String.join(", ", missing) + ".");
+        }
     }
 }

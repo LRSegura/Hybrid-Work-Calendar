@@ -2,7 +2,6 @@ package com.github.lrsegura.hybridworkcalendar.ui;
 
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
-import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridLayout;
@@ -10,6 +9,7 @@ import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
+import java.awt.geom.RoundRectangle2D;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.awt.event.KeyEvent;
@@ -26,7 +26,6 @@ import java.util.function.Consumer;
 
 import javax.swing.AbstractAction;
 import javax.swing.ActionMap;
-import javax.swing.BorderFactory;
 import javax.swing.InputMap;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -34,6 +33,9 @@ import javax.swing.JPanel;
 import javax.swing.KeyStroke;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+
+import com.formdev.flatlaf.FlatClientProperties;
+import com.formdev.flatlaf.ui.FlatEmptyBorder;
 
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
@@ -53,11 +55,13 @@ import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
  */
 public final class CalendarPanel extends JPanel {
 
+    // Unscaled pixels: the gaps are scaled when the layout is created, and the decorations
+    // when they are painted. The selection outline is drawn in the space between the rows, so it
+    // never covers the today outline of a cell.
     private static final int CELL_GAP = 4;
     private static final int GRID_PADDING = 3;
-    private static final int SELECTION_BORDER_WIDTH = 3;
+    private static final float SELECTION_BORDER_WIDTH = 2.5f;
     private static final int FOCUS_INSET = 5;
-    private static final int CORNER_ARC = 8;
 
     private static final String ACTION_PREVIOUS_WEEK = "focusPreviousWeek";
     private static final String ACTION_NEXT_WEEK = "focusNextWeek";
@@ -77,8 +81,8 @@ public final class CalendarPanel extends JPanel {
     };
 
     public CalendarPanel() {
-        super(new BorderLayout(0, CELL_GAP));
-        setBorder(BorderFactory.createEmptyBorder(0, 8, 8, 8));
+        super(new BorderLayout(0, CalendarStyle.scale(CELL_GAP)));
+        setBorder(new FlatEmptyBorder(0, 8, 6, 8));
         add(createDayNamesPanel(), BorderLayout.NORTH);
         add(gridPanel, BorderLayout.CENTER);
         createCells();
@@ -237,15 +241,16 @@ public final class CalendarPanel extends JPanel {
     }
 
     private JPanel createDayNamesPanel() {
-        JPanel dayNamesPanel = new JPanel(new GridLayout(1, CalendarMonth.DAYS_PER_WEEK, CELL_GAP, 0));
-        dayNamesPanel.setBorder(BorderFactory.createEmptyBorder(0, GRID_PADDING, 0, GRID_PADDING));
+        JPanel dayNamesPanel = new JPanel(new GridLayout(1, CalendarMonth.DAYS_PER_WEEK, CalendarStyle.scale(CELL_GAP), 0));
+        dayNamesPanel.setBorder(new FlatEmptyBorder(0, GRID_PADDING, 0, GRID_PADDING));
         for (int column = 0; column < CalendarMonth.DAYS_PER_WEEK; column++) {
             DayOfWeek dayOfWeek = DayOfWeek.SUNDAY.plus(column);
             JLabel label = new JLabel(dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH),
                     SwingConstants.CENTER);
-            label.setFont(label.getFont().deriveFont(Font.BOLD, CalendarStyle.HEADER_FONT_SIZE));
+            label.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_DAY_NAME);
             boolean weekend = dayOfWeek == DayOfWeek.SATURDAY || dayOfWeek == DayOfWeek.SUNDAY;
-            label.setForeground(weekend ? CalendarStyle.NON_WORKING_DAY_TEXT : CalendarStyle.DAY_TEXT);
+            label.setForeground(CalendarStyle.color(
+                    weekend ? CalendarStyle.WEEKEND_DAY_NAME_TEXT : CalendarStyle.DAY_NAME_TEXT));
             label.setToolTipText(dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
                     + (weekend ? " — Non-working day" : ""));
             dayNameLabels.add(label);
@@ -307,7 +312,7 @@ public final class CalendarPanel extends JPanel {
         // Each gap between two rows is split between them, so the pointer never falls "between" weeks.
         for (int row = CalendarMonth.WEEK_COUNT - 1; row > 0; row--) {
             int rowTop = cells.get(row * CalendarMonth.DAYS_PER_WEEK).getY();
-            if (gridPoint.y >= rowTop - CELL_GAP / 2) {
+            if (gridPoint.y >= rowTop - CalendarStyle.scale(CELL_GAP) / 2) {
                 return visibleMonth.getWeekStart(row);
             }
         }
@@ -318,44 +323,51 @@ public final class CalendarPanel extends JPanel {
         int row = visibleMonth.getWeekStarts().indexOf(weekStart);
         Rectangle bounds = cells.get(row * CalendarMonth.DAYS_PER_WEEK).getBounds();
         bounds.add(cells.get(row * CalendarMonth.DAYS_PER_WEEK + CalendarMonth.DAYS_PER_WEEK - 1).getBounds());
-        bounds.grow(CELL_GAP / 2, CELL_GAP / 2);
+        int halfGap = CalendarStyle.scale(CELL_GAP) / 2;
+        bounds.grow(halfGap, halfGap);
         return bounds;
     }
 
     private void paintRowDecorations(Graphics2D graphics) {
         graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        graphics.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+        float arc = CalendarStyle.scale((float) CalendarStyle.size(CalendarStyle.WEEK_ARC));
         if (isVisible(hoveredWeekStart) && !hoveredWeekStart.equals(selectedWeekStart)) {
-            Rectangle bounds = rowBounds(hoveredWeekStart);
-            graphics.setColor(CalendarStyle.ROW_HOVER_FILL);
-            graphics.fillRoundRect(bounds.x, bounds.y, bounds.width, bounds.height, CORNER_ARC, CORNER_ARC);
+            graphics.setColor(CalendarStyle.color(CalendarStyle.WEEK_HOVER_FILL));
+            graphics.fill(roundRect(rowBounds(hoveredWeekStart), 0f, arc));
         }
         if (isVisible(selectedWeekStart)) {
             Rectangle bounds = rowBounds(selectedWeekStart);
-            graphics.setColor(CalendarStyle.ROW_SELECTION_FILL);
-            graphics.fillRoundRect(bounds.x, bounds.y, bounds.width, bounds.height, CORNER_ARC, CORNER_ARC);
-            graphics.setColor(CalendarStyle.ROW_SELECTION_BORDER);
-            graphics.setStroke(new BasicStroke(SELECTION_BORDER_WIDTH));
-            int half = SELECTION_BORDER_WIDTH / 2;
-            graphics.drawRoundRect(bounds.x + half, bounds.y + half,
-                    bounds.width - SELECTION_BORDER_WIDTH, bounds.height - SELECTION_BORDER_WIDTH,
-                    CORNER_ARC, CORNER_ARC);
+            float strokeWidth = CalendarStyle.scale(SELECTION_BORDER_WIDTH);
+            graphics.setColor(CalendarStyle.color(CalendarStyle.WEEK_SELECTION_FILL));
+            graphics.fill(roundRect(bounds, 0f, arc));
+            graphics.setColor(CalendarStyle.color(CalendarStyle.WEEK_SELECTION_OUTLINE));
+            graphics.setStroke(new BasicStroke(strokeWidth));
+            // Inset by half the stroke, so the outline stays inside the row bounds.
+            graphics.draw(roundRect(bounds, strokeWidth / 2f, arc - strokeWidth / 2f));
         }
         if (gridPanel.isFocusOwner() && isVisible(focusedWeekStart)) {
             Rectangle bounds = rowBounds(focusedWeekStart);
-            bounds.grow(-FOCUS_INSET, -FOCUS_INSET);
-            graphics.setColor(CalendarStyle.ROW_FOCUS_BORDER);
-            graphics.setStroke(new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f,
-                    new float[] {3f, 3f}, 0f));
-            graphics.drawRect(bounds.x, bounds.y, bounds.width - 1, bounds.height - 1);
+            float dash = CalendarStyle.scale(3f);
+            graphics.setColor(CalendarStyle.color(CalendarStyle.WEEK_FOCUS_OUTLINE));
+            graphics.setStroke(new BasicStroke(CalendarStyle.scale(1f), BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER,
+                    10f, new float[] {dash, dash}, 0f));
+            graphics.draw(roundRect(bounds, CalendarStyle.scale(FOCUS_INSET) + 0.5f, 0f));
         }
+    }
+
+    private static RoundRectangle2D roundRect(Rectangle bounds, float inset, float arc) {
+        return new RoundRectangle2D.Float(bounds.x + inset, bounds.y + inset,
+                bounds.width - 2 * inset, bounds.height - 2 * inset, arc, arc);
     }
 
     /** Grid of day cells with the row decorations painted on top of them. */
     private final class RowGrid extends JPanel {
 
         RowGrid() {
-            super(new GridLayout(CalendarMonth.WEEK_COUNT, CalendarMonth.DAYS_PER_WEEK, CELL_GAP, CELL_GAP));
-            setBorder(BorderFactory.createEmptyBorder(GRID_PADDING, GRID_PADDING, GRID_PADDING, GRID_PADDING));
+            super(new GridLayout(CalendarMonth.WEEK_COUNT, CalendarMonth.DAYS_PER_WEEK,
+                    CalendarStyle.scale(CELL_GAP), CalendarStyle.scale(CELL_GAP)));
+            setBorder(new FlatEmptyBorder(GRID_PADDING, GRID_PADDING, GRID_PADDING, GRID_PADDING));
             setFocusable(true);
             getAccessibleContext().setAccessibleName("Calendar weeks");
             getAccessibleContext().setAccessibleDescription(

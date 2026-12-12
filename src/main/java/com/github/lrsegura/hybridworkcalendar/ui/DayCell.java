@@ -2,19 +2,20 @@ package com.github.lrsegura.hybridworkcalendar.ui;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
-import java.awt.Font;
+import java.awt.Insets;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
-import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.border.Border;
 
+import com.formdev.flatlaf.FlatClientProperties;
+import com.formdev.flatlaf.ui.FlatLineBorder;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 
@@ -30,23 +31,16 @@ final class DayCell extends JPanel {
     private static final DateTimeFormatter DESCRIPTION_FORMATTER =
             DateTimeFormatter.ofPattern("EEEE, MMMM d, uuuu", Locale.ENGLISH);
 
-    private static final int PADDING_VERTICAL = 4;
-    private static final int PADDING_HORIZONTAL = 8;
-
-    // Both borders have the same insets, so marking today never shifts the cell content.
-    private static final Border REGULAR_BORDER = BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(CalendarStyle.CELL_BORDER, 1),
-            BorderFactory.createEmptyBorder(PADDING_VERTICAL + 1, PADDING_HORIZONTAL + 1,
-                    PADDING_VERTICAL + 1, PADDING_HORIZONTAL + 1));
-    private static final Border TODAY_BORDER = BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(CalendarStyle.TODAY_BORDER, 2),
-            BorderFactory.createEmptyBorder(PADDING_VERTICAL, PADDING_HORIZONTAL,
-                    PADDING_VERTICAL, PADDING_HORIZONTAL));
+    /** Space between the cell edge and its texts, the outline included; FlatLaf scales it. */
+    private static final Insets PADDING = new Insets(4, 10, 4, 10);
+    private static final float REGULAR_OUTLINE_WIDTH = 1f;
+    private static final float TODAY_OUTLINE_WIDTH = 2f;
 
     private final JLabel dayLabel = new JLabel();
     private final JLabel modeLabel = new JLabel();
-    private final Font regularFont;
-    private final Font todayFont;
+    // Both borders have the same insets, so marking today never shifts the cell content.
+    private final Border regularBorder;
+    private final Border todayBorder;
 
     private LocalDate date;
     private boolean inVisibleMonth;
@@ -56,11 +50,17 @@ final class DayCell extends JPanel {
     DayCell() {
         super(new BorderLayout());
         setOpaque(true);
-        regularFont = dayLabel.getFont().deriveFont(Font.PLAIN, CalendarStyle.DAY_FONT_SIZE);
-        todayFont = regularFont.deriveFont(Font.BOLD);
+        int arc = CalendarStyle.size(CalendarStyle.CELL_ARC);
+        // FlatLaf paints the background with the same rounded corners as the outline.
+        putClientProperty(FlatClientProperties.STYLE, "arc: " + arc);
+        regularBorder = new FlatLineBorder(PADDING, CalendarStyle.color(CalendarStyle.CELL_BORDER),
+                REGULAR_OUTLINE_WIDTH, arc);
+        todayBorder = new FlatLineBorder(PADDING, CalendarStyle.color(CalendarStyle.TODAY_OUTLINE),
+                TODAY_OUTLINE_WIDTH, arc);
         dayLabel.setHorizontalAlignment(JLabel.LEADING);
+        dayLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_DAY_NUMBER);
         modeLabel.setHorizontalAlignment(JLabel.LEADING);
-        modeLabel.setFont(modeLabel.getFont().deriveFont(Font.PLAIN, CalendarStyle.MODE_FONT_SIZE));
+        modeLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_WORK_MODE);
         add(dayLabel, BorderLayout.NORTH);
         add(modeLabel, BorderLayout.SOUTH);
     }
@@ -84,12 +84,14 @@ final class DayCell extends JPanel {
         this.workMode = workMode;
 
         dayLabel.setText(Integer.toString(date.getDayOfMonth()));
-        dayLabel.setFont(today ? todayFont : regularFont);
-        dayLabel.setForeground(textColor());
+        dayLabel.putClientProperty(FlatClientProperties.STYLE_CLASS,
+                today ? CalendarStyle.STYLE_TODAY_NUMBER : CalendarStyle.STYLE_DAY_NUMBER);
+        dayLabel.setForeground(CalendarStyle.color(textColorKey()));
         modeLabel.setText(workMode == null ? " " : modeName(workMode));
-        modeLabel.setForeground(inVisibleMonth ? CalendarStyle.MODE_TEXT : CalendarStyle.ADJACENT_MONTH_MODE_TEXT);
+        modeLabel.setForeground(CalendarStyle.color(
+                inVisibleMonth ? CalendarStyle.MODE_TEXT : CalendarStyle.ADJACENT_MONTH_MODE_TEXT));
         setBackground(backgroundColor());
-        setBorder(today ? TODAY_BORDER : REGULAR_BORDER);
+        setBorder(today ? todayBorder : regularBorder);
 
         String description = describe();
         setToolTipText(description);
@@ -106,10 +108,10 @@ final class DayCell extends JPanel {
 
     /** Returns the background color of a work mode, as shown in cells and in the legend. */
     static Color modeBackground(WorkMode workMode) {
-        return switch (workMode) {
+        return CalendarStyle.color(switch (workMode) {
             case REMOTE -> CalendarStyle.REMOTE_BACKGROUND;
             case ON_SITE -> CalendarStyle.ON_SITE_BACKGROUND;
-        };
+        });
     }
 
     LocalDate getDate() {
@@ -147,12 +149,12 @@ final class DayCell extends JPanel {
 
     private Color backgroundColor() {
         if (isNonWorkingDay()) {
-            return CalendarStyle.NON_WORKING_DAY_BACKGROUND;
+            return CalendarStyle.color(CalendarStyle.NON_WORKING_DAY_BACKGROUND);
         }
-        return workMode == null ? CalendarStyle.WORKING_DAY_BACKGROUND : modeBackground(workMode);
+        return workMode == null ? CalendarStyle.color(CalendarStyle.WORKING_DAY_BACKGROUND) : modeBackground(workMode);
     }
 
-    private Color textColor() {
+    private String textColorKey() {
         if (isNonWorkingDay()) {
             return inVisibleMonth
                     ? CalendarStyle.NON_WORKING_DAY_TEXT

@@ -27,6 +27,7 @@ import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 
@@ -34,6 +35,7 @@ import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
  * Headless checks of week hover, selection and keyboard interaction, driven by synthetic events.
  * Visual distinction of the states is verified manually.
  */
+@ExtendWith(FlatLafExtension.class)
 class CalendarPanelInteractionTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 11);

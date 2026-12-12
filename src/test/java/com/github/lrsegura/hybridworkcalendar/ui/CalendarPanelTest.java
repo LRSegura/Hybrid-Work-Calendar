@@ -18,6 +18,7 @@ import javax.swing.JLabel;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
@@ -26,6 +27,7 @@ import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 /**
  * Headless checks of the calendar panel state. Visual appearance is verified manually.
  */
+@ExtendWith(FlatLafExtension.class)
 class CalendarPanelTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 11);
@@ -67,8 +69,8 @@ class CalendarPanelTest {
         onEdt(() -> panel.showMonth(DECEMBER_2026, TODAY));
         for (DayCell cell : onEdt(panel::getCells)) {
             Color expectedBackground = CalendarMonth.isWeekend(cell.getDate())
-                    ? CalendarStyle.NON_WORKING_DAY_BACKGROUND
-                    : CalendarStyle.WORKING_DAY_BACKGROUND;
+                    ? CalendarStyle.color(CalendarStyle.NON_WORKING_DAY_BACKGROUND)
+                    : CalendarStyle.color(CalendarStyle.WORKING_DAY_BACKGROUND);
             assertAll(cell.getDate().toString(),
                     () -> assertEquals(expectedBackground, cell.getBackground()),
                     () -> assertTrue(cell.isEnabled()),
@@ -88,12 +90,12 @@ class CalendarPanelTest {
         assertAll(
                 () -> assertEquals(LocalDate.of(2026, 11, 30), novemberMonday.getDate()),
                 () -> assertFalse(novemberMonday.isInVisibleMonth()),
-                () -> assertEquals(CalendarStyle.ADJACENT_MONTH_DAY_TEXT,
+                () -> assertEquals(CalendarStyle.color(CalendarStyle.ADJACENT_MONTH_DAY_TEXT),
                         novemberMonday.getDayLabel().getForeground()),
                 () -> assertTrue(decemberMonday.isInVisibleMonth()),
-                () -> assertEquals(CalendarStyle.DAY_TEXT, decemberMonday.getDayLabel().getForeground()),
+                () -> assertEquals(CalendarStyle.color(CalendarStyle.DAY_TEXT), decemberMonday.getDayLabel().getForeground()),
                 () -> assertEquals(LocalDate.of(2027, 1, 9), januarySaturday.getDate()),
-                () -> assertEquals(CalendarStyle.ADJACENT_MONTH_NON_WORKING_DAY_TEXT,
+                () -> assertEquals(CalendarStyle.color(CalendarStyle.ADJACENT_MONTH_NON_WORKING_DAY_TEXT),
                         januarySaturday.getDayLabel().getForeground()));
     }
 
@@ -108,7 +110,7 @@ class CalendarPanelTest {
         DayCell todayCell = todayCells.getFirst();
         assertAll(
                 () -> assertEquals(saturday, todayCell.getDate()),
-                () -> assertEquals(CalendarStyle.NON_WORKING_DAY_BACKGROUND, todayCell.getBackground()),
+                () -> assertEquals(CalendarStyle.color(CalendarStyle.NON_WORKING_DAY_BACKGROUND), todayCell.getBackground()),
                 () -> assertTrue(todayCell.getToolTipText().endsWith("(Today)")));
     }
 
@@ -159,7 +161,7 @@ class CalendarPanelTest {
             WorkMode expected = CalendarMonth.isWeekend(date) ? null : schedule.getWorkMode(date);
             assertAll(date.toString(),
                     () -> assertEquals(expected, cell.getWorkMode()),
-                    () -> assertEquals(expected == null ? CalendarStyle.NON_WORKING_DAY_BACKGROUND
+                    () -> assertEquals(expected == null ? CalendarStyle.color(CalendarStyle.NON_WORKING_DAY_BACKGROUND)
                             : DayCell.modeBackground(expected), cell.getBackground()),
                     () -> assertEquals(expected == null ? " " : DayCell.modeName(expected),
                             cell.getModeLabel().getText()));
@@ -186,8 +188,8 @@ class CalendarPanelTest {
         onEdt(() -> panel.setWorkSchedule(new WorkSchedule(LocalDate.of(2026, 12, 13), 2, 2)));
         onEdt(() -> panel.setWorkSchedule(null));
         assertTrue(onEdt(panel::getCells).stream().allMatch(cell -> cell.getWorkMode() == null
-                && (cell.isNonWorkingDay() ? CalendarStyle.NON_WORKING_DAY_BACKGROUND
-                : CalendarStyle.WORKING_DAY_BACKGROUND).equals(cell.getBackground())));
+                && (cell.isNonWorkingDay() ? CalendarStyle.color(CalendarStyle.NON_WORKING_DAY_BACKGROUND)
+                : CalendarStyle.color(CalendarStyle.WORKING_DAY_BACKGROUND)).equals(cell.getBackground())));
     }
 
     @Test
