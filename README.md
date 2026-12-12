@@ -1,5 +1,13 @@
-# Hybrid-Work-Calendar
-An open-source Java Swing desktop application for visualizing and managing recurring hybrid work schedules.
+<p align="center">
+  <img src="src/main/resources/com/github/lrsegura/hybridworkcalendar/ui/icons/app-icon-256.png"
+       alt="Hybrid Work Calendar icon: a calendar with a house and an office building" width="128" height="128">
+</p>
+
+<h1 align="center">Hybrid Work Calendar</h1>
+
+<p align="center">
+  An open-source Java Swing desktop application for visualizing and managing recurring hybrid work schedules.
+</p>
 
 Hybrid Work Calendar shows a large monthly calendar in which every working week is marked as
 **remote** or **on-site**, following a repeating cycle such as one on-site week followed by three
@@ -131,7 +139,8 @@ saved cycle.
   Choosing the same theme again retries the save; when it succeeds, the message says so.
 - Choosing the theme that is already active and saved does nothing at all.
 
-The window keeps the operating system's own title bar in both themes.
+The window keeps the operating system's own title bar in both themes, and the
+[application icon](#application-icon) is the same in both.
 
 ### Example patterns
 
@@ -236,10 +245,12 @@ src/main/java/com/github/lrsegura/hybridworkcalendar/
 │                (ThemePreference), without Swing
 └── ui/          Swing window, calendar grid, controls and the FlatLaf appearance
 
-src/main/resources/com/github/lrsegura/hybridworkcalendar/ui/theme/
-├── FlatLaf.properties       Shapes, sizes, typography and style classes shared by every theme
-├── FlatLightLaf.properties  Colors of the light theme (FlatLaf Light)
-└── FlatDarkLaf.properties   Colors of the dark theme (FlatLaf Dark)
+src/main/resources/com/github/lrsegura/hybridworkcalendar/ui/
+├── icons/                   The application icon (see Application icon below)
+└── theme/
+    ├── FlatLaf.properties       Shapes, sizes, typography and style classes shared by every theme
+    ├── FlatLightLaf.properties  Colors of the light theme (FlatLaf Light)
+    └── FlatDarkLaf.properties   Colors of the dark theme (FlatLaf Dark)
 ```
 
 The look of the application lives in these theme files, which FlatLaf loads on top of its own
@@ -250,6 +261,59 @@ and `MainMenuBar` holds the View → Appearance menu. The theme files are unrela
 configuration file.
 
 `SPECIFICATION.md` describes the requirements and `AGENTS.md` the development conventions.
+
+## Application icon
+
+The icon shows a calendar holding two equal sections: a house on green for remote work and an
+office building on orange for on-site work. It stands for hybrid work in general, not for one
+particular cycle, and is the same in the Light and Dark themes.
+
+| Element | Color |
+| --- | --- |
+| Background tile | `#263548` |
+| Calendar sheet | `#F8FAFC` |
+| Calendar header | `#64748B` |
+| Remote work section | `#48A879` |
+| On-site work section | `#DB9147` |
+| House and building | `#FFFFFF` |
+
+All its files are in `src/main/resources/com/github/lrsegura/hybridworkcalendar/ui/icons/`:
+
+| File | Purpose |
+| --- | --- |
+| `app-icon.svg` | Master vector source: a 256-unit square grid, transparent around the tile, with only simple shapes (no text, embedded images or external references), editable in Inkscape or any SVG editor. Its edges sit on multiples of 8 units, so they stay sharp at 32, 64, 128, 256 and 512 pixels (48 pixels is slightly softer). |
+| `app-icon-16.svg` | The same design simplified for 16 × 16 pixels: drawn one unit per pixel, with wider sections and pixel-aligned symbols so that the house and the building stay distinct. Only its rounded corners are transparent. |
+| `app-icon-16.png` … `app-icon-512.png` | 16, 32, 48, 64, 128, 256 and 512 pixels, with transparency, rendered from the SVG files: 16 from `app-icon-16.svg`, the others from `app-icon.svg`. |
+
+The window passes all the PNG sizes to Swing (`Window.setIconImages`), and the operating system
+picks the most suitable one for the title bar, task bar or window switcher; where and how the icon
+appears depends on the platform and the desktop environment (on Linux, Java hands the window
+manager the sizes up to 128 pixels). The images are loaded from the classpath, so they work the
+same from the IDE and from the JAR, which includes the whole folder. Nothing is rendered at run
+time and no SVG library is used. If a PNG file is missing or cannot be read, a warning is logged
+and the other sizes are used; without any, the window keeps the platform's default icon and the
+application works as usual. The same files are meant to be reused for future packaging (for
+example `jpackage` and native installers) and in documentation.
+
+### Regenerating the PNG files
+
+After changing an SVG file, render every PNG again from it, never by enlarging a smaller PNG. The
+committed files were rendered with [librsvg](https://gitlab.gnome.org/GNOME/librsvg) 2.61, the
+library behind `rsvg-convert` (on Debian or Ubuntu, package `librsvg2-bin`):
+
+```bash
+cd src/main/resources/com/github/lrsegura/hybridworkcalendar/ui/icons
+rsvg-convert --width 16 --height 16 --output app-icon-16.png app-icon-16.svg
+for size in 32 48 64 128 256 512; do
+  rsvg-convert --width "$size" --height "$size" --output "app-icon-$size.png" app-icon.svg
+done
+```
+
+Inkscape 1.x gives an equivalent result
+(`inkscape app-icon.svg --export-type=png --export-width=64 --export-height=64 --export-filename=app-icon-64.png`),
+with slightly different anti-aliasing. Then run `mvn clean verify`: `ApplicationIconsTest` checks
+that every size exists, has the declared dimensions and transparent corners, and uses the palette
+above.
 
 ## License
 
