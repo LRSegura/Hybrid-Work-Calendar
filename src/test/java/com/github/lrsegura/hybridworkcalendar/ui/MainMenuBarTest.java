@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.onEdt;
+import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.startPanel;
 import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.waitOnEdtUntil;
 
 import java.awt.BorderLayout;
@@ -42,7 +43,7 @@ import org.junit.jupiter.api.io.TempDir;
 import com.formdev.flatlaf.FlatLightLaf;
 import com.formdev.flatlaf.util.UIScale;
 
-import com.github.lrsegura.hybridworkcalendar.config.ScheduleConfigStore;
+import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.ui.Appearance.ThemeChangeException;
@@ -72,8 +73,7 @@ class MainMenuBarTest {
     @BeforeEach
     void createMenuBar() {
         ioExecutor = Executors.newSingleThreadExecutor();
-        panel = onEdt(() -> new MainPanel(CLOCK, new ScheduleConfigStore(temporaryDirectory.resolve("config.properties")),
-                ioExecutor));
+        panel = startPanel(CLOCK, new ApplicationConfigStore(temporaryDirectory.resolve("config.properties")), ioExecutor);
         waitOnEdtUntil(() -> !panel.isBusy(), "the configuration is loaded");
         // As MainFrame does, but reporting failures to the test instead of a dialog.
         menuBar = onEdt(() -> new MainMenuBar(theme -> {

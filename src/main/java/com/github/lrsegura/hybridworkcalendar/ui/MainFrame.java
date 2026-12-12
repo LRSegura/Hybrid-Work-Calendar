@@ -11,6 +11,7 @@ import java.awt.event.WindowEvent;
 import java.time.Clock;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 import javax.swing.JFrame;
 import javax.swing.JMenuBar;
@@ -19,12 +20,13 @@ import javax.swing.WindowConstants;
 
 import com.formdev.flatlaf.util.UIScale;
 
-import com.github.lrsegura.hybridworkcalendar.config.ScheduleConfigStore;
+import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
+import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult;
 import com.github.lrsegura.hybridworkcalendar.ui.Appearance.ThemeChangeException;
 
 /**
  * Main window of the application: the menu bar and, as content, {@link MainPanel}, which
- * coordinates the pending, active and persisted cycle.
+ * coordinates the pending, active and persisted cycle and saves the chosen theme.
  */
 public final class MainFrame extends JFrame {
 
@@ -33,18 +35,25 @@ public final class MainFrame extends JFrame {
     private static final Dimension INITIAL_SIZE = new Dimension(1000, 760);
     private static final Dimension MINIMUM_SIZE = new Dimension(720, 560);
 
-    /** Creates the window with the system clock and {@code ~/.hybrid-work-calendar/config.properties}. */
-    public MainFrame() {
-        this(Clock.systemDefaultZone(), new ScheduleConfigStore(ScheduleConfigStore.defaultConfigFile()));
+    /**
+     * Creates the window with the system clock. The theme saved in the configuration must be
+     * installed already.
+     *
+     * @param configStore where the cycle and the theme are saved
+     * @param loaded      the configuration read at startup
+     */
+    public MainFrame(ApplicationConfigStore configStore, ConfigLoadResult loaded) {
+        this(Clock.systemDefaultZone(), configStore, loaded);
     }
 
     /**
      * Creates the window.
      *
      * @param clock       source of the current date
-     * @param configStore where the applied cycle is saved
+     * @param configStore where the cycle and the theme are saved
+     * @param loaded      the configuration read at startup
      */
-    MainFrame(Clock clock, ScheduleConfigStore configStore) {
+    MainFrame(Clock clock, ApplicationConfigStore configStore, ConfigLoadResult loaded) {
         super(TITLE);
         // A single thread runs every file operation in order. It is not a daemon thread, and it is
         // shut down when the window closes, so a save in progress completes before the JVM exits.
@@ -58,9 +67,10 @@ public final class MainFrame extends JFrame {
         });
 
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-        MainPanel content = new MainPanel(clock, configStore, ioExecutor);
+        MainPanel content = new MainPanel(clock, configStore, loaded, ioExecutor);
         setContentPane(content);
-        MainMenuBar menuBar = new MainMenuBar(theme -> changeTheme(theme, content));
+        MainMenuBar menuBar = new MainMenuBar(
+                theme -> chooseTheme(theme, content, Appearance::changeTheme, this::reportThemeFailure));
         setJMenuBar(menuBar);
         setMinimumSize(fitToScreen(minimumSize(menuBar)));
         setSize(fitToScreen(UIScale.scale(INITIAL_SIZE)));
@@ -68,20 +78,43 @@ public final class MainFrame extends JFrame {
     }
 
     /**
-     * Changes the theme of the running application. The window keeps its size, position and
-     * content; a failure is reported and leaves the previous theme active.
+     * Applies a theme chosen in the menu, then saves it. The window keeps its size, position and
+     * content. A theme that cannot be installed is reported, leaves the previous theme active and
+     * is not saved. Choosing the active theme saves it only if it is not saved yet, for example
+     * after a failed save.
+     *
+     * @param changer   installs the theme and refreshes the components; {@link Appearance#changeTheme}
+     * @param onFailure reports a theme that could not be installed
      */
-    private void changeTheme(ApplicationTheme theme, MainPanel content) {
+    static void chooseTheme(ApplicationTheme theme, MainPanel content, ThemeChanger changer,
+            Consumer<ThemeChangeException> onFailure) {
         try {
-            Appearance.changeTheme(theme, content::refreshTheme);
+            changer.change(theme, content::refreshTheme);
         } catch (ThemeChangeException failure) {
-            String outcome = failure.getRestored()
-                    .map(restored -> "The " + restored.getDisplayName() + " theme is still active.")
-                    .orElse("The previous theme could not be restored either, so the appearance may be "
-                            + "inconsistent. Restart the application to restore it.");
-            JOptionPane.showMessageDialog(this, failure.getMessage() + "\n" + outcome, TITLE,
-                    JOptionPane.ERROR_MESSAGE);
+            onFailure.accept(failure);
+            return;
         }
+        content.saveTheme(theme.getPreference());
+    }
+
+    private void reportThemeFailure(ThemeChangeException failure) {
+        String outcome = failure.getRestored()
+                .map(restored -> "The " + restored.getDisplayName() + " theme is still active.")
+                .orElse("The previous theme could not be restored either, so the appearance may be "
+                        + "inconsistent. Restart the application to restore it.");
+        JOptionPane.showMessageDialog(this, failure.getMessage() + "\n" + outcome, TITLE,
+                JOptionPane.ERROR_MESSAGE);
+    }
+
+    /** Installs a theme and refreshes the components, as {@link Appearance#changeTheme} does. */
+    @FunctionalInterface
+    interface ThemeChanger {
+
+        /**
+         * @return true if the theme changed, false if it was already active
+         * @throws ThemeChangeException if the theme could not be installed
+         */
+        boolean change(ApplicationTheme theme, Runnable refreshComponents);
     }
 
     /**

@@ -8,6 +8,8 @@ import javax.swing.JComponent;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 
+import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
+import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult;
 import com.github.lrsegura.hybridworkcalendar.ui.Appearance;
 import com.github.lrsegura.hybridworkcalendar.ui.MainFrame;
 
@@ -26,14 +28,20 @@ public final class Main {
         // Standard Swing dialogs take their button texts from the component locale;
         // the whole interface is in English regardless of the system locale.
         JComponent.setDefaultLocale(Locale.ENGLISH);
+        // The configuration is read once, here on the main thread rather than the Event Dispatch
+        // Thread, before any window exists: the saved theme is then installed before the first
+        // component is created, so the window never opens in one theme and switches to another.
+        ApplicationConfigStore configStore = new ApplicationConfigStore(ApplicationConfigStore.defaultConfigFile());
+        ConfigLoadResult loaded = configStore.load();
+        loaded.themeWarning().ifPresent(warning -> LOGGER.log(Level.WARNING, warning));
         SwingUtilities.invokeLater(() -> {
             try {
-                Appearance.install();
+                Appearance.installAtStartup(loaded.startupTheme());
             } catch (IllegalStateException exception) {
                 reportStartupFailure(exception);
                 return;
             }
-            MainFrame frame = new MainFrame();
+            MainFrame frame = new MainFrame(configStore, loaded);
             frame.setVisible(true);
         });
     }
