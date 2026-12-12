@@ -35,7 +35,6 @@ import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 
 import com.formdev.flatlaf.FlatClientProperties;
-import com.formdev.flatlaf.ui.FlatEmptyBorder;
 
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
@@ -82,7 +81,7 @@ public final class CalendarPanel extends JPanel {
 
     public CalendarPanel() {
         super(new BorderLayout(0, CalendarStyle.scale(CELL_GAP)));
-        setBorder(new FlatEmptyBorder(0, 8, 6, 8));
+        setBorder(CalendarStyle.padding(0, 8, 6, 8));
         add(createDayNamesPanel(), BorderLayout.NORTH);
         add(gridPanel, BorderLayout.CENTER);
         createCells();
@@ -128,6 +127,22 @@ public final class CalendarPanel extends JPanel {
 
     public WorkSchedule getWorkSchedule() {
         return workSchedule;
+    }
+
+    /**
+     * Takes the colors of the installed theme after a theme change. Only the presentation
+     * changes: the visible month, the cycle, the selected, focused and hovered weeks are kept, and
+     * the cells are reused. The row decorations read their colors when they are painted.
+     */
+    void refreshTheme() {
+        for (int column = 0; column < dayNameLabels.size(); column++) {
+            applyDayNameColor(dayNameLabels.get(column), DayOfWeek.SUNDAY.plus(column));
+        }
+        for (DayCell cell : cells) {
+            cell.refreshTheme();
+        }
+        revalidate();
+        repaint();
     }
 
     private void refreshCells() {
@@ -242,21 +257,29 @@ public final class CalendarPanel extends JPanel {
 
     private JPanel createDayNamesPanel() {
         JPanel dayNamesPanel = new JPanel(new GridLayout(1, CalendarMonth.DAYS_PER_WEEK, CalendarStyle.scale(CELL_GAP), 0));
-        dayNamesPanel.setBorder(new FlatEmptyBorder(0, GRID_PADDING, 0, GRID_PADDING));
+        dayNamesPanel.setBorder(CalendarStyle.padding(0, GRID_PADDING, 0, GRID_PADDING));
         for (int column = 0; column < CalendarMonth.DAYS_PER_WEEK; column++) {
             DayOfWeek dayOfWeek = DayOfWeek.SUNDAY.plus(column);
             JLabel label = new JLabel(dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH),
                     SwingConstants.CENTER);
             label.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_DAY_NAME);
-            boolean weekend = dayOfWeek == DayOfWeek.SATURDAY || dayOfWeek == DayOfWeek.SUNDAY;
-            label.setForeground(CalendarStyle.color(
-                    weekend ? CalendarStyle.WEEKEND_DAY_NAME_TEXT : CalendarStyle.DAY_NAME_TEXT));
+            boolean weekend = isWeekend(dayOfWeek);
+            applyDayNameColor(label, dayOfWeek);
             label.setToolTipText(dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
                     + (weekend ? " — Non-working day" : ""));
             dayNameLabels.add(label);
             dayNamesPanel.add(label);
         }
         return dayNamesPanel;
+    }
+
+    private static void applyDayNameColor(JLabel label, DayOfWeek dayOfWeek) {
+        label.setForeground(CalendarStyle.color(
+                isWeekend(dayOfWeek) ? CalendarStyle.WEEKEND_DAY_NAME_TEXT : CalendarStyle.DAY_NAME_TEXT));
+    }
+
+    private static boolean isWeekend(DayOfWeek dayOfWeek) {
+        return dayOfWeek == DayOfWeek.SATURDAY || dayOfWeek == DayOfWeek.SUNDAY;
     }
 
     private void createCells() {
@@ -367,7 +390,7 @@ public final class CalendarPanel extends JPanel {
         RowGrid() {
             super(new GridLayout(CalendarMonth.WEEK_COUNT, CalendarMonth.DAYS_PER_WEEK,
                     CalendarStyle.scale(CELL_GAP), CalendarStyle.scale(CELL_GAP)));
-            setBorder(new FlatEmptyBorder(GRID_PADDING, GRID_PADDING, GRID_PADDING, GRID_PADDING));
+            setBorder(CalendarStyle.padding(GRID_PADDING, GRID_PADDING, GRID_PADDING, GRID_PADDING));
             setFocusable(true);
             getAccessibleContext().setAccessibleName("Calendar weeks");
             getAccessibleContext().setAccessibleDescription(

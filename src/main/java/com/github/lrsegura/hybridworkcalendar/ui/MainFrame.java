@@ -13,15 +13,18 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import javax.swing.JFrame;
+import javax.swing.JMenuBar;
+import javax.swing.JOptionPane;
 import javax.swing.WindowConstants;
 
 import com.formdev.flatlaf.util.UIScale;
 
 import com.github.lrsegura.hybridworkcalendar.config.ScheduleConfigStore;
+import com.github.lrsegura.hybridworkcalendar.ui.Appearance.ThemeChangeException;
 
 /**
- * Main window of the application. Its content, including the coordination of the pending, active
- * and persisted cycle, lives in {@link MainPanel}.
+ * Main window of the application: the menu bar and, as content, {@link MainPanel}, which
+ * coordinates the pending, active and persisted cycle.
  */
 public final class MainFrame extends JFrame {
 
@@ -55,19 +58,48 @@ public final class MainFrame extends JFrame {
         });
 
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-        setContentPane(new MainPanel(clock, configStore, ioExecutor));
-        setMinimumSize(fitToScreen(MINIMUM_SIZE));
-        setSize(fitToScreen(INITIAL_SIZE));
+        MainPanel content = new MainPanel(clock, configStore, ioExecutor);
+        setContentPane(content);
+        MainMenuBar menuBar = new MainMenuBar(theme -> changeTheme(theme, content));
+        setJMenuBar(menuBar);
+        setMinimumSize(fitToScreen(minimumSize(menuBar)));
+        setSize(fitToScreen(UIScale.scale(INITIAL_SIZE)));
         setLocationRelativeTo(null);
     }
 
     /**
-     * Scales a window size with FlatLaf (which does nothing when Java already scales the whole
-     * display) and keeps it within the usable screen area, so a large scale factor on a small
-     * screen does not produce a window larger than the screen.
+     * Changes the theme of the running application. The window keeps its size, position and
+     * content; a failure is reported and leaves the previous theme active.
      */
-    private static Dimension fitToScreen(Dimension size) {
-        Dimension scaled = UIScale.scale(size);
+    private void changeTheme(ApplicationTheme theme, MainPanel content) {
+        try {
+            Appearance.changeTheme(theme, content::refreshTheme);
+        } catch (ThemeChangeException failure) {
+            String outcome = failure.getRestored()
+                    .map(restored -> "The " + restored.getDisplayName() + " theme is still active.")
+                    .orElse("The previous theme could not be restored either, so the appearance may be "
+                            + "inconsistent. Restart the application to restore it.");
+            JOptionPane.showMessageDialog(this, failure.getMessage() + "\n" + outcome, TITLE,
+                    JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    /**
+     * Scaled minimum window size. The menu bar is added to the height, so that the content keeps
+     * the room it had without a menu bar and the six calendar weeks still show their work mode.
+     */
+    static Dimension minimumSize(JMenuBar menuBar) {
+        Dimension minimum = UIScale.scale(MINIMUM_SIZE);
+        minimum.height += menuBar.getPreferredSize().height;
+        return minimum;
+    }
+
+    /**
+     * Keeps a scaled window size (FlatLaf scaling does nothing when Java already scales the whole
+     * display) within the usable screen area, so a large scale factor on a small screen does not
+     * produce a window larger than the screen.
+     */
+    private static Dimension fitToScreen(Dimension scaled) {
         if (GraphicsEnvironment.isHeadless()) {
             return scaled;
         }

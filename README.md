@@ -57,7 +57,7 @@ java -cp target/classes:$HOME/.m2/repository/com/formdev/flatlaf/3.8/flatlaf-3.8
 
 (on Windows, separate the classpath entries with `;` instead of `:`).
 
-The application starts with FlatLaf Light. If the look and feel or its theme resources cannot be
+The application starts with the Light theme. If the look and feel or its theme resources cannot be
 loaded, it reports the error in a dialog and on the standard error output, and exits with status 1.
 
 ### Display scaling
@@ -69,8 +69,10 @@ do not report it, start the application with `-Dflatlaf.uiScale`:
 java -Dflatlaf.uiScale=1.5 -jar target/hybrid-work-calendar-0.1.0-SNAPSHOT.jar
 ```
 
-Window sizes grow with the scale factor (the initial size is 1000×760 and the minimum 720×560 at
-100%), but never beyond the usable screen area.
+Window sizes grow with the scale factor (the initial size is 1000×760 and the minimum 720×560 plus
+the height of the menu bar, 720×585, at 100%), but never beyond the usable screen area. The menu
+bar is added to the minimum height so that the calendar keeps the room it needs to show the work
+mode in all six weeks.
 
 ## Usage
 
@@ -99,6 +101,23 @@ week and colors) and shows the current month, without pressing **Generate**.
 
 The legend explains the colors; today has a red border and the selected week a blue one. Every
 day also has a tooltip describing its date and work mode.
+
+### Themes
+
+The application has two themes, **Light** and **Dark**, chosen in **View → Appearance** (with the
+keyboard: Alt+V, then A, then L or D). Both have the same layout and the same meaning for every
+color: green remote, orange or amber on-site, gray non-working days, a blue outline for the
+selected week and a red one for today; the dark theme uses muted, darker versions of them.
+
+The theme changes immediately, without restarting and without touching anything else: the visible
+month, the active cycle, the selected week, the pending values (even text still being typed in a
+field), the message below the fields and the window size and position stay as they are. Changing
+the theme never applies or saves pending settings, and **Reset** does not change the theme.
+
+The application always starts with the Light theme: the theme you choose lasts for the session
+only and is not stored in the configuration file. If a theme cannot be loaded, an error dialog
+explains it and the previous theme stays active. The window keeps the operating system's own title
+bar in both themes.
 
 ### Example patterns
 
@@ -140,7 +159,7 @@ The last applied cycle is stored locally in a Java properties file:
 | Windows | `%USERPROFILE%\.hybrid-work-calendar\config.properties` |
 
 The location is derived from the Java `user.home` property. No other data is stored (no window
-size, visited month, history or personal data), and nothing is sent over the network.
+size, visited month, theme, history or personal data), and nothing is sent over the network.
 
 With an active cycle:
 
@@ -187,12 +206,14 @@ src/main/java/com/github/lrsegura/hybridworkcalendar/
 
 src/main/resources/com/github/lrsegura/hybridworkcalendar/ui/theme/
 ├── FlatLaf.properties       Shapes, sizes, typography and style classes shared by every theme
-└── FlatLightLaf.properties  Colors of the light theme
+├── FlatLightLaf.properties  Colors of the light theme (FlatLaf Light)
+└── FlatDarkLaf.properties   Colors of the dark theme (FlatLaf Dark)
 ```
 
-The look of the application lives in these two theme files, which FlatLaf loads on top of its own
-defaults; the Java code only refers to their keys and style classes. They are unrelated to the user
-configuration file.
+The look of the application lives in these theme files, which FlatLaf loads on top of its own
+defaults; the two color files define the same keys, and the Java code only refers to those keys and
+to the style classes. In `ui/`, `Appearance` installs and changes the theme and `MainMenuBar` holds
+the View → Appearance menu. The theme files are unrelated to the user configuration file.
 
 `SPECIFICATION.md` describes the requirements and `AGENTS.md` the development conventions.
 

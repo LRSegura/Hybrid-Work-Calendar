@@ -12,7 +12,8 @@ import com.formdev.flatlaf.icons.FlatAbstractIcon;
 
 /**
  * Chevron pointing left or right, drawn with Java2D for the month navigation buttons.
- * FlatLaf scales it for the display, so it stays sharp at every scale factor.
+ * FlatLaf scales it for the display, so it stays sharp at every scale factor. Its color comes
+ * from the theme, so a new icon is set when the theme changes.
  */
 final class ChevronIcon extends FlatAbstractIcon {
 
@@ -33,6 +34,10 @@ final class ChevronIcon extends FlatAbstractIcon {
 
     Direction getDirection() {
         return direction;
+    }
+
+    Color getColor() {
+        return color;
     }
 
     @Override

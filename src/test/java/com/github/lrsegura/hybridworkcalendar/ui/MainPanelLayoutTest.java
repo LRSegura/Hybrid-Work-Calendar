@@ -37,6 +37,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.util.UIScale;
@@ -199,6 +201,27 @@ class MainPanelLayoutTest {
         });
     }
 
+    @ParameterizedTest(name = "{0}x{1}")
+    @CsvSource({"1000, 698", "720, 523", "1853, 986"})
+    @DisplayName("Both themes share the same layout: every component keeps its bounds and padding across theme changes")
+    void themesShareTheLayout(int width, int height) {
+        List<String> light = onEdt(() -> geometry(width, height));
+        FlatLafExtension.changeTheme(ApplicationTheme.DARK, panel, panel::refreshTheme);
+        List<String> dark = onEdt(() -> geometry(width, height));
+        FlatLafExtension.changeTheme(ApplicationTheme.LIGHT, panel, panel::refreshTheme);
+        List<String> lightAgain = onEdt(() -> geometry(width, height));
+        assertAll(
+                () -> assertEquals(light, dark, "Dark differs from Light"),
+                () -> assertEquals(light, lightAgain, "Light differs after a round trip"));
+    }
+
+    @Test
+    @DisplayName("After a theme change, all six weeks still show the work mode at the minimum size")
+    void cellsFitAtMinimumSizeInDarkTheme() {
+        FlatLafExtension.changeTheme(ApplicationTheme.DARK, panel, panel::refreshTheme);
+        cellsFitAtMinimumSize();
+    }
+
     @Test
     @DisplayName("Marking today makes the number bold without moving the cell content")
     void todayKeepsCellLayout() {
@@ -219,6 +242,29 @@ class MainPanelLayoutTest {
     }
 
     // ---- Helpers ------------------------------------------------------------------------
+
+    /** Bounds and insets of every component of the laid-out panel, in tree order. */
+    private List<String> geometry(int width, int height) {
+        layOut(panel, width, height);
+        List<String> geometry = new ArrayList<>();
+        collectGeometry(panel, "", geometry);
+        return geometry;
+    }
+
+    private static void collectGeometry(Container container, String path, List<String> geometry) {
+        Component[] children = container.getComponents();
+        for (int index = 0; index < children.length; index++) {
+            Component child = children[index];
+            String childPath = path + "/" + index + ":" + child.getClass().getSimpleName();
+            Rectangle bounds = child.getBounds();
+            Insets insets = child instanceof JComponent component ? component.getInsets() : new Insets(0, 0, 0, 0);
+            geometry.add(childPath + " " + bounds.x + "," + bounds.y + " " + bounds.width + "x" + bounds.height
+                    + " insets " + insets.top + "," + insets.left + "," + insets.bottom + "," + insets.right);
+            if (child instanceof Container childContainer && !(child instanceof javax.swing.JSpinner)) {
+                collectGeometry(childContainer, childPath, geometry);
+            }
+        }
+    }
 
     /** Lays out the whole panel at a size; wrapping layouts need a few passes to settle. */
     private static void layOut(Container root, int width, int height) {
