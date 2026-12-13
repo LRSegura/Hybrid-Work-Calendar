@@ -1,0 +1,223 @@
+# Release: builds, checks and publishes the files of a version to its GitHub Release.
+#
+# - Pushing a tag v<MAJOR>.<MINOR>.<PATCH> (for example v0.1.0) publishes the release, but only if
+#   the tag matches the version in pom.xml, that version is not a SNAPSHOT, CHANGELOG.md has a dated
+#   entry for it, the tagged commit is on main, and every build, test and check succeeds.
+# - Running the workflow by hand (Actions > Release > Run workflow) is a dry run: it builds and
+#   checks the same files, keeps them as a workflow artifact, and publishes nothing. Give it a tag
+#   to also check that tag against the version, exactly as a real release would.
+# - Pull requests to main that change the packaging or this workflow also get a dry run.
+#
+# Only the publish job may write to the repository, and it runs only for a pushed tag.
+name: Release
+
+on:
+  push:
+    tags:
+      # Every tag starting with "v": a malformed one fails the validation visibly instead of being
+      # ignored without a trace.
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/release.yml'
+      - 'packaging/**'
+      - 'pom.xml'
+      - 'CHANGELOG.md'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Optional tag to validate as if it had been pushed, for example v0.1.0. Nothing is published.'
+        required: false
+        default: ''
+        type: string
+
+# Maven Central sometimes rejects requests from the shared GitHub runners with HTTP 429 (Too Many
+# Requests), mostly before the dependency cache exists. Maven (3.9 and newer) reads MAVEN_ARGS on
+# every call: retry up to 6 times, waiting 10, 20, 30... seconds (Retry-After is honored, up to
+# 2 minutes), instead of 3 times from 5 seconds.
+env:
+  MAVEN_ARGS: >-
+    -Daether.transport.http.retryHandler.count=6
+    -Daether.transport.http.retryHandler.interval=10000
+    -Daether.transport.http.retryHandler.intervalMax=120000
+
+permissions:
+  contents: read
+
+# Releases never cancel each other. A newer commit of a pull request cancels its older dry run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate:
+    name: Validate tag and version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history, to check that the tagged commit is on main.
+          fetch-depth: 0
+
+      - name: Set up JDK 25 (Eclipse Temurin) with the Maven cache
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Validate the tag and the Maven project version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || { echo "::error::The checked-out commit is not $GITHUB_SHA."; exit 1; }
+          version="$(packaging/release/project-version.sh)"
+          echo "Maven project version: $version"
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            [[ "$REF_TYPE" == "tag" ]] || { echo "::error::A release can only be started by a tag."; exit 1; }
+            tag="$REF_NAME"
+            publish=true
+          else
+            tag="$INPUT_TAG"
+            publish=false
+          fi
+          if [[ -n "$tag" ]]; then
+            packaging/release/validate-release-version.sh "$tag" "$version"
+          else
+            echo "::notice::Dry run without a tag: version $version is built and checked, but not validated for release."
+          fi
+          if [[ "$publish" == "true" ]]; then
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+              || { echo "::error::The tag $tag points to $GITHUB_SHA, which is not on main. Tag a commit of main."; exit 1; }
+          fi
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build, test and package
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 25 (Eclipse Temurin) with the Maven cache
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      # jpackage builds the .deb with "fakeroot dpkg-deb"; dpkg-deb is part of dpkg, which every
+      # Ubuntu system has. The runner image has no regular fonts, and the Swing tests need one even
+      # when headless.
+      - name: Install the packaging tools and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends fakeroot fontconfig fonts-dejavu-core
+          fc-match sans-serif
+          dpkg-deb --version | head -n 1
+          fakeroot --version
+
+      - name: Compile and run all tests
+        run: mvn --batch-mode --no-transfer-progress clean verify
+
+      # Runs packaging/linux/build-app-image.sh and build-deb.sh, copies each result out of target/
+      # before the next build deletes it, writes SHA256SUMS and checks every file.
+      - name: Build the release files
+        run: packaging/release/build-release-assets.sh "$RUNNER_TEMP/release/assets"
+
+      - name: Check the release files against the validated version
+        run: packaging/release/verify-release-assets.sh "$RUNNER_TEMP/release/assets" "$VERSION"
+
+      - name: Write the release notes
+        run: |
+          packaging/release/release-notes.sh "$VERSION" "$RUNNER_TEMP/release/assets" > "$RUNNER_TEMP/release/release-notes.md"
+          {
+            echo "## Release files of version $VERSION"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/release/assets/SHA256SUMS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ needs.validate.outputs.version }}
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish the GitHub Release
+    needs: [validate, build]
+    # Only a pushed tag that passed every check publishes; dry runs stop before this job.
+    if: needs.validate.outputs.publish == 'true' && github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.validate.outputs.tag }}
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - name: Download the release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ needs.validate.outputs.version }}
+          path: release
+
+      - name: Check the downloaded files
+        working-directory: release/assets
+        run: |
+          ls -l
+          [[ "$(find . -mindepth 1 -maxdepth 1 | wc -l)" -eq 4 ]] || { echo "::error::Expected exactly four release files."; exit 1; }
+          sha256sum --check --strict SHA256SUMS
+
+      - name: Make sure the release does not exist yet
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::A release for $TAG already exists. Delete it (or its draft) first to publish it again."
+            exit 1
+          fi
+
+      # The release is created as a draft with every file, and made public only once all of them are
+      # uploaded, so a failure never leaves a public release with missing files.
+      - name: Create the draft release with all files
+        run: |
+          gh release create "$TAG" release/assets/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --draft \
+            --title "Hybrid Work Calendar $VERSION" \
+            --notes-file release/release-notes.md
+
+      - name: Publish the release
+        run: |
+          [[ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets | length')" -eq 4 ]] \
+            || { echo "::error::The draft release does not have the four files; it stays a draft."; exit 1; }
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          echo "Published https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"

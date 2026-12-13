@@ -7,3 +7,6 @@ target/
 
 # OS files
 .DS_Store
+
+# Release files built locally by packaging/release/build-release-assets.sh
+dist/
