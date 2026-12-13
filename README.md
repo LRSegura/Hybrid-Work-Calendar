@@ -314,7 +314,8 @@ automated test:
 - on every push to `main` and to `feature/**` branches, on every pull request to `main`, and on
   demand (**Actions → CI → Run workflow**);
 - on Ubuntu 24.04 with JDK 25 (Eclipse Temurin), using the Maven installed on the runner and a
-  cache of the Maven dependencies;
+  cache of the Maven dependencies, after installing the DejaVu fonts (the runner has no regular
+  fonts, and Swing needs one even in headless tests);
 - with `mvn --batch-mode --no-transfer-progress clean verify`: tests run headless, as they do
   locally. A compilation error or any failed test fails the workflow, and the test reports of a
   failed run are kept as a workflow artifact for 7 days. Maven Central sometimes rate-limits the

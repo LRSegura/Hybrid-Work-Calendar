@@ -51,6 +51,14 @@ jobs:
           java-version: '25'
           cache: maven
 
+      # The runner image has no regular fonts, and Swing needs one even when headless (without
+      # it, every Swing test fails with "Fontconfig head is null").
+      - name: Install fonts for the Swing tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends fontconfig fonts-dejavu-core
+          fc-match sans-serif
+
       - name: Show the Java and Maven versions
         run: mvn --batch-mode --version
 

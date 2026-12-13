@@ -724,7 +724,22 @@ final class MainPanel extends JPanel {
 
     private static JSpinner createWeeksSpinner(int initialValue) {
         JSpinner spinner = new JSpinner(
-                new SpinnerNumberModel(initialValue, WorkSchedule.MIN_WEEKS, WorkSchedule.MAX_WEEKS, 1));
+                new SpinnerNumberModel(initialValue, WorkSchedule.MIN_WEEKS, WorkSchedule.MAX_WEEKS, 1)) {
+            // FlatLaf has no minimum height for spinners, so their height follows the system font.
+            // Like the buttons (minimumHeight in the theme), they are at least as tall as the
+            // common control height, plus the room FlatLaf keeps for the focus ring, so that they
+            // line up with the buttons whatever font the system provides.
+            @Override
+            public Dimension getPreferredSize() {
+                Dimension size = super.getPreferredSize();
+                if (!isPreferredSizeSet()) {
+                    int controlHeight = UIScale.scale(CalendarStyle.size(CalendarStyle.CONTROL_MINIMUM_HEIGHT))
+                            + 2 * UIScale.scale(UIManager.getInt("Component.focusWidth"));
+                    size.height = Math.max(size.height, controlHeight);
+                }
+                return size;
+            }
+        };
         spinner.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_CYCLE_WEEKS);
         JFormattedTextField field = textField(spinner);
         field.setColumns(3);

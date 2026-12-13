@@ -130,11 +130,13 @@ jobs:
           cache: maven
 
       # jpackage builds the .deb with "fakeroot dpkg-deb"; dpkg-deb is part of dpkg, which every
-      # Ubuntu system has.
-      - name: Install the packaging tools
+      # Ubuntu system has. The runner image has no regular fonts, and the Swing tests need one even
+      # when headless.
+      - name: Install the packaging tools and fonts
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends fakeroot
+          sudo apt-get install --yes --no-install-recommends fakeroot fontconfig fonts-dejavu-core
+          fc-match sans-serif
           dpkg-deb --version | head -n 1
           fakeroot --version
 
