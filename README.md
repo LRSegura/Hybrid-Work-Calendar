@@ -317,7 +317,9 @@ automated test:
   cache of the Maven dependencies;
 - with `mvn --batch-mode --no-transfer-progress clean verify`: tests run headless, as they do
   locally. A compilation error or any failed test fails the workflow, and the test reports of a
-  failed run are kept as a workflow artifact for 7 days.
+  failed run are kept as a workflow artifact for 7 days. Maven Central sometimes rate-limits the
+  shared GitHub runners (HTTP 429); both workflows therefore let Maven retry each download up to
+  six times with growing waits.
 
 It has read-only access to the repository, builds no native packages and publishes nothing. A new
 commit to a branch or pull request cancels the run of the previous one; on `main` every commit

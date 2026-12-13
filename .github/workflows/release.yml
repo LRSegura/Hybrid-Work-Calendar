@@ -33,6 +33,16 @@ on:
         default: ''
         type: string
 
+# Maven Central sometimes rejects requests from the shared GitHub runners with HTTP 429 (Too Many
+# Requests), mostly before the dependency cache exists. Maven (3.9 and newer) reads MAVEN_ARGS on
+# every call: retry up to 6 times, waiting 10, 20, 30... seconds (Retry-After is honored, up to
+# 2 minutes), instead of 3 times from 5 seconds.
+env:
+  MAVEN_ARGS: >-
+    -Daether.transport.http.retryHandler.count=6
+    -Daether.transport.http.retryHandler.interval=10000
+    -Daether.transport.http.retryHandler.intervalMax=120000
+
 permissions:
   contents: read
 
