@@ -9,6 +9,11 @@
   An open-source Java Swing desktop application for visualizing and managing recurring hybrid work schedules.
 </p>
 
+<p align="center">
+  <a href="https://github.com/LRSegura/Hybrid-Work-Calendar/actions/workflows/ci.yml"><img
+     src="https://github.com/LRSegura/Hybrid-Work-Calendar/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+</p>
+
 Hybrid Work Calendar shows a large monthly calendar in which every working week is marked as
 **remote** or **on-site**, following a repeating cycle such as one on-site week followed by three
 remote weeks. You choose how many weeks of each kind the cycle has and which calendar week starts
@@ -17,6 +22,65 @@ offline and keeps only the last applied cycle and the chosen theme in a small lo
 
 It is not an appointment, attendance or HR tool: there are no holidays, vacations, exceptions,
 accounts or synchronization.
+
+## Download and install
+
+Every version is published on the
+[Releases page](https://github.com/LRSegura/Hybrid-Work-Calendar/releases) with these files
+(`0.1.0` and `amd64`, x86-64, stand for the version and the architecture):
+
+| File | For |
+| --- | --- |
+| `hybrid-work-calendar_0.1.0_amd64.deb` | Ubuntu, Debian and other Debian-based distributions. Includes its own Java runtime. |
+| `hybrid-work-calendar_0.1.0_linux_amd64.tar.gz` | Any Linux distribution, without installation. Includes its own Java runtime. |
+| `hybrid-work-calendar-0.1.0.jar` | Any system with Java 25 (Windows and macOS included, untested). |
+| `SHA256SUMS` | SHA-256 checksums of the three files above. |
+
+The [changelog](CHANGELOG.md) lists the changes of every version.
+
+### Verify the download
+
+Download `SHA256SUMS` to the same folder as the files, then run there:
+
+```bash
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+Every downloaded file must be reported as `OK`; do not use a file reported as `FAILED`. Without
+`sha256sum`, compute the SHA-256 of the file with the tool of your system (for example
+`shasum -a 256 <file>` on macOS or `certutil -hashfile <file> SHA256` on Windows) and compare it
+with the line of that file in `SHA256SUMS`.
+
+### Debian package
+
+```bash
+sudo apt install ./hybrid-work-calendar_0.1.0_amd64.deb
+```
+
+Then start **Hybrid Work Calendar** from the application menu. Java does not need to be installed.
+Uninstall it with `sudo apt remove hybrid-work-calendar`. Installing, upgrading and uninstalling
+never change your settings; see [Installation](#installation) and
+[Uninstallation](#uninstallation) for details.
+
+### Portable Linux archive
+
+```bash
+tar -xzf hybrid-work-calendar_0.1.0_linux_amd64.tar.gz
+"./Hybrid Work Calendar/bin/Hybrid Work Calendar"
+```
+
+The archive holds the [native application image](#building-the-native-application-image): the
+`Hybrid Work Calendar` folder with the launcher (`bin/`), the application and its Java runtime
+(`lib/`). It runs from any folder without installation, root privileges or Java, but adds no menu
+entry. To remove it, delete the folder; your settings stay in `~/.hybrid-work-calendar`.
+
+### Executable JAR
+
+With Java 25 or newer installed (check with `java -version`):
+
+```bash
+java -jar hybrid-work-calendar-0.1.0.jar
+```
 
 ## Requirements
 
@@ -31,8 +95,8 @@ The only runtime dependency is [FlatLaf](https://www.formdev.com/flatlaf/) 3.8, 
 interface its look; the build bundles it into the executable JAR, so running the application needs
 only the JDK. JUnit is used for tests only.
 
-To use the application without Java or Maven, install the Debian package instead (Ubuntu and other
-Debian-based distributions); see [Native packaging](#native-packaging).
+To use the application without Java or Maven, download the Debian package or the portable Linux
+archive instead; see [Download and install](#download-and-install).
 
 ## Build and test
 
@@ -53,6 +117,10 @@ To run only the tests:
 ```bash
 mvn clean test
 ```
+
+The [CI workflow](#continuous-integration) runs exactly the same build,
+`mvn --batch-mode --no-transfer-progress clean verify`, so it runs the same checks as a local
+build.
 
 ## Run
 
@@ -238,6 +306,120 @@ XWayland, so the same X11 window class applies.
 | Other Linux distributions | The application image should work; no package format is provided |
 | Windows, macOS | Not packaged yet; run the JAR with JDK 25 |
 
+## Continuous integration
+
+The [CI workflow](.github/workflows/ci.yml) (GitHub Actions) builds the project and runs every
+automated test:
+
+- on every push to `main` and to `feature/**` branches, on every pull request to `main`, and on
+  demand (**Actions → CI → Run workflow**);
+- on Ubuntu 24.04 with JDK 25 (Eclipse Temurin), using the Maven installed on the runner and a
+  cache of the Maven dependencies;
+- with `mvn --batch-mode --no-transfer-progress clean verify`: tests run headless, as they do
+  locally. A compilation error or any failed test fails the workflow, and the test reports of a
+  failed run are kept as a workflow artifact for 7 days.
+
+It has read-only access to the repository, builds no native packages and publishes nothing. A new
+commit to a branch or pull request cancels the run of the previous one; on `main` every commit
+keeps its own run. A commit of a branch with an open pull request is built twice on purpose: once
+as pushed, and once merged with `main`. The third-party actions are pinned to the commit of a
+release, so they only change when the workflow is edited.
+
+## Releases
+
+### Versioning
+
+Hybrid Work Calendar follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`. While
+the major version is 0, the minor version grows with new features and the patch version with
+fixes. The first release is `0.1.0`.
+
+The version in `pom.xml` is the only source of the application version:
+
+- Between releases it is a development version, `<next version>-SNAPSHOT` (now `0.1.0-SNAPSHOT`).
+  Development builds, including the Debian packages built locally (`0.1.0~SNAPSHOT`), carry it.
+- A release is the commit that sets the plain version (`<version>0.1.0</version>`) and is tagged
+  `v` plus that version (`v0.1.0`). Pre-release versions such as `0.2.0-rc.1` are not used.
+
+The build never changes the version and never creates tags: every version change is a reviewed
+commit, and every tag is created by hand.
+
+### Release automation
+
+The [release workflow](.github/workflows/release.yml) runs when a tag starting with `v` is pushed.
+On the tagged commit, it:
+
+1. checks that the tag is `v<MAJOR>.<MINOR>.<PATCH>`, that `pom.xml` declares exactly that version
+   (not a SNAPSHOT), that `CHANGELOG.md` has a dated entry for it, and that the commit is on
+   `main` (`packaging/release/validate-release-version.sh`);
+2. compiles the project and runs all tests on JDK 25;
+3. builds the native application image and archives it as the portable `.tar.gz`, builds the
+   Debian package, collects the executable JAR and writes `SHA256SUMS`
+   (`packaging/release/build-release-assets.sh`, which runs the scripts of `packaging/linux/` and
+   copies each result out of `target/` before the next `mvn clean` removes it);
+4. checks the four files: names, checksums, the launcher, Java runtime, icon, JAR and desktop entry
+   in both packages, and that the package scripts never touch the user configuration
+   (`packaging/release/verify-release-assets.sh`);
+5. creates the GitHub Release `v<version>` as a draft with the four files and a description made from
+   the changelog entry and download, installation and verification instructions
+   (`packaging/release/release-notes.sh`), and publishes it once every file is attached.
+
+If any step fails, nothing is published: the files are built in one job, and only the last job,
+which runs after all the others succeeded, can write to the repository. It is the only job with
+`contents: write` permission, it uses the repository's `GITHUB_TOKEN` (no personal token is
+needed), and it refuses to replace an existing release. If attaching the files fails, the release
+stays a draft that only maintainers can see.
+
+### Release dry run
+
+A dry run builds and checks the release files without publishing anything:
+
+- **On GitHub**: **Actions → Release → Run workflow**, on any branch. The files are kept as a
+  workflow artifact (`release-<version>`, 14 days) together with the release notes. Enter a tag such
+  as `v0.1.0` to also run the tag and version checks exactly as a real release would; leave it
+  empty to build the current (SNAPSHOT) version. Pull requests to `main` that change the packaging,
+  `pom.xml`, `CHANGELOG.md` or the release workflow get a dry run automatically.
+- **Locally**, with the [packaging requirements](#packaging-requirements):
+
+  ```bash
+  packaging/release/build-release-assets.sh                  # files in dist/
+  packaging/release/release-notes.sh "$(packaging/release/project-version.sh)" dist
+  packaging/release/validate-release-version.sh v0.1.0 "$(packaging/release/project-version.sh)"
+  ```
+
+  The first command runs both packaging scripts, so it takes about as long as both, and replaces
+  only the release files in `dist/` (ignored by Git; any folder outside `target/` can be given
+  instead). The last one only checks; it fails, as it should, while the version is a SNAPSHOT.
+
+### Releasing a new version
+
+Only a maintainer releases, by hand, in this order:
+
+1. On a new branch, set the release version in `pom.xml`, for example
+   `<version>0.1.0</version>`. In `CHANGELOG.md`, move the changes from **Unreleased** to a new
+   entry `## [0.1.0] - YYYY-MM-DD` with the date of the release, and add the link for it at the
+   end of the file.
+2. Open a pull request to `main`. When CI and the automatic release dry run pass, optionally run a
+   dry run with the tag (`v0.1.0`), then merge the pull request.
+3. Tag the merge commit on `main` and push the tag:
+
+   ```bash
+   git switch main
+   git pull
+   git tag -a v0.1.0 -m "Hybrid Work Calendar 0.1.0"
+   git push origin v0.1.0
+   ```
+
+4. Follow the run in **Actions → Release**. When it succeeds, the release is on the Releases page;
+   download its files and check them with `SHA256SUMS`.
+5. Start the next development version: on a new branch, set `pom.xml` to the next SNAPSHOT (for
+   example `0.2.0-SNAPSHOT`), keep an empty **Unreleased** section in `CHANGELOG.md`, and merge it.
+
+If the release workflow rejects the tag (wrong version, SNAPSHOT, missing changelog entry), nothing
+was published: delete the tag (`git push --delete origin v0.1.0` and `git tag -d v0.1.0`), fix the
+cause through a pull request, and tag again. If it failed after creating the draft release, delete
+the draft on the Releases page before tagging again. A published release is never replaced; fix
+it with a new patch version.
+
 ## Usage
 
 1. Set **Remote weeks** and **On-site weeks** (whole numbers from 1 to 52). Without a saved
@@ -393,6 +575,17 @@ progress.
 ## Project structure
 
 ```text
+.github/workflows/
+├── ci.yml               Builds and tests every push and pull request
+└── release.yml          Builds, checks and publishes a release when a version tag is pushed
+
+packaging/release/
+├── build-release-assets.sh     Builds the release files with the scripts of packaging/linux/
+├── verify-release-assets.sh    Checks the names, checksums and contents of the release files
+├── validate-release-version.sh Checks a release tag against the Maven version and the changelog
+├── project-version.sh          Prints the version declared in pom.xml
+└── release-notes.sh            Writes the description of a GitHub Release
+
 packaging/linux/
 ├── build-app-image.sh   Builds the native application image
 ├── build-deb.sh         Builds the Debian package
@@ -421,7 +614,8 @@ writes files), `ApplicationTheme` links each saved `ThemePreference` to its Flat
 and `MainMenuBar` holds the View → Appearance menu. The theme files are unrelated to the user
 configuration file.
 
-`SPECIFICATION.md` describes the requirements and `AGENTS.md` the development conventions.
+`CHANGELOG.md` lists the changes of every version. `SPECIFICATION.md` describes the requirements and
+`AGENTS.md` the development conventions.
 
 ## Application icon
 

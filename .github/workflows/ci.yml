@@ -1,0 +1,59 @@
+# Continuous integration: compiles the project and runs every automated test on each push to main
+# or a feature branch, on each pull request to main, and on demand. It builds no native packages
+# and publishes nothing; see release.yml for that.
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/**'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+# Read-only: the workflow only checks out and builds the code.
+permissions:
+  contents: read
+
+# One run at a time per branch or pull request. A newer commit cancels the run of the older one,
+# except on main, where every commit keeps its own result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    name: Build and test (JDK 25)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 25 (Eclipse Temurin) with the Maven cache
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Show the Java and Maven versions
+        run: mvn --batch-mode --version
+
+      # Compiles, runs all tests headless (java.awt.headless=true is set by Surefire in pom.xml) and
+      # builds the executable JAR. Any compilation error or failed test fails the workflow.
+      - name: Build and test
+        run: mvn --batch-mode --no-transfer-progress clean verify
+
+      - name: Keep the test reports of a failed build
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports
+          path: target/surefire-reports/
+          if-no-files-found: ignore
+          retention-days: 7
