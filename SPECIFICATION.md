@@ -850,7 +850,7 @@ Una fase se considera cerrada cuando sus entregables y criterios se cumplen y el
 - [x] Scripts de generación, verificación, validación de versión y notas de la versión.
 - [x] `CHANGELOG.md` y documentación en el README (CI, automatización, versionado, compilación local, descarga, instalación, archivo portable, JAR, sumas de verificación y procedimiento de publicación).
 - [x] Validaciones locales: build, rechazo por etiqueta distinta, SNAPSHOT y etiquetas mal formadas, archivos y sumas de una versión 0.1.0 simulada, fallo del empaquetado, conservación de los archivos y fallo del build ante una prueba fallida.
-- [ ] Verificar la ejecución de CI y del simulacro de release en GitHub Actions (requiere publicar la rama).
+- [x] Verificar la ejecución de CI y del simulacro de release en GitHub Actions: CI en push y en el pull request #7, y simulacro del pull request #7 (archivos generados y verificados en el runner, publicación omitida). Para ello, el runner instala las fuentes DejaVu, Maven reintenta las descargas limitadas por Maven Central (HTTP 429) y los spinners toman la altura común de los controles con cualquier fuente.
 - [ ] Primera versión `v0.1.0` (la crea manualmente el responsable del proyecto).
 
 **Fuera de alcance:** incrementos automáticos de versión, bots de release, versiones preliminares (`-rc`), firma de archivos, publicación en repositorios APT, instaladores de Windows y macOS.
