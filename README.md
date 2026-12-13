@@ -20,6 +20,8 @@ accounts or synchronization.
 
 ## Requirements
 
+To build from source and run the JAR:
+
 - JDK 25 (check with `java -version` and `mvn -version`)
 - Maven 3.9 or newer, to build
 - A graphical desktop to run the application (verified on Linux; the code uses only portable Java
@@ -28,6 +30,9 @@ accounts or synchronization.
 The only runtime dependency is [FlatLaf](https://www.formdev.com/flatlaf/) 3.8, which gives the
 interface its look; the build bundles it into the executable JAR, so running the application needs
 only the JDK. JUnit is used for tests only.
+
+To use the application without Java or Maven, install the Debian package instead (Ubuntu and other
+Debian-based distributions); see [Native packaging](#native-packaging).
 
 ## Build and test
 
@@ -82,6 +87,156 @@ Window sizes grow with the scale factor (the initial size is 1000×760 and the m
 the height of the menu bar, 720×585, at 100%), but never beyond the usable screen area. The menu
 bar is added to the minimum height so that the calendar keeps the room it needs to show the work
 mode in all six weeks.
+
+## Native packaging
+
+Hybrid Work Calendar can be packaged as a native Linux application with the JDK's own tools:
+`jpackage`, which also creates the bundled Java runtime with `jlink`. Two scripts in
+`packaging/linux/` build:
+
+- a **native application image**: a folder with a native launcher, a private Java runtime, the
+  executable JAR (FlatLaf included), the icon and the launcher configuration, which runs without
+  installation;
+- a **Debian package** (`.deb`) that installs that application under
+  `/opt/hybrid-work-calendar` and adds it to the desktop menu.
+
+Users of the package need neither Java nor Maven: the launcher always uses its own runtime and
+ignores `JAVA_HOME`, the `java` command on the `PATH` and any JDK or JRE installed on the system.
+Packaging is optional and separate from the regular build: `mvn clean verify` does not need any of
+the tools below.
+
+### Packaging requirements
+
+These are needed only on the machine that builds the packages, not by its users:
+
+- Linux, x86-64 or another architecture supported by the JDK (the package is built for the
+  architecture of the build machine)
+- JDK 25 or newer with `jpackage`, `jlink` and `jar` (included in standard JDK distributions).
+  The scripts use the JDK in `JAVA_HOME` if it is set, otherwise the one that provides `jpackage`
+  on the `PATH`, and refuse older versions. The bundled runtime is made from this JDK.
+- Maven 3.9 or newer
+- For the Debian package only: `dpkg-deb` and `fakeroot`
+  (`sudo apt install dpkg fakeroot`; `dpkg` is always present on Debian and Ubuntu)
+
+The scripts need no administrator privileges (they refuse to run as root), can be run from any
+directory, work with paths that contain spaces, stop at the first error, and never install
+anything. Each one runs `mvn clean verify` first, so the package always contains a freshly built
+and tested JAR, and removes its previous results, so it can be run again at any time. Because of
+`mvn clean`, each script also removes the result of the other one; build the one you need last.
+
+### Building the native application image
+
+```bash
+packaging/linux/build-app-image.sh
+```
+
+The result is `target/jpackage/app-image/Hybrid Work Calendar/`. Run it without installing:
+
+```bash
+"target/jpackage/app-image/Hybrid Work Calendar/bin/Hybrid Work Calendar"
+```
+
+The image contains `bin/Hybrid Work Calendar` (the native launcher), `lib/app/` (the executable
+JAR and the launcher configuration `Hybrid Work Calendar.cfg`), `lib/runtime/` (the Java runtime,
+with the licenses of its modules in `legal/`) and `lib/Hybrid Work Calendar.png` (the icon).
+
+### Building the Debian package
+
+```bash
+packaging/linux/build-deb.sh
+```
+
+The result is `target/jpackage/deb/hybrid-work-calendar_<version>_<architecture>.deb`, for example
+`hybrid-work-calendar_0.1.0~SNAPSHOT_amd64.deb`. Other files of the process stay in
+`target/jpackage/`: `input/` holds only the executable JAR given to `jpackage` (never the whole
+`target/` folder, which also holds classes, test reports and the JAR without dependencies), and
+`resources/` the desktop entry template. Everything is under `target/`, which Git ignores.
+
+| Property | Value |
+| --- | --- |
+| Package name | `hybrid-work-calendar` |
+| Application name | Hybrid Work Calendar |
+| Vendor | LRSegura |
+| License | MIT (installed as `/opt/hybrid-work-calendar/share/doc/copyright`) |
+| Section | `utils` |
+| Menu categories | `Office;Calendar;` |
+| Website | https://github.com/LRSegura/Hybrid-Work-Calendar |
+| Installed size | about 140 MB, almost all of it the Java runtime |
+
+The package version comes from the Maven project version. A qualifier becomes `~`: `0.1.0-SNAPSHOT`
+gives `0.1.0~SNAPSHOT`, and a stable `0.1.0` stays `0.1.0`. Debian sorts `~` before anything else,
+so a development build is always older than the stable release of the same version and is replaced
+by it on upgrade.
+
+The package declares `LRSegura <Unknown>` as its maintainer, the `jpackage` default when no address
+is given. To set a real address, build with
+`DEB_MAINTAINER_EMAIL=<address> packaging/linux/build-deb.sh`.
+
+The runtime is the one `jpackage` creates by default: every standard module of the JDK, without
+debugging information, man pages or commands. A smaller runtime is possible (`jdeps` reports only
+`java.base` and `java.desktop` for the JAR), but it is not used yet: modules needed only through
+services or reflection are not always detected, and stability comes first.
+
+### Installation
+
+```bash
+sudo apt install ./target/jpackage/deb/hybrid-work-calendar_0.1.0~SNAPSHOT_amd64.deb
+```
+
+`apt` also installs the few system libraries the runtime needs (X11, ALSA and `xdg-utils`). The
+application is installed in `/opt/hybrid-work-calendar`, and its menu entry is registered with
+`xdg-desktop-menu`. Start it from the application menu (search for *Hybrid Work Calendar*,
+*calendar* or *hybrid*), or from a terminal with
+`"/opt/hybrid-work-calendar/bin/Hybrid Work Calendar"`. Always run it as your own user, never
+with `sudo`: the configuration belongs to the user who runs it.
+
+Installing, upgrading or reinstalling never creates, changes or removes the
+[configuration file](#configuration-file): `~/.hybrid-work-calendar/config.properties` is created by
+the application itself, on its first start, and the package does not touch home folders. A new
+version therefore starts with the saved cycle, reference week and theme. To upgrade, install the new
+package the same way.
+
+### Uninstallation
+
+```bash
+sudo apt remove hybrid-work-calendar
+```
+
+This removes `/opt/hybrid-work-calendar` and the menu entry. The configuration file of each user
+stays in place, so a later installation starts where it left off; delete
+`~/.hybrid-work-calendar` to remove it as well. After `apt remove`, `dpkg` still lists the package
+as `deinstall ok config-files`, although it installs no configuration files;
+`sudo apt purge hybrid-work-calendar` removes that record too, and it does not touch the user
+configuration either.
+
+### Desktop integration
+
+The package installs a standard desktop entry
+(`/opt/hybrid-work-calendar/lib/hybrid-work-calendar-Hybrid_Work_Calendar.desktop`, registered in the
+system applications folder) with the application name, an English description, search keywords,
+the launcher path, the official icon (`app-icon-512.png`), `Terminal=false`, `Type=Application` and
+the `Office` and `Calendar` categories.
+
+The entry also declares `StartupWMClass=com-github-lrsegura-hybridworkcalendar-Main`. Java does
+not let an application choose its window class: on X11, AWT names it after the main class, with
+`.` replaced by `-`. Without this key, GNOME could not match the open window to the menu entry
+(whose file name is different), and the dock would show the running application as a second,
+generic icon next to the pinned one. With it, the menu entry, the pinned favorite, the dock, the
+task bar and the window switcher (Alt+Tab) all show the same application with the same icon. The
+value is derived from the main class when the package is built, from the template
+`packaging/linux/hybrid-work-calendar.desktop.template`; the rest of the entry is filled in by
+`jpackage`.
+
+On a Wayland session (the default in recent Ubuntu releases), Java applications run through
+XWayland, so the same X11 window class applies.
+
+### Supported platforms
+
+| Platform | Status |
+| --- | --- |
+| Ubuntu and Debian-based distributions, x86-64, GNOME | Supported. Built, installed, reinstalled and removed on Ubuntu 26.04 (GNOME on Wayland); other releases and desktops are expected to work but have not been tested |
+| Other Linux distributions | The application image should work; no package format is provided |
+| Windows, macOS | Not packaged yet; run the JAR with JDK 25 |
 
 ## Usage
 
@@ -238,6 +393,12 @@ progress.
 ## Project structure
 
 ```text
+packaging/linux/
+├── build-app-image.sh   Builds the native application image
+├── build-deb.sh         Builds the Debian package
+├── common.sh            Settings and steps shared by both scripts
+└── hybrid-work-calendar.desktop.template  Desktop entry template used by jpackage
+
 src/main/java/com/github/lrsegura/hybridworkcalendar/
 ├── Main.java    Entry point; opens the window on the Event Dispatch Thread
 ├── domain/      Cycle calculation and month dates, without Swing or file I/O
@@ -292,8 +453,9 @@ manager the sizes up to 128 pixels). The images are loaded from the classpath, s
 same from the IDE and from the JAR, which includes the whole folder. Nothing is rendered at run
 time and no SVG library is used. If a PNG file is missing or cannot be read, a warning is logged
 and the other sizes are used; without any, the window keeps the platform's default icon and the
-application works as usual. The same files are meant to be reused for future packaging (for
-example `jpackage` and native installers) and in documentation.
+application works as usual. The same files are meant to be reused for packaging (the
+Debian package uses `app-icon-512.png` for its menu entry; see
+[Native packaging](#native-packaging)) and in documentation.
 
 ### Regenerating the PNG files
 

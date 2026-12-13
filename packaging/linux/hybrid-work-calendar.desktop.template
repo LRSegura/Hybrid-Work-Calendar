@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=APPLICATION_NAME
+Comment=APPLICATION_DESCRIPTION
+Keywords=calendar;hybrid;remote;on-site;office;work;schedule;week;
+Exec=APPLICATION_LAUNCHER
+Icon=APPLICATION_ICON
+Terminal=false
+Type=Application
+Categories=DEPLOY_BUNDLE_CATEGORY
+StartupWMClass=STARTUP_WM_CLASS
+DESKTOP_MIMES
