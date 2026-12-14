@@ -16,7 +16,7 @@ with its files; see "Releasing a new version" in the README.
   checks of the release notes script.
 - Dependabot opens weekly pull requests that update the GitHub Actions of the workflows.
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-14
 
 First public release.
 
