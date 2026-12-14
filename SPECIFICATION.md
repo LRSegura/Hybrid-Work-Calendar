@@ -331,6 +331,7 @@ hybrid-work-calendar/
 ├── pom.xml
 ├── .gitignore
 ├── .github/
+│   ├── dependabot.yml
 │   └── workflows/
 │       ├── ci.yml
 │       └── release.yml
@@ -345,7 +346,8 @@ hybrid-work-calendar/
 │       ├── verify-release-assets.sh
 │       ├── validate-release-version.sh
 │       ├── project-version.sh
-│       └── release-notes.sh
+│       ├── release-notes.sh
+│       └── test-release-notes.sh
 └── src/
     ├── main/
     │   ├── resources/
@@ -854,6 +856,27 @@ Una fase se considera cerrada cuando sus entregables y criterios se cumplen y el
 - [ ] Primera versión `v0.1.0` (la crea manualmente el responsable del proyecto).
 
 **Fuera de alcance:** incrementos automáticos de versión, bots de release, versiones preliminares (`-rc`), firma de archivos, publicación en repositorios APT, instaladores de Windows y macOS.
+
+### 11.15. Iteración posterior al MVP — Endurecimiento previo a la primera versión
+
+**Objetivo:** completar la infraestructura de versiones antes de publicar 0.1.0, sin cambiar la aplicación, la versión del POM ni la entrada 0.1.0 de `CHANGELOG.md`.
+
+**Decisiones:**
+
+- `release-notes.sh` conserva la extracción del changelog: una versión SNAPSHOT usa la entrada de la versión a la que conduce y, si no tiene cambios, `Unreleased`. Si ninguna documenta cambios, la versión SNAPSHOT (compilación de desarrollo, por ejemplo justo después de publicar una versión) genera las notas con el texto `No changes documented yet. This is a development build.`. Una versión estable sin cambios en su propia entrada sigue fallando y nunca usa `Unreleased`. Las validaciones de etiqueta, versión, fecha, archivos y publicación no cambian.
+- `packaging/release/test-release-notes.sh`: pruebas de regresión en Bash que copian el script y `common.sh` a un proyecto temporal con un `CHANGELOG.md` propio (SNAPSHOT y estable, con y sin cambios, entrada vacía, estable con cambios solo en `Unreleased` y archivo de la versión ausente). No leen ni modifican el `CHANGELOG.md` real. CI las ejecuta como un paso del job `Build and test (JDK 25)`, de modo que el check obligatorio las cubre.
+- `.github/dependabot.yml` (versión 2): solo el ecosistema `github-actions` en `/`, semanal los lunes a las 09:00 (`America/Santo_Domingo`), como máximo cinco pull requests abiertos y prefijo de commit `ci`. Dependabot mantiene las acciones fijadas por SHA y actualiza el comentario de versión. No se configuran actualizaciones de Maven ni fusión automática: cada pull request se revisa y debe pasar CI.
+- Protección recomendada de `main` (configuración del repositorio en GitHub, no un archivo): pull request obligatorio con conversaciones resueltas, check obligatorio `Build and test (JDK 25)` con la rama actualizada, sin force push ni borrado y sin excepciones. Las aprobaciones obligatorias pueden añadirse cuando haya más de un responsable.
+
+**Tareas:**
+
+- [x] Notas de versión para compilaciones de desarrollo sin cambios documentados, con pruebas de regresión en CI.
+- [x] Configuración de Dependabot para GitHub Actions.
+- [x] Documentación en README, AGENTS.md y esta especificación.
+- [x] Comprobar la protección de `main`: el 2026-12-14 la API de GitHub mostraba activo el ruleset `Protect main` sobre la rama por defecto, sin excepciones, con borrado y force push bloqueados, pull request obligatorio (0 aprobaciones, conversaciones resueltas) y el check `Build and test (JDK 25)` obligatorio con la rama actualizada.
+- [ ] Verificar en GitHub Actions la ejecución de CI con el nuevo paso y la primera ejecución de Dependabot.
+
+**Fuera de alcance:** actualizaciones de dependencias Maven, fusión automática, cambios en la aplicación y publicación de 0.1.0.
 
 ## 12. Evolución posible (no comprometida)
 

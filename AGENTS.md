@@ -187,6 +187,12 @@ packaging/release/validate-release-version.sh v0.1.0 "$(packaging/release/projec
 
 La versión de `pom.xml` es la única fuente de versión (`X.Y.Z-SNAPSHOT` entre versiones). Un agente no crea ni empuja etiquetas, no publica versiones, no cambia la versión del POM ni la de `CHANGELOG.md` salvo instrucción explícita, y no añade permisos de escritura fuera del job `publish`. Mantener las acciones fijadas por SHA de commit con su versión en un comentario. Registrar los cambios relevantes en la sección `Unreleased` de `CHANGELOG.md`.
 
+Las notas de versión (`packaging/release/release-notes.sh`) toman los cambios de `CHANGELOG.md`: para una versión SNAPSHOT, de la entrada de su versión o de `Unreleased`, y si ninguna documenta cambios generan `No changes documented yet. This is a development build.`; una versión estable sin cambios en su propia entrada debe seguir fallando. Al modificar el script, ejecutar `packaging/release/test-release-notes.sh` (solo Bash; CI lo ejecuta dentro del job `Build and test (JDK 25)`) y ampliar sus casos si cambia el comportamiento.
+
+Dependabot (`.github/dependabot.yml`) actualiza únicamente las GitHub Actions, cada lunes, y conserva la fijación por SHA. No añadir actualizaciones de Maven ni fusión automática sin autorización; sus pull requests se revisan como cualquier otro cambio. Si se renombra el job de CI, actualizar también el check obligatorio de la protección de `main`.
+
+La protección de `main` es una configuración de GitHub, no del repositorio. La recomendada: pull request obligatorio con conversaciones resueltas, check `Build and test (JDK 25)` obligatorio con la rama actualizada y sin force push ni borrado (ver `README.md`). Un agente no la modifica y no afirma que esté configurada sin consultarla (por ejemplo, `gh api repos/LRSegura/Hybrid-Work-Calendar/rulesets`).
+
 No afirmar que las pruebas pasan, que la aplicación compila o que la interfaz fue verificada sin haber ejecutado las comprobaciones correspondientes. Si el entorno es headless, no intentar ocultar esa limitación: ejecutar las pruebas puras de dominio e indicar qué validaciones visuales quedan pendientes.
 
 ## 10. Flujo de trabajo para agentes
