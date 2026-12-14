@@ -9,6 +9,13 @@ with its files; see "Releasing a new version" in the README.
 
 ## [Unreleased]
 
+### Changed
+
+- The release notes of a development (SNAPSHOT) build with no documented changes say so instead
+  of failing; a stable release without documented changes is still rejected. CI runs regression
+  checks of the release notes script.
+- Dependabot opens weekly pull requests that update the GitHub Actions of the workflows.
+
 ## [0.1.0] - Unreleased
 
 First public release.

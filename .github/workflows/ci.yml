@@ -59,6 +59,11 @@ jobs:
           sudo apt-get install --yes --no-install-recommends fontconfig fonts-dejavu-core
           fc-match sans-serif
 
+      # Bash only: how release-notes.sh builds the notes of SNAPSHOT and stable versions with and
+      # without documented changes. A step of this job, so the required check covers it.
+      - name: Test the release notes script
+        run: packaging/release/test-release-notes.sh
+
       - name: Show the Java and Maven versions
         run: mvn --batch-mode --version
 

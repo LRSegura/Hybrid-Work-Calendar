@@ -1,0 +1,17 @@
+# Dependabot: opens pull requests that update the GitHub Actions of the workflows. It keeps each
+# action pinned to a commit SHA and updates the version comment next to it. Maven dependencies are
+# not updated by Dependabot, and its pull requests are never merged automatically: each one is
+# reviewed and must pass CI like any other change to main.
+version: 2
+
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/Santo_Domingo"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"

@@ -322,11 +322,42 @@ automated test:
   shared GitHub runners (HTTP 429); both workflows therefore let Maven retry each download up to
   six times with growing waits.
 
+Before the Maven build, the same job runs `packaging/release/test-release-notes.sh`, the regression
+checks of the release notes script (see [Release dry run](#release-dry-run)); it needs only Bash
+and can be run locally the same way.
+
 It has read-only access to the repository, builds no native packages and publishes nothing. A new
 commit to a branch or pull request cancels the run of the previous one; on `main` every commit
 keeps its own run. A commit of a branch with an open pull request is built twice on purpose: once
 as pushed, and once merged with `main`. The third-party actions are pinned to the commit of a
 release, so they only change when the workflow is edited.
+
+### Dependency updates
+
+[Dependabot](.github/dependabot.yml) checks the GitHub Actions used by the workflows every Monday at
+09:00 (America/Santo_Domingo) and opens a pull request for each new release, at most five at a
+time, with commit messages prefixed `ci`. Its pull requests keep the actions pinned to a commit SHA
+and update the version comment beside it. They are never merged automatically: review the release
+notes of the action, let CI pass and merge them by hand like any other change.
+
+Dependabot does not update the Maven dependencies or plugins in `pom.xml`; they are updated by
+hand. Dependabot security alerts are a separate repository setting.
+
+### Protection of main
+
+`main` should only change through pull requests that passed CI. The recommended protection, as a
+branch ruleset (**Settings → Rules → Rulesets**) or a branch protection rule for `main`, is:
+
+- require a pull request before merging, with every conversation resolved;
+- require the status check **Build and test (JDK 25)** (the CI job, which also runs the release
+  notes checks) to pass, with the branch up to date with `main`;
+- block force pushes and deletion of `main`;
+- no bypass list, so the rules also apply to administrators.
+
+Approving reviews can be required as well once the project has more than one maintainer. This
+protection is a setting of the GitHub repository, not a file of this repository: check it on
+GitHub. Release tags are not protected by it; they are created only by hand (see
+[Releasing a new version](#releasing-a-new-version)).
 
 ## Releases
 
@@ -392,6 +423,14 @@ A dry run builds and checks the release files without publishing anything:
   The first command runs both packaging scripts, so it takes about as long as both, and replaces
   only the release files in `dist/` (ignored by Git; any folder outside `target/` can be given
   instead). The last one only checks; it fails, as it should, while the version is a SNAPSHOT.
+
+The release notes take the changes from `CHANGELOG.md`. For a development (SNAPSHOT) version they
+come from the entry of the version it leads to (`0.1.0` for `0.1.0-SNAPSHOT`) or, if it has none,
+from **Unreleased**. When neither lists any change, as right after a release, a development build
+still gets its notes, with *No changes documented yet. This is a development build.* instead of the
+changes. A stable version never falls back like that: without changes in its own entry, the notes,
+and with them the release, fail. `packaging/release/test-release-notes.sh` checks these cases with
+temporary changelogs, without touching `CHANGELOG.md`.
 
 ### Releasing a new version
 
@@ -578,16 +617,19 @@ progress.
 ## Project structure
 
 ```text
-.github/workflows/
-├── ci.yml               Builds and tests every push and pull request
-└── release.yml          Builds, checks and publishes a release when a version tag is pushed
+.github/
+├── dependabot.yml       Weekly pull requests that update the GitHub Actions
+└── workflows/
+    ├── ci.yml           Builds and tests every push and pull request
+    └── release.yml      Builds, checks and publishes a release when a version tag is pushed
 
 packaging/release/
 ├── build-release-assets.sh     Builds the release files with the scripts of packaging/linux/
 ├── verify-release-assets.sh    Checks the names, checksums and contents of the release files
 ├── validate-release-version.sh Checks a release tag against the Maven version and the changelog
 ├── project-version.sh          Prints the version declared in pom.xml
-└── release-notes.sh            Writes the description of a GitHub Release
+├── release-notes.sh            Writes the description of a GitHub Release
+└── test-release-notes.sh       Regression checks of release-notes.sh, run by CI
 
 packaging/linux/
 ├── build-app-image.sh   Builds the native application image
