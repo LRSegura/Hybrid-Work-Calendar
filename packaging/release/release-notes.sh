@@ -6,7 +6,9 @@
 # Usage: packaging/release/release-notes.sh <version> <assets-dir>
 #
 # For a SNAPSHOT version (dry runs), the CHANGELOG.md entry of the version it leads to is used if
-# it exists, otherwise the Unreleased section.
+# it exists, otherwise the Unreleased section; if both are empty or missing, the notes say "No
+# changes documented yet. This is a development build." A stable version needs its own entry with
+# changes, or the script fails. packaging/release/test-release-notes.sh checks these cases.
 
 source "$(dirname "${BASH_SOURCE[0]}")/../linux/common.sh"
 
@@ -55,7 +57,13 @@ changes="$(changelog_section "${version%-SNAPSHOT}" | unwrap)"
 if [[ -z "$changes" && "$version" == *-SNAPSHOT ]]; then
     changes="$(changelog_section Unreleased | unwrap)"
 fi
-[[ -n "$changes" ]] || fail "CHANGELOG.md has no changes listed for version $version."
+if [[ -z "$changes" ]]; then
+    if [[ "$version" == *-SNAPSHOT ]]; then
+        changes="No changes documented yet. This is a development build."
+    else
+        fail "CHANGELOG.md has no changes listed for version $version."
+    fi
+fi
 
 find_asset() {
     local matches=("$assets_dir"/$1)
