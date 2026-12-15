@@ -9,13 +9,6 @@ with its files; see "Releasing a new version" in the README.
 
 ## [Unreleased]
 
-### Changed
-
-- The release notes of a development (SNAPSHOT) build with no documented changes say so instead
-  of failing; a stable release without documented changes is still rejected. CI runs regression
-  checks of the release notes script.
-- Dependabot opens weekly pull requests that update the GitHub Actions of the workflows.
-
 ## [0.1.0] - 2026-12-14
 
 First public release.
@@ -41,6 +34,10 @@ First public release.
   uninstalling keep the user configuration.
 - Continuous integration on GitHub Actions, and an automated release workflow that publishes the
   Debian package, a portable Linux archive, the executable JAR and their SHA-256 checksums.
+- Release notes for development (SNAPSHOT) builds with no documented changes, which say so
+  instead of failing; a stable release without documented changes is rejected. CI runs regression
+  checks of the release notes script.
+- Dependabot, which opens weekly pull requests that update the GitHub Actions of the workflows.
 
-[Unreleased]: https://github.com/LRSegura/Hybrid-Work-Calendar/commits/main
+[Unreleased]: https://github.com/LRSegura/Hybrid-Work-Calendar/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/LRSegura/Hybrid-Work-Calendar/releases/tag/v0.1.0
