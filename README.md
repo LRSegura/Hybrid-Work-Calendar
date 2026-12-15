@@ -6,7 +6,7 @@
 <h1 align="center">Hybrid Work Calendar</h1>
 
 <p align="center">
-  An open-source Java Swing desktop application for visualizing and managing recurring hybrid work schedules.
+  An open-source Java Swing desktop application for visualizing recurring hybrid work schedules.
 </p>
 
 <p align="center">
@@ -25,15 +25,13 @@ accounts or synchronization.
 
 ## Download and install
 
-Every version is published on the
-[Releases page](https://github.com/LRSegura/Hybrid-Work-Calendar/releases) with these files
-(`0.1.0` and `amd64`, x86-64, stand for the version and the architecture):
+The current public release is [0.1.0](https://github.com/LRSegura/Hybrid-Work-Calendar/releases/tag/v0.1.0), published on 2026-12-14. The source branch for the next development cycle uses `0.2.0-SNAPSHOT`; it is not a published release. The public release provides these files:
 
 | File | For |
 | --- | --- |
 | `hybrid-work-calendar_0.1.0_amd64.deb` | Ubuntu, Debian and other Debian-based distributions. Includes its own Java runtime. |
-| `hybrid-work-calendar_0.1.0_linux_amd64.tar.gz` | Any Linux distribution, without installation. Includes its own Java runtime. |
-| `hybrid-work-calendar-0.1.0.jar` | Any system with Java 25 (Windows and macOS included, untested). |
+| `hybrid-work-calendar_0.1.0_linux_amd64.tar.gz` | Compatible x86-64 Linux distributions, without installation. Includes its own Java runtime; system libraries and a graphical desktop are still required. |
+| `hybrid-work-calendar-0.1.0.jar` | A graphical desktop with Java 25 or newer (Linux verified; Windows and macOS untested). |
 | `SHA256SUMS` | SHA-256 checksums of the three files above. |
 
 The [changelog](CHANGELOG.md) lists the changes of every version.
@@ -86,14 +84,14 @@ java -jar hybrid-work-calendar-0.1.0.jar
 
 To build from source and run the JAR:
 
-- JDK 25 (check with `java -version` and `mvn -version`)
+- JDK 25 or newer (compilation target and CI version: Java 25; check with `java -version` and `mvn -version`)
 - Maven 3.9 or newer, to build
 - A graphical desktop to run the application (verified on Linux; the code uses only portable Java
   APIs, but Windows and macOS have not been tested)
 
 The only runtime dependency is [FlatLaf](https://www.formdev.com/flatlaf/) 3.8, which gives the
 interface its look; the build bundles it into the executable JAR, so running the application needs
-only the JDK. JUnit is used for tests only.
+only a compatible Java runtime and a graphical desktop. JUnit Jupiter (JUnit BOM 6.1.3) is used for tests only.
 
 To use the application without Java or Maven, download the Debian package or the portable Linux
 archive instead; see [Download and install](#download-and-install).
@@ -105,9 +103,9 @@ mvn clean verify
 ```
 
 This compiles the code, runs all automated tests and builds
-`target/hybrid-work-calendar-0.1.0-SNAPSHOT.jar`, a self-contained executable JAR that includes
+`target/hybrid-work-calendar-0.2.0-SNAPSHOT.jar`, a self-contained executable JAR that includes
 FlatLaf (the Maven Shade plugin also leaves the JAR without dependencies as
-`target/original-hybrid-work-calendar-0.1.0-SNAPSHOT.jar`). Once Maven has downloaded the
+`target/original-hybrid-work-calendar-0.2.0-SNAPSHOT.jar`). Once Maven has downloaded the
 dependencies, later builds also work offline (`mvn -o clean verify`). The build fails early with a
 clear message if it is not run on JDK 25 or newer. Tests run headless (`java.awt.headless=true`), never open windows,
 and never touch your real configuration: every file test uses a temporary directory.
@@ -119,15 +117,14 @@ mvn clean test
 ```
 
 The [CI workflow](#continuous-integration) runs exactly the same build,
-`mvn --batch-mode --no-transfer-progress clean verify`, so it runs the same checks as a local
-build.
+`mvn --batch-mode --no-transfer-progress clean verify`, and also runs the Bash release-notes regression checks separately. To reproduce those checks locally, run `packaging/release/test-release-notes.sh`.
 
 ## Run
 
 After building:
 
 ```bash
-java -jar target/hybrid-work-calendar-0.1.0-SNAPSHOT.jar
+java -jar target/hybrid-work-calendar-0.2.0-SNAPSHOT.jar
 ```
 
 or, from the compiled classes, with FlatLaf from the local Maven repository:
@@ -148,7 +145,7 @@ FlatLaf follows the scale factor of the desktop. To force one, for example on Li
 do not report it, start the application with `-Dflatlaf.uiScale`:
 
 ```bash
-java -Dflatlaf.uiScale=1.5 -jar target/hybrid-work-calendar-0.1.0-SNAPSHOT.jar
+java -Dflatlaf.uiScale=1.5 -jar target/hybrid-work-calendar-0.2.0-SNAPSHOT.jar
 ```
 
 Window sizes grow with the scale factor (the initial size is 1000×760 and the minimum 720×560 plus
@@ -215,7 +212,7 @@ packaging/linux/build-deb.sh
 ```
 
 The result is `target/jpackage/deb/hybrid-work-calendar_<version>_<architecture>.deb`, for example
-`hybrid-work-calendar_0.1.0~SNAPSHOT_amd64.deb`. Other files of the process stay in
+`hybrid-work-calendar_0.2.0~SNAPSHOT_amd64.deb`. Other files of the process stay in
 `target/jpackage/`: `input/` holds only the executable JAR given to `jpackage` (never the whole
 `target/` folder, which also holds classes, test reports and the JAR without dependencies), and
 `resources/` the desktop entry template. Everything is under `target/`, which Git ignores.
@@ -231,8 +228,8 @@ The result is `target/jpackage/deb/hybrid-work-calendar_<version>_<architecture>
 | Website | https://github.com/LRSegura/Hybrid-Work-Calendar |
 | Installed size | about 140 MB, almost all of it the Java runtime |
 
-The package version comes from the Maven project version. A qualifier becomes `~`: `0.1.0-SNAPSHOT`
-gives `0.1.0~SNAPSHOT`, and a stable `0.1.0` stays `0.1.0`. Debian sorts `~` before anything else,
+The package version comes from the Maven project version. A qualifier becomes `~`: `0.2.0-SNAPSHOT`
+gives `0.2.0~SNAPSHOT`, and a stable `0.2.0` stays `0.2.0`. Debian sorts `~` before anything else,
 so a development build is always older than the stable release of the same version and is replaced
 by it on upgrade.
 
@@ -248,7 +245,7 @@ services or reflection are not always detected, and stability comes first.
 ### Installation
 
 ```bash
-sudo apt install ./target/jpackage/deb/hybrid-work-calendar_0.1.0~SNAPSHOT_amd64.deb
+sudo apt install ./target/jpackage/deb/hybrid-work-calendar_0.2.0~SNAPSHOT_amd64.deb
 ```
 
 `apt` also installs the few system libraries the runtime needs (X11, ALSA and `xdg-utils`). The
@@ -303,8 +300,8 @@ XWayland, so the same X11 window class applies.
 | Platform | Status |
 | --- | --- |
 | Ubuntu and Debian-based distributions, x86-64, GNOME | Supported. Built, installed, reinstalled and removed on Ubuntu 26.04 (GNOME on Wayland); other releases and desktops are expected to work but have not been tested |
-| Other Linux distributions | The application image should work; no package format is provided |
-| Windows, macOS | Not packaged yet; run the JAR with JDK 25 |
+| Other Linux distributions | The application image is expected to work on compatible systems of the matching architecture; not independently verified; no other package format is provided |
+| Windows, macOS | Not packaged or tested yet; the JAR is intended to run with Java 25 or newer |
 
 ## Continuous integration
 
@@ -365,12 +362,12 @@ GitHub. Release tags are not protected by it; they are created only by hand (see
 
 Hybrid Work Calendar follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`. While
 the major version is 0, the minor version grows with new features and the patch version with
-fixes. The first release is `0.1.0`.
+fixes. The first release, `0.1.0`, was published on 2026-12-14.
 
 The version in `pom.xml` is the only source of the application version:
 
-- Between releases it is a development version, `<next version>-SNAPSHOT` (now `0.1.0-SNAPSHOT`).
-  Development builds, including the Debian packages built locally (`0.1.0~SNAPSHOT`), carry it.
+- Between releases it is a development version, `<next version>-SNAPSHOT` (now `0.2.0-SNAPSHOT`).
+  Development builds, including the Debian packages built locally (`0.2.0~SNAPSHOT`), carry it.
 - A release is the commit that sets the plain version (`<version>0.1.0</version>`) and is tagged
   `v` plus that version (`v0.1.0`). Pre-release versions such as `0.2.0-rc.1` are not used.
 
@@ -390,8 +387,7 @@ On the tagged commit, it:
    Debian package, collects the executable JAR and writes `SHA256SUMS`
    (`packaging/release/build-release-assets.sh`, which runs the scripts of `packaging/linux/` and
    copies each result out of `target/` before the next `mvn clean` removes it);
-4. checks the four files: names, checksums, the launcher, Java runtime, icon, JAR and desktop entry
-   in both packages, and that the package scripts never touch the user configuration
+4. checks the four files: names, checksums, the launcher, Java runtime, icon and JAR in both native distributions, the desktop entry in the Debian package, and that the Debian maintainer scripts contain no references to the user configuration or home directories
    (`packaging/release/verify-release-assets.sh`);
 5. creates the GitHub Release `v<version>` as a draft with the four files and a description made from
    the changelog entry and download, installation and verification instructions
@@ -409,7 +405,7 @@ A dry run builds and checks the release files without publishing anything:
 
 - **On GitHub**: **Actions → Release → Run workflow**, on any branch. The files are kept as a
   workflow artifact (`release-<version>`, 14 days) together with the release notes. Enter a tag such
-  as `v0.1.0` to also run the tag and version checks exactly as a real release would; leave it
+  as `v0.2.0` to also run the tag and version checks exactly as a real release would; leave it
   empty to build the current (SNAPSHOT) version. Pull requests to `main` that change the packaging,
   `pom.xml`, `CHANGELOG.md` or the release workflow get a dry run automatically.
 - **Locally**, with the [packaging requirements](#packaging-requirements):
@@ -417,7 +413,7 @@ A dry run builds and checks the release files without publishing anything:
   ```bash
   packaging/release/build-release-assets.sh                  # files in dist/
   packaging/release/release-notes.sh "$(packaging/release/project-version.sh)" dist
-  packaging/release/validate-release-version.sh v0.1.0 "$(packaging/release/project-version.sh)"
+  packaging/release/validate-release-version.sh v0.2.0 "$(packaging/release/project-version.sh)"
   ```
 
   The first command runs both packaging scripts, so it takes about as long as both, and replaces
@@ -425,7 +421,7 @@ A dry run builds and checks the release files without publishing anything:
   instead). The last one only checks; it fails, as it should, while the version is a SNAPSHOT.
 
 The release notes take the changes from `CHANGELOG.md`. For a development (SNAPSHOT) version they
-come from the entry of the version it leads to (`0.1.0` for `0.1.0-SNAPSHOT`) or, if it has none,
+come from the entry of the version it leads to (`0.2.0` for `0.2.0-SNAPSHOT`) or, if it has none,
 from **Unreleased**. When neither lists any change, as right after a release, a development build
 still gets its notes, with *No changes documented yet. This is a development build.* instead of the
 changes. A stable version never falls back like that: without changes in its own entry, the notes,
@@ -437,27 +433,27 @@ temporary changelogs, without touching `CHANGELOG.md`.
 Only a maintainer releases, by hand, in this order:
 
 1. On a new branch, set the release version in `pom.xml`, for example
-   `<version>0.1.0</version>`. In `CHANGELOG.md`, move the changes from **Unreleased** to a new
-   entry `## [0.1.0] - YYYY-MM-DD` with the date of the release, and add the link for it at the
+   `<version>0.2.0</version>`. In `CHANGELOG.md`, move the changes from **Unreleased** to a new
+   entry `## [0.2.0] - YYYY-MM-DD` with the date of the release, and add the link for it at the
    end of the file.
 2. Open a pull request to `main`. When CI and the automatic release dry run pass, optionally run a
-   dry run with the tag (`v0.1.0`), then merge the pull request.
+   dry run with the tag (`v0.2.0`), then merge the pull request.
 3. Tag the merge commit on `main` and push the tag:
 
    ```bash
    git switch main
    git pull
-   git tag -a v0.1.0 -m "Hybrid Work Calendar 0.1.0"
-   git push origin v0.1.0
+   git tag -a v0.2.0 -m "Hybrid Work Calendar 0.2.0"
+   git push origin v0.2.0
    ```
 
 4. Follow the run in **Actions → Release**. When it succeeds, the release is on the Releases page;
    download its files and check them with `SHA256SUMS`.
 5. Start the next development version: on a new branch, set `pom.xml` to the next SNAPSHOT (for
-   example `0.2.0-SNAPSHOT`), keep an empty **Unreleased** section in `CHANGELOG.md`, and merge it.
+   example `0.3.0-SNAPSHOT`), keep an empty **Unreleased** section in `CHANGELOG.md`, update its comparison link to the latest published tag, and update development-version examples in the documentation. Merge through a pull request.
 
 If the release workflow rejects the tag (wrong version, SNAPSHOT, missing changelog entry), nothing
-was published: delete the tag (`git push --delete origin v0.1.0` and `git tag -d v0.1.0`), fix the
+was published: delete the tag (`git push --delete origin v0.2.0` and `git tag -d v0.2.0`), fix the
 cause through a pull request, and tag again. If it failed after creating the draft release, delete
 the draft on the Releases page before tagging again. A published release is never replaced; fix
 it with a new patch version.
@@ -620,7 +616,7 @@ progress.
 .github/
 ├── dependabot.yml       Weekly pull requests that update the GitHub Actions
 └── workflows/
-    ├── ci.yml           Builds and tests every push and pull request
+    ├── ci.yml           Builds and tests main/feature pushes, PRs to main and manual runs
     └── release.yml      Builds, checks and publishes a release when a version tag is pushed
 
 packaging/release/
@@ -638,7 +634,7 @@ packaging/linux/
 └── hybrid-work-calendar.desktop.template  Desktop entry template used by jpackage
 
 src/main/java/com/github/lrsegura/hybridworkcalendar/
-├── Main.java    Entry point; opens the window on the Event Dispatch Thread
+├── Main.java    Entry point; loads configuration off the EDT, then installs the theme and opens the window on the EDT
 ├── domain/      Cycle calculation and month dates, without Swing or file I/O
 ├── config/      The configuration file (ApplicationConfigStore) and the saved theme
 │                (ThemePreference), without Swing
@@ -659,8 +655,7 @@ writes files), `ApplicationTheme` links each saved `ThemePreference` to its Flat
 and `MainMenuBar` holds the View → Appearance menu. The theme files are unrelated to the user
 configuration file.
 
-`CHANGELOG.md` lists the changes of every version. `SPECIFICATION.md` describes the requirements and
-`AGENTS.md` the development conventions.
+[`CHANGELOG.md`](CHANGELOG.md) lists the changes of every version. [`SPECIFICATION.md`](SPECIFICATION.md) describes the requirements, current architecture, and completed development phases; [`AGENTS.md`](AGENTS.md) defines the development conventions and constraints. All three project documents are maintained in English.
 
 ## Application icon
 
