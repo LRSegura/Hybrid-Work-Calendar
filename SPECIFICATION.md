@@ -1,138 +1,138 @@
-# Hybrid Work Calendar — Especificación funcional y técnica
+# Hybrid Work Calendar — Functional and Technical Specification
 
-- **Estado:** MVP completado (fases 1 a 8) y publicado como versión 0.1.0 el 2026-12-14; desarrollo en curso en `0.2.0-SNAPSHOT`.
-- **Tipo de aplicación:** escritorio, Java Swing.
-- **Objetivo:** visualizar un calendario de trabajo híbrido a partir de un ciclo configurable de semanas presenciales y remotas.
-- **Persistencia:** archivo local de propiedades; sin base de datos.
+- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14; development in progress on `0.2.0-SNAPSHOT`.
+- **Application type:** desktop, Java Swing.
+- **Objective:** visualize a hybrid work calendar based on a configurable cycle of on-site and remote weeks.
+- **Persistence:** local properties file; no database.
 - **Java:** 25 LTS.
-- **Licencia:** MIT; repositorio público.
+- **License:** MIT; public repository.
 
-> Los detalles visuales y nombres de clases auxiliares son propuestas revisables. Las fechas de los ejemplos son ilustrativas, no representan necesariamente el horario laboral real del usuario.
+> Visual details and helper class names are proposals subject to revision. The dates in the examples are illustrative and do not necessarily represent the user's actual work schedule.
 
-## 1. Contexto y problema
+## 1. Context and problem
 
-El usuario trabaja con un esquema híbrido repetitivo. Actualmente realiza una semana presencial seguida de tres semanas remotas. Después vuelve a realizar una semana presencial y el ciclo se repite indefinidamente.
+The user works according to a repeating hybrid schedule. Currently, one on-site week is followed by three remote weeks. Another on-site week follows, and the cycle repeats indefinitely.
 
-Resulta difícil determinar manualmente qué semanas serán presenciales en meses futuros o cuáles lo fueron en meses anteriores. La aplicación debe resolver este problema sin depender de un servicio externo y permitir cambiar el patrón si el esquema laboral cambia (por ejemplo, dos semanas presenciales y dos remotas).
+Manually determining which weeks will be on-site in future months or which were on-site in previous months is difficult. The application must solve this problem without relying on an external service and allow the pattern to change if the work schedule changes (for example, two on-site weeks and two remote weeks).
 
-## 2. Objetivos y alcance
+## 2. Objectives and scope
 
-### 2.1. Objetivos del MVP
+### 2.1. MVP objectives
 
-- Mostrar un calendario mensual grande, legible y redimensionable dentro de la ventana principal.
-- Permitir configurar la cantidad de semanas remotas y presenciales de un ciclo.
-- Permitir seleccionar una semana completa en el calendario como inicio del bloque presencial.
-- Restaurar el último ciclo aplicado al reiniciar la aplicación (y, desde RF-10, el último tema guardado).
-- Calcular la modalidad de trabajo para cualquier fecha anterior o posterior a la referencia.
-- Distinguir visualmente las semanas remotas y presenciales mediante colores y una leyenda.
-- Permitir navegar entre meses, regresar al mes actual y restablecer la configuración.
-- Funcionar localmente y sin conexión a Internet.
+- Display a large, readable, resizable monthly calendar within the main window.
+- Allow configuration of the number of remote and on-site weeks in a cycle.
+- Allow selection of an entire calendar week as the start of the on-site block.
+- Restore the last applied cycle when the application restarts (and, as of RF-10, the last saved theme).
+- Calculate the work mode for any date before or after the reference.
+- Visually distinguish remote and on-site weeks using colors and a legend.
+- Allow navigation between months, returning to the current month, and resetting the configuration.
+- Operate locally and without an Internet connection.
 
-### 2.2. Fuera del alcance del MVP
+### 2.2. Outside the MVP scope
 
-- Base de datos, historial de configuraciones y sincronización de preferencias.
-- Usuarios, autenticación, backend, API REST, servicios en la nube o sincronización.
-- Integración con Google Calendar, Outlook u otros calendarios.
-- Vacaciones, feriados, permisos, ausencias, cambios excepcionales o patrones distintos según períodos históricos.
-- Exportación a PDF, CSV o ICS, vista anual, notificaciones y personalización avanzada de temas.
-- Instaladores nativos y publicación de paquetes para cada sistema operativo. (Posteriormente, el usuario solicitó el paquete Debian para Linux, ver 11.13, y la publicación automatizada de versiones en GitHub Releases, ver 11.14. Los instaladores de Windows y macOS siguen fuera del alcance.)
+- Databases, configuration history, and preference synchronization.
+- Users, authentication, backend, REST APIs, cloud services, or synchronization.
+- Integration with Google Calendar, Outlook, or other calendars.
+- Vacations, holidays, leave, absences, exceptional changes, or different patterns for historical periods.
+- Export to PDF, CSV, or ICS, annual view, notifications, and advanced theme customization.
+- Native installers and package publication for each operating system. (The user subsequently requested a Debian package for Linux, see 11.13, and automated release publication on GitHub Releases, see 11.14. Windows and macOS installers remain out of scope.)
 
-Estas funcionalidades podrían estudiarse posteriormente, pero no deben implementarse como parte del MVP sin una solicitud explícita.
+These features may be considered later but must not be implemented as part of the MVP without an explicit request.
 
-## 3. Modelo conceptual y terminología
+## 3. Conceptual model and terminology
 
-| Concepto | Definición |
+| Concept | Definition |
 | --- | --- |
-| Semana del calendario | Fila de domingo a sábado; los días laborables son de lunes a viernes. |
-| Semana presencial (`ON_SITE`) | Semana perteneciente a un bloque presencial. |
-| Semana remota (`REMOTE`) | Semana perteneciente a un bloque remoto. |
-| Bloque presencial | Una o más semanas presenciales consecutivas. |
-| Bloque remoto | Una o más semanas remotas consecutivas. |
-| Ciclo | Un bloque presencial seguido de un bloque remoto. |
-| Referencia (`referenceWeekStart`) | Domingo de la primera semana del bloque presencial. Es un identificador de semana, no una jornada laboral. |
-| Semana seleccionada | Fila elegida como referencia pendiente; no altera el ciclo activo por sí sola. |
-| Mes visible | Mes y año actualmente representados. |
-| Configuración activa | Últimos parámetros válidos aplicados mediante `Generate` o recuperados del archivo. |
+| Calendar week | Sunday-to-Saturday row; working days are Monday through Friday. |
+| On-site week (`ON_SITE`) | Week belonging to an on-site block. |
+| Remote week (`REMOTE`) | Week belonging to a remote block. |
+| On-site block | One or more consecutive on-site weeks. |
+| Remote block | One or more consecutive remote weeks. |
+| Cycle | An on-site block followed by a remote block. |
+| Reference (`referenceWeekStart`) | Sunday of the first week of the on-site block. It is a week identifier, not a working day. |
+| Selected week | Row chosen as the pending reference; does not change the active cycle by itself. |
+| Visible month | Month and year currently displayed. |
+| Active configuration | Last valid parameters applied through `Generate` or recovered from the file. |
 
-La notación **3×1** usa el orden remoto × presencial. Cronológicamente, el ciclo comienza con el bloque presencial y continúa con el remoto. Para 2×2, la fila elegida identifica la primera de las dos semanas presenciales; la segunda se calcula automáticamente.
+The **3×1** notation uses the remote × on-site order. Chronologically, the cycle starts with the on-site block and continues with the remote block. For 2×2, the selected row identifies the first of the two on-site weeks; the second is calculated automatically.
 
-## 4. Requisitos funcionales
+## 4. Functional requirements
 
-### RF-01. Estado inicial
+### RF-01. Initial state
 
-- Mostrar el mes actual, obtenido del reloj local del sistema.
-- Leer la configuración persistente según RF-08. Si contiene un ciclo válido, restaurar ambos spinners, la referencia seleccionada y el ciclo activo; colorear inmediatamente el calendario sin exigir `Generate`.
-- Si no hay ciclo guardado, usar 3 semanas remotas y 1 presencial, sin selección ni colores laborales.
-- Resaltar el día actual si está visible. Nunca utilizar fechas ilustrativas como valores reales predeterminados.
+- Display the current month, obtained from the local system clock.
+- Read the persisted configuration according to RF-08. If it contains a valid cycle, restore both spinners, the selected reference, and the active cycle; color the calendar immediately without requiring `Generate`.
+- If no cycle is saved, use 3 remote weeks and 1 on-site week, with no selection or work-mode colors.
+- Highlight the current day if visible. Never use illustrative dates as actual defaults.
 
-### RF-02. Configuración del ciclo
+### RF-02. Cycle configuration
 
-| Campo | Control | Valor sin configuración | Regla |
+| Field | Control | Value without configuration | Rule |
 | --- | --- | --- | --- |
-| `Remote weeks` | `JSpinner` | 3 | Entero entre 1 y 52. |
-| `On-site weeks` | `JSpinner` | 1 | Entero entre 1 y 52. |
-| `Selected week` | Selección de fila en el calendario y etiqueta de rango no editable | Ninguna | Domingo de la primera semana presencial. |
+| `Remote weeks` | `JSpinner` | 3 | Integer between 1 and 52. |
+| `On-site weeks` | `JSpinner` | 1 | Integer between 1 and 52. |
+| `Selected week` | Calendar row selection and non-editable range label | None | Sunday of the first on-site week. |
 
-Eliminar el campo de texto de fecha y cualquier DatePicker para elegir la referencia. No permitir seleccionar días individuales. El rango elegido se muestra en inglés (por ejemplo, `Dec 13 – Dec 19, 2026`). Se pueden seleccionar semanas pasadas o futuras y semanas que atraviesan dos meses o años.
+Remove the date text field and any DatePicker used to choose the reference. Do not allow selection of individual days. Display the selected range in English (for example, `Dec 13 – Dec 19, 2026`). Past or future weeks and weeks spanning two months or years can be selected.
 
-### RF-03. Generar calendario
+### RF-03. Generate calendar
 
-Al pulsar **Generate**:
+When **Generate** is clicked:
 
-1. Confirmar los valores pendientes de los spinners y validar los parámetros y la semana seleccionada.
-2. Construir una configuración candidata inmutable, con el domingo seleccionado como referencia.
-3. Guardar la configuración de forma segura según RF-08 y, si tiene éxito, convertirla en el nuevo ciclo activo.
-4. Redibujar el mes visible y actualizar la información de la configuración activa. Mantener la selección y el mes visible.
+1. Commit pending spinner values and validate the parameters and selected week.
+2. Construct an immutable candidate configuration with the selected Sunday as the reference.
+3. Save the configuration safely according to RF-08 and, if successful, make it the new active cycle.
+4. Redraw the visible month and update the active configuration information. Preserve the selection and visible month.
 
-Si no hay selección, deshabilitar `Generate` o mostrar una validación clara en inglés. Si hay parámetros inválidos o falla la escritura, mostrar un error en inglés; conservar el ciclo activo y el último archivo válido. Seleccionar otra fila o editar los spinners no cambia los colores laborales ni el archivo hasta generar correctamente. Aplicar de nuevo reemplaza el ciclo anterior para todas las fechas.
+If there is no selection, disable `Generate` or display a clear validation message in English. If parameters are invalid or writing fails, display an error in English; preserve the active cycle and last valid file. Selecting another row or editing the spinners does not change work-mode colors or the file until generation succeeds. Applying again replaces the previous cycle for all dates.
 
-### RF-04. Calendario mensual
+### RF-04. Monthly calendar
 
-- Siete columnas de domingo a sábado, con encabezados `Sun`, `Mon`, `Tue`, `Wed`, `Thu`, `Fri`, `Sat`.
-- Cuadrícula estable de seis filas y siete columnas (42 fechas consecutivas), redimensionable, construida con Swing.
-- Cada celda muestra el número del día. Los días de meses adyacentes aparecen atenuados, pero pertenecen a su fila real.
-- Cada fila representa una única semana, identificada por su domingo real. Mantener la misma clasificación al cambiar de mes o año.
-- Sábado y domingo aparecen desactivados visualmente: fondo neutro, texto atenuado y sin colores remoto/presencial. No representan días laborables ni tienen selección individual.
-- Los fines de semana siguen siendo parte de la superficie de interacción de la fila; pasar el cursor o hacer clic sobre ellos debe resaltar o seleccionar la semana completa, no el día. No usar `setEnabled(false)` en un componente receptor si impide esta interacción.
-- Mostrar correctamente meses de 28, 29, 30 y 31 días y cambios de año.
+- Seven columns from Sunday to Saturday, with headers `Sun`, `Mon`, `Tue`, `Wed`, `Thu`, `Fri`, `Sat`.
+- Stable, resizable grid of six rows and seven columns (42 consecutive dates), built with Swing.
+- Each cell displays the day number. Days from adjacent months appear muted but belong to their actual row.
+- Each row represents a single week, identified by its actual Sunday. Preserve the same classification across month or year changes.
+- Saturday and Sunday appear visually disabled: neutral background, muted text, and no remote/on-site colors. They do not represent working days or have individual selection.
+- Weekends remain part of the row interaction surface; hovering or clicking over them must highlight or select the entire week, not the day. Do not use `setEnabled(false)` on a receiving component if it prevents this interaction.
+- Correctly display months with 28, 29, 30, and 31 days and year transitions.
 
-### RF-05. Identificación visual
+### RF-05. Visual identification
 
-- `Remote`: verde suave (propuesta `#DAEDE0`). `On-site`: naranja suave (propuesta `#FFE0B2`). Solo lunes a viernes.
-- Sin ciclo activo: fondo neutro. `Non-working days`: fondo gris neutro (propuesta `#E9E9E9`).
-- Día actual: borde o indicador independiente de la modalidad, también en fines de semana.
-- Leyenda permanente en inglés; tooltip o descripción textual de modalidad para no depender solo del color. Los fines de semana se describen como `Non-working day`.
-- Hover: al entrar en cualquier celda o componente hijo de una fila, resaltar suavemente las siete celdas como unidad. Al mover el cursor dentro de la misma fila no debe parpadear. Al salir, restaurar la apariencia previa.
-- Selección: al hacer clic en cualquier parte de una fila, sustituir la selección anterior por esa semana y mantenerla resaltada aunque el cursor salga. Usar un borde continuo o un tinte azul tenue diferente del hover (propuestas: hover `#E5EDF6`, selección `#A9C4E8`). No reemplazar permanentemente los colores de modalidad ni convertir los fines de semana en laborables. Preferir bordes o superposiciones suaves y conservar contraste.
-- Selección y hover son estados independientes: el hover nunca borra la selección. Solo una semana puede estar seleccionada; no se requiere seleccionar ambas filas para 2×2.
-- Proporcionar selección por teclado (por ejemplo, flechas entre filas y Enter/Espacio para seleccionar), con indicador de foco. Mantener fechas, modo, día actual, selección y hover distinguibles.
-- Los colores propuestos corresponden al tema claro. El tema oscuro (RF-09) conserva el mismo significado con versiones oscuras y apagadas: verde para `Remote`, naranja o ámbar para `On-site`, gris para `Non-working days`, contorno azul claro para la selección y rojo claro para el día actual.
+- `Remote`: soft green (proposed `#DAEDE0`). `On-site`: soft orange (proposed `#FFE0B2`). Monday through Friday only.
+- Without an active cycle: neutral background. `Non-working days`: neutral gray background (proposed `#E9E9E9`).
+- Current day: border or indicator independent of the work mode, including on weekends.
+- Permanent legend in English; tooltip or textual description of work mode to avoid relying on color alone. Weekends are described as `Non-working day`.
+- Hover: when entering any cell or child component of a row, subtly highlight all seven cells as a unit. Moving the cursor within the same row must not cause flickering. Restore the previous appearance on exit.
+- Selection: clicking anywhere in a row replaces the previous selection with that week and keeps it highlighted after the cursor leaves. Use a continuous border or a subtle blue tint distinct from hover (proposals: hover `#E5EDF6`, selection `#A9C4E8`). Do not permanently replace work-mode colors or turn weekends into working days. Prefer borders or subtle overlays and preserve contrast.
+- Selection and hover are independent states: hover never clears selection. Only one week can be selected; selecting both rows is not required for 2×2.
+- Provide keyboard selection (for example, arrow keys between rows and Enter/Space to select), with a focus indicator. Keep dates, work mode, current day, selection, and hover distinguishable.
+- The proposed colors correspond to the light theme. The dark theme (RF-09) preserves the same meaning using dark, muted versions: green for `Remote`, orange or amber for `On-site`, gray for `Non-working days`, a light blue outline for selection, and light red for the current day.
 
-### RF-06. Navegación
+### RF-06. Navigation
 
-| Control | Comportamiento |
+| Control | Behavior |
 | --- | --- |
-| `Previous month` / `Next month` | Retroceder o avanzar un mes. |
-| `Today` | Regresar al mes actual. |
-| Indicador del mes | Nombre inglés, por ejemplo `January 2027`. |
+| `Previous month` / `Next month` | Go back or forward one month. |
+| `Today` | Return to the current month. |
+| Month indicator | English name, for example `January 2027`. |
 
-Navegar no modifica los spinners, la selección pendiente, el ciclo activo ni el archivo. Identificar la selección por `LocalDate`, no por índice de fila; restaurar su resaltado si vuelve a estar visible. Si la semana no es visible, mantener su rango en la etiqueta `Selected week`. Limpiar el hover al reconstruir la vista.
+Navigation does not modify the spinners, pending selection, active cycle, or file. Identify selection by `LocalDate`, not row index; restore its highlight when it becomes visible again. If the week is not visible, retain its range in the `Selected week` label. Clear hover when rebuilding the view.
 
-### RF-07. Restablecer configuración
+### RF-07. Reset configuration
 
-Al pulsar **Reset**:
+When **Reset** is clicked:
 
-- Guardar el estado sin ciclo activo (3×1, sin referencia) en el archivo de configuración.
-- Si la escritura es exitosa, eliminar ciclo activo y selección pendiente, restaurar spinners, limpiar hover y mensajes, regresar al mes actual y eliminar los colores laborales. Mantener fines de semana desactivados y el indicador de hoy.
-- Si falla la escritura, informar en inglés y conservar el estado anterior; no afirmar que se ha restablecido la configuración persistente.
+- Save the state without an active cycle (3×1, no reference) in the configuration file.
+- If writing succeeds, remove the active cycle and pending selection, restore the spinners, clear hover and messages, return to the current month, and remove work-mode colors. Keep weekends visually disabled and retain today's indicator.
+- If writing fails, report it in English and preserve the previous state; do not claim that the persisted configuration has been reset.
 
-No se requiere confirmación. Reiniciar la aplicación después de un reset exitoso no debe recuperar el ciclo eliminado.
+No confirmation is required. Restarting the application after a successful reset must not recover the deleted cycle.
 
-### RF-08. Persistencia local
+### RF-08. Local persistence
 
-**Diseño propuesto:** archivo de texto de propiedades Java en `~/.hybrid-work-calendar/config.properties` (Linux), resuelto de manera portable mediante `Path.of(System.getProperty("user.home"), ".hybrid-work-calendar", "config.properties")`. No codificar `/home/username`, no escribir en el directorio del repositorio, no utilizar base de datos ni librerías externas. Utilizar `java.util.Properties` y `java.nio.file`.
+**Proposed design:** Java properties text file at `~/.hybrid-work-calendar/config.properties` (Linux), resolved portably using `Path.of(System.getProperty("user.home"), ".hybrid-work-calendar", "config.properties")`. Do not hard-code `/home/username`, write in the repository directory, or use a database or external libraries. Use `java.util.Properties` and `java.nio.file`.
 
-Ejemplo de archivo con ciclo activo (la propiedad `theme` se describe en RF-10):
+Example file with an active cycle (the `theme` property is described in RF-10):
 
 ```properties
 schemaVersion=1
@@ -142,55 +142,55 @@ referenceWeekStart=2026-12-13
 theme=DARK
 ```
 
-La fecha se almacena en ISO-8601 (`LocalDate.toString()`), siempre un domingo. El archivo inicial contiene `schemaVersion=1`, `remoteWeeks=3`, `onSiteWeeks=1`, `referenceWeekStart=` y `theme=LIGHT`; el reseteado, los mismos valores del ciclo y el tema que ya estuviera guardado. Una referencia vacía significa que no hay ciclo activo; no aplicar colores automáticamente en ese caso.
+The date is stored in ISO-8601 format (`LocalDate.toString()`), always a Sunday. The initial file contains `schemaVersion=1`, `remoteWeeks=3`, `onSiteWeeks=1`, `referenceWeekStart=`, and `theme=LIGHT`; a reset file contains the same cycle values and the previously saved theme. An empty reference means there is no active cycle; do not apply colors automatically in that case.
 
-- En el primer arranque, crear el directorio y el archivo con los valores iniciales si no existen. Si no es posible, informar en inglés y permitir abrir la vista neutra; la aplicación podrá reintentar al generar o resetear.
-- Leer y validar la versión de esquema, cantidades y referencia al iniciar. Ante archivo ilegible, corrupto, valores inválidos o versión desconocida, mostrar un aviso en inglés y abrir el estado inicial sin sobrescribir silenciosamente el archivo. Un `Generate` o `Reset` explícito podrá reemplazarlo.
-- Guardar inmediatamente después de validar `Generate` y al ejecutar `Reset`, antes de confirmar el nuevo estado en memoria, y después de aplicar un cambio de tema (RF-10). No guardar ediciones pendientes, hover ni navegación. No depender del cierre normal de la ventana.
-- Escribir en un temporal en el mismo directorio y reemplazar el archivo mediante `Files.move` con `ATOMIC_MOVE` y `REPLACE_EXISTING` cuando el sistema lo soporte; contemplar alternativa con `REPLACE_EXISTING` y limpiar temporales. No truncar directamente el archivo válido. Reportar los errores de escritura.
-- Cargar el último ciclo y el tema al abrir y mostrar el mes actual; no persistir el mes visitado, tamaño o posición de ventana ni otras preferencias todavía.
-- Aislar las operaciones de archivo en `ApplicationConfigStore`, único responsable de escribir el archivo, con una ruta inyectable para pruebas. Cada guardado lee el archivo actual y modifica solo sus propias entradas, de modo que ninguna operación sobrescribe otra con una copia desactualizada. No efectuar E/S de archivos dentro del dominio ni del código de pintura del calendario. Realizar E/S fuera del EDT y coordinar el resultado en el EDT; evitar operaciones simultáneas de guardado/reset.
-- No almacenar datos personales ni sincronizar la configuración con terceros. Documentar ruta, formato y comportamiento de recuperación en el README.
+- On first startup, create the directory and file with initial values if they do not exist. If this is not possible, report it in English and allow the neutral view to open; the application can retry on generation or reset.
+- Read and validate the schema version, counts, and reference at startup. If the file is unreadable, corrupt, contains invalid values, or has an unknown version, display a warning in English and open the initial state without silently overwriting the file. An explicit `Generate` or `Reset` may replace it.
+- Save immediately after validating `Generate` and when executing `Reset`, before confirming the new state in memory, and after applying a theme change (RF-10). Do not save pending edits, hover, or navigation. Do not rely on normal window closure.
+- Write to a temporary file in the same directory and replace the file using `Files.move` with `ATOMIC_MOVE` and `REPLACE_EXISTING` when supported by the system; provide a fallback using `REPLACE_EXISTING` and clean up temporary files. Do not truncate the valid file directly. Report write errors.
+- Load the last cycle and theme on startup and display the current month; do not yet persist the visited month, window size or position, or other preferences.
+- Isolate file operations in `ApplicationConfigStore`, solely responsible for writing the file, with an injectable path for testing. Each save reads the current file and modifies only its own entries so that no operation overwrites another with a stale copy. Do not perform file I/O inside the domain or calendar painting code. Perform I/O off the EDT and coordinate the result on the EDT; avoid simultaneous save/reset operations.
+- Do not store personal data or synchronize configuration with third parties. Document the path, format, and recovery behavior in the README.
 
-### RF-09. Temas de la aplicación
+### RF-09. Application themes
 
-Requisito incorporado después del MVP, por solicitud expresa del usuario.
+Requirement added after the MVP at the user's explicit request.
 
-- Ofrecer dos temas: `Light` (FlatLaf Light) y `Dark` (FlatLaf Dark). Ambos comparten distribución, tipografía, interacción y significado de los colores; el tema claro conserva el aspecto existente.
-- Elegirlos en una barra de menú estándar (`JMenuBar`) con el menú `View` y el submenú `Appearance`, cuyas opciones `Light` y `Dark` son `JRadioButtonMenuItem` mutuamente excluyentes de un `ButtonGroup`. La opción marcada coincide siempre con el look and feel instalado. Accesible con teclado (`Alt+V`, `A`, `L`/`D`). No añadir menús vacíos ni un conmutador de tema en la barra del calendario. Conservar la barra de título nativa del sistema operativo.
-- El cambio de tema es inmediato y en el EDT, sin reiniciar ni recrear la ventana, el estado ni la configuración del ciclo. Elegir el tema activo y ya guardado no hace nada.
-- Un cambio de tema conserva el mes visible, el ciclo activo, la semana seleccionada y la enfocada, los valores pendientes de los spinners (incluido el texto aún no confirmado o inválido), el mensaje de estado y su gravedad, el tamaño y la posición de la ventana, las operaciones de archivo en curso y el estado habilitado de `Generate` y `Reset`. Nunca aplica ni guarda ajustes pendientes ni ejecuta `Generate` o `Reset`; la única escritura que provoca es la del propio tema (RF-10).
-- El tema elegido se guarda y se restaura al iniciar según RF-10. `Reset` restablece solo el ciclo, no el tema.
-- Si un tema no puede instalarse o validarse, reinstalar el anterior, volver a marcar su opción, refrescar la interfaz con él, registrar el fallo y mostrar un mensaje claro en inglés, sin terminar la aplicación ni alterar el estado. Si tampoco puede restaurarse el anterior, informarlo explícitamente.
+- Offer two themes: `Light` (FlatLaf Light) and `Dark` (FlatLaf Dark). Both share layout, typography, interaction, and color semantics; the light theme retains the existing appearance.
+- Select them through a standard menu bar (`JMenuBar`) with the `View` menu and `Appearance` submenu, whose `Light` and `Dark` options are mutually exclusive `JRadioButtonMenuItem` instances in a `ButtonGroup`. The checked option always matches the installed look and feel. Keyboard accessible (`Alt+V`, `A`, `L`/`D`). Do not add empty menus or a theme toggle to the calendar bar. Preserve the operating system's native title bar.
+- Theme changes are immediate and occur on the EDT, without restarting or recreating the window, state, or cycle configuration. Selecting the active, already saved theme does nothing.
+- A theme change preserves the visible month, active cycle, selected and focused weeks, pending spinner values (including uncommitted or invalid text), status message and severity, window size and position, ongoing file operations, and enabled state of `Generate` and `Reset`. It never applies or saves pending settings or executes `Generate` or `Reset`; the only write it causes is saving the theme itself (RF-10).
+- The selected theme is saved and restored at startup according to RF-10. `Reset` resets only the cycle, not the theme.
+- If a theme cannot be installed or validated, reinstall the previous theme, reselect its menu option, refresh the interface with it, log the failure, and display a clear message in English without terminating the application or altering state. If the previous theme cannot be restored either, report this explicitly.
 
-### RF-10. Persistencia de la preferencia de apariencia
+### RF-10. Appearance preference persistence
 
-Requisito incorporado después del MVP, por solicitud expresa del usuario.
+Requirement added after the MVP at the user's explicit request.
 
-- Guardar el tema en el archivo de RF-08 como propiedad opcional `theme`, con los valores estables `LIGHT` y `DARK` (independientes de las etiquetas del menú). Mantener `schemaVersion=1`: la propiedad no cambia el significado de las demás.
-- Guardar inmediatamente después de un cambio de tema instalado correctamente, sin `Generate` ni cierre de la aplicación. No guardar un tema cuya instalación falló. Elegir el tema activo y ya guardado no reinstala ni escribe nada; si su guardado anterior falló, se reintenta sin reinstalarlo.
-- Al iniciar, leer la configuración una sola vez, fuera del EDT y antes de crear la ventana; instalar el tema guardado antes de construir cualquier componente, sin pasar visiblemente por `Light`. Si el tema guardado no puede instalarse, usar `Light` sin modificar la preferencia; si tampoco, aplicar el error de inicialización existente.
-- `Light` es el predeterminado: primer arranque, archivo sin `theme` (versiones anteriores, que siguen siendo válidas y no se reescriben solo por eso; la propiedad se añade en el siguiente guardado), valor inválido (se registra una advertencia y no se modifica el archivo; un ciclo válido se restaura igualmente) y archivo ilegible, corrupto o de esquema desconocido.
-- Un ciclo inválido en un archivo de esquema reconocido no invalida un tema válido: el tema se restaura y el ciclo sigue el tratamiento de RF-08.
-- `Generate` y `Reset` conservan el tema guardado (o escriben `LIGHT` si el archivo no tenía uno válido o se reemplaza por inutilizable). Guardar el tema conserva el resto del archivo tal como está, incluidos valores laborales inválidos; si el archivo no puede conservarse (ilegible, corrupto o de esquema desconocido), el guardado del tema falla sin modificarlo.
-- Si el tema se instala pero no puede guardarse, se mantiene durante la sesión, se conserva el archivo anterior y se informa en inglés en el área de mensajes, indicando que puede reintentarse eligiéndolo de nuevo. El resultado de una elección anterior que ya fue sustituida no se informa como si fuera la última. Las respuestas asíncronas nunca cambian el tema activo.
-- Todas las operaciones de archivo se ejecutan en un único hilo, en orden; el cierre de la ventana permite terminar las pendientes. Los cambios rápidos de tema o un cambio durante `Generate` o `Reset` no pierden información.
+- Save the theme in the RF-08 file as an optional `theme` property, with stable values `LIGHT` and `DARK` (independent of menu labels). Keep `schemaVersion=1`: the property does not change the meaning of the others.
+- Save immediately after a successfully installed theme change, without `Generate` or closing the application. Do not save a theme whose installation failed. Selecting the active, already saved theme does not reinstall or write anything; if its previous save failed, retry without reinstalling it.
+- At startup, read configuration once, off the EDT and before creating the window; install the saved theme before constructing any component, without visibly transitioning through `Light`. If the saved theme cannot be installed, use `Light` without modifying the preference; if that fails too, apply the existing initialization error handling.
+- `Light` is the default: first startup, file without `theme` (older versions, which remain valid and are not rewritten for that reason alone; the property is added on the next save), invalid value (log a warning and do not modify the file; a valid cycle is still restored), and an unreadable, corrupt, or unknown-schema file.
+- An invalid cycle in a file with a recognized schema does not invalidate a valid theme: restore the theme and handle the cycle according to RF-08.
+- `Generate` and `Reset` preserve the saved theme (or write `LIGHT` if the file did not have a valid one or is replaced because it is unusable). Saving the theme preserves the rest of the file as it is, including invalid work-cycle values; if the file cannot be preserved (unreadable, corrupt, or unknown schema), theme saving fails without modifying it.
+- If the theme is installed but cannot be saved, retain it for the session, preserve the previous file, and report the error in English in the message area, indicating that the user can retry by selecting it again. The result of an earlier selection that has already been superseded is not reported as if it were the latest selection. Asynchronous responses never change the active theme.
+- All file operations run on a single thread, in order; closing the window allows pending operations to finish. Rapid theme changes or a change during `Generate` or `Reset` do not lose information.
 
-## 5. Reglas de negocio y algoritmo
+## 5. Business rules and algorithm
 
-### 5.1. Principios
+### 5.1. Principles
 
-1. Cada semana comienza el domingo y termina el sábado. Los cinco días de lunes a viernes son laborables.
-2. La referencia es el domingo de la fila elegida, primera semana del bloque presencial.
-3. El ciclo se repite sin interrupciones hacia el pasado y el futuro; su duración es la suma de ambos bloques.
-4. No se modifica por feriados, cambios de mes o año ni años bisiestos.
-5. No generar ni almacenar un historial de fechas. El dominio puede clasificar cualquier día por su semana, pero la interfaz no pinta modalidad laboral en fines de semana.
+1. Each week starts on Sunday and ends on Saturday. The five days from Monday through Friday are working days.
+2. The reference is the Sunday of the selected row, the first week of the on-site block.
+3. The cycle repeats without interruption backward and forward in time; its duration is the sum of both blocks.
+4. It is not affected by holidays, month or year transitions, or leap years.
+5. Do not generate or store a history of dates. The domain can classify any day by its week, but the UI does not paint work-mode colors on weekends.
 
-Cambiar de 3×1 a 2×2 reemplaza el patrón global; no se conserva un historial de configuraciones ni se reproducen cambios históricos reales.
+Changing from 3×1 to 2×2 replaces the global pattern; no configuration history is retained and actual historical changes are not reproduced.
 
-### 5.2. Algoritmo
+### 5.2. Algorithm
 
-Usar `LocalDate`, `DayOfWeek`, `TemporalAdjusters`, `ChronoUnit.WEEKS` y `Math.floorMod`.
+Use `LocalDate`, `DayOfWeek`, `TemporalAdjusters`, `ChronoUnit.WEEKS`, and `Math.floorMod`.
 
 ```java
 LocalDate weekStart = date.with(
@@ -206,13 +206,13 @@ return position < onSiteWeeks
         : WorkMode.REMOTE;
 ```
 
-Validar la referencia antes de calcular. `Math.floorMod` es obligatorio para semanas anteriores a la referencia; no reemplazar por `%`. El cálculo debe ser de costo constante respecto a la distancia a la referencia. La fecha de inicio de cada fila y la clasificación del dominio deben emplear exactamente la misma convención de domingo.
+Validate the reference before calculating. `Math.floorMod` is mandatory for weeks before the reference; do not replace it with `%`. Calculation must have constant cost with respect to the distance from the reference. The start date of each row and domain classification must use exactly the same Sunday convention.
 
-### 5.3. Ejemplo: patrón 3×1
+### 5.3. Example: 3×1 pattern
 
-Referencia ilustrativa: domingo 13/12/2026, cuya semana laboral comienza el lunes 14/12/2026.
+Illustrative reference: Sunday, December 13, 2026, whose workweek begins on Monday, December 14, 2026.
 
-| Domingo de la fila | Desplazamiento | Posición | Modalidad de lunes a viernes |
+| Sunday of the row | Offset | Position | Monday-to-Friday work mode |
 | --- | ---: | ---: | --- |
 | 15/11/2026 | -4 | 0 | On-site |
 | 22/11/2026 | -3 | 1 | Remote |
@@ -225,13 +225,13 @@ Referencia ilustrativa: domingo 13/12/2026, cuya semana laboral comienza el lune
 | 10/01/2027 | 4 | 0 | On-site |
 | 17/01/2027 | 5 | 1 | Remote |
 
-La fila del 27/12/2026 al 02/01/2027 mantiene el mismo modo en ambos meses; domingo y sábado se muestran neutros.
+The row from December 27, 2026 to January 2, 2027 retains the same mode in both months; Sunday and Saturday appear neutral.
 
-### 5.4. Ejemplo: patrón 2×2
+### 5.4. Example: 2×2 pattern
 
-Misma referencia ilustrativa; seleccionar una sola fila inicia dos semanas presenciales consecutivas.
+Same illustrative reference; selecting a single row starts two consecutive on-site weeks.
 
-| Domingo de la fila | Modalidad de lunes a viernes |
+| Sunday of the row | Monday-to-Friday work mode |
 | --- | --- |
 | 29/11/2026 | Remote |
 | 06/12/2026 | Remote |
@@ -242,9 +242,9 @@ Misma referencia ilustrativa; seleccionar una sola fila inicia dos semanas prese
 | 10/01/2027 | On-site |
 | 17/01/2027 | On-site |
 
-## 6. Diseño de la interfaz
+## 6. User interface design
 
-### 6.1. Boceto de distribución
+### 6.1. Layout sketch
 
 ```text
 +-----------------------------------------------------------------------+
@@ -268,26 +268,26 @@ Misma referencia ilustrativa; seleccionar una sola fila inicia dos semanas prese
 +-----------------------------------------------------------------------+
 ```
 
-Los paréntesis indican días no laborables en este boceto, no un formato obligatorio. La fila seleccionada tiene un resaltado persistente; otra fila puede tener hover. La cuadrícula se expande en ambas dimensiones.
+Parentheses indicate non-working days in this sketch, not a mandatory format. The selected row has a persistent highlight; another row may have a hover highlight. The grid expands in both dimensions.
 
-### 6.2. Componentes y layouts
+### 6.2. Components and layouts
 
-| Elemento | Componente o estrategia |
+| Element | Component or strategy |
 | --- | --- |
-| Ventana principal | `JFrame` con `BorderLayout`. |
-| Zona de configuración | `JPanel` con `FlowLayout`, `GridBagLayout` u otro layout estándar adecuado. |
-| Navegación | `JPanel`, `JButton`, `JLabel`. |
-| Encabezados de días | Panel independiente con `GridLayout(1, 7)`. |
-| Cuadrícula de fechas | `JPanel` con `GridLayout(6, 7, 4, 4)`. |
-| Celda individual | `JPanel` con `JLabel`, borde y fondo según modalidad. |
-| Leyenda y estado | `JPanel` con etiquetas y muestras de color. |
-| Validaciones | Etiqueta de estado o `JOptionPane` asociado a la ventana. |
+| Main window | `JFrame` with `BorderLayout`. |
+| Configuration area | `JPanel` with `FlowLayout`, `GridBagLayout`, or another suitable standard layout. |
+| Navigation | `JPanel`, `JButton`, `JLabel`. |
+| Day headers | Separate panel with `GridLayout(1, 7)`. |
+| Date grid | `JPanel` with `GridLayout(6, 7, 4, 4)`. |
+| Individual cell | `JPanel` with `JLabel`, border, and background according to work mode. |
+| Legend and status | `JPanel` with labels and color swatches. |
+| Validation | Status label or `JOptionPane` associated with the window. |
 
-Usar layout managers en lugar de posicionamiento absoluto. Como propuesta, iniciar con un tamaño preferido cercano a 1000×720 píxeles y un mínimo que evite ocultar los controles; los tamaños exactos pueden ajustarse durante las pruebas visuales. La implementación usa 1000×760 como tamaño inicial y 720×560 como mínimo, escalados con FlatLaf y limitados a la pantalla; desde RF-09, el mínimo suma la altura de la barra de menú (720×585 al 100 %) para que el calendario conserve el espacio de sus seis semanas.
+Use layout managers rather than absolute positioning. As a proposal, start with a preferred size of approximately 1000×720 pixels and a minimum that prevents controls from being hidden; exact sizes can be adjusted during visual testing. The implementation uses 1000×760 as the initial size and 720×560 as the minimum, scaled by FlatLaf and constrained to the screen; as of RF-09, the minimum includes the menu bar height (720×585 at 100%) so that the calendar retains space for its six weeks.
 
-### 6.3. Generación de fechas del calendario
+### 6.3. Calendar date generation
 
-Mantener el mes visible mediante `YearMonth`. Para cada renderizado:
+Maintain the visible month using `YearMonth`. For each rendering:
 
 ```java
 LocalDate firstOfMonth = visibleMonth.atDay(1);
@@ -297,29 +297,29 @@ LocalDate firstVisibleDay = firstOfMonth.with(
 
 for (int index = 0; index < 42; index++) {
     LocalDate date = firstVisibleDay.plusDays(index);
-    // Crear o actualizar la celda de esta fecha.
+    // Create or update the cell for this date.
 }
 ```
 
-La celda debe determinar si pertenece al mes visible comparando `YearMonth.from(date)` con `visibleMonth`. Identificar cada fila por su domingo (`firstVisibleDay.plusWeeks(index / 7)`). Para los días laborables, si hay ciclo activo, consultar `WorkSchedule`; para fines de semana aplicar el estilo neutro. Mantener los listeners de fila activos también en las etiquetas hijas. Al reconstruir componentes, llamar a `revalidate()` y `repaint()` cuando corresponda.
+The cell must determine whether it belongs to the visible month by comparing `YearMonth.from(date)` with `visibleMonth`. Identify each row by its Sunday (`firstVisibleDay.plusWeeks(index / 7)`). For working days, if a cycle is active, consult `WorkSchedule`; for weekends, apply the neutral style. Keep row listeners active on child labels as well. When rebuilding components, call `revalidate()` and `repaint()` as appropriate.
 
-## 7. Arquitectura técnica
+## 7. Technical architecture
 
-### 7.1. Tecnologías y decisiones iniciales
+### 7.1. Technologies and initial decisions
 
-- Java 25 LTS como versión objetivo y requisito de ejecución.
-- Java Swing y AWT (`java.desktop`) para la interfaz.
-- API `java.time` para fechas y cálculos calendáricos.
-- Maven con estructura estándar, packaging JAR y `maven.compiler.release=25`.
-- Repositorio público con licencia MIT; conservar `LICENSE` e incluir sus metadatos en el POM.
-- JUnit Jupiter como dependencia opcional exclusiva de pruebas; se recomienda para ejecutar las pruebas mediante Maven.
-- FlatLaf (`com.formdev:flatlaf`, Apache 2.0) como única dependencia de ejecución, con los temas FlatLaf Light y FlatLaf Dark (RF-09), por decisión expresa del usuario posterior al MVP. Se incluye en un JAR ejecutable autocontenido mediante Maven Shade. No incorporar otras dependencias de ejecución externas.
-- Sin Spring, Quarkus, ORM, inyección de dependencias externa ni arquitectura distribuida.
-- Una aplicación monolítica de escritorio, pequeña y modular por paquetes.
+- Java 25 LTS as the target version and runtime requirement.
+- Java Swing and AWT (`java.desktop`) for the UI.
+- `java.time` API for dates and calendar calculations.
+- Maven with standard structure, JAR packaging, and `maven.compiler.release=25`.
+- Public repository under the MIT license; retain `LICENSE` and include its metadata in the POM.
+- JUnit Jupiter as an optional test-only dependency; recommended for running tests through Maven.
+- FlatLaf (`com.formdev:flatlaf`, Apache 2.0) as the only runtime dependency, with FlatLaf Light and FlatLaf Dark themes (RF-09), by the user's explicit decision after the MVP. It is included in a self-contained executable JAR using Maven Shade. Do not introduce other external runtime dependencies.
+- No Spring, Quarkus, ORM, external dependency injection, or distributed architecture.
+- A small monolithic desktop application, modularized by packages.
 
-Revisar primero el POM y la estructura del repositorio existente.
+First review the POM and existing repository structure.
 
-### 7.2. Organización propuesta
+### 7.2. Proposed organization
 
 ```text
 hybrid-work-calendar/
@@ -414,38 +414,38 @@ hybrid-work-calendar/
                     └── WrapLayoutTest.java
 ```
 
-Las clases de `ui` distintas de `Appearance`, `MainFrame`, `MainPanel` y `CalendarPanel` son auxiliares de presentación y se declaran con visibilidad de paquete.
+Classes in `ui` other than `Appearance`, `MainFrame`, `MainPanel`, and `CalendarPanel` are presentation helpers and are declared with package visibility.
 
-`Appearance` registra los recursos de `ui/theme` como fuente de valores por defecto de FlatLaf e instala el tema claro en el EDT antes de crear la ventana; es la única clase que instala un look and feel. `FlatLaf.properties` contiene radios, tamaños, tipografía y clases de estilo comunes a cualquier tema; `FlatLightLaf.properties` y `FlatDarkLaf.properties` definen las mismas claves `HybridWorkCalendar.*` con los colores de cada tema. `ApplicationTheme` enumera los temas. `CalendarStyle` solo conserva las claves, lee los valores mediante `UIManager` cuando se necesitan y no guarda colores en campos estáticos. Estos recursos son independientes del archivo de configuración del usuario.
+`Appearance` registers resources from `ui/theme` as a source of FlatLaf defaults and installs the light theme on the EDT before creating the window; it is the only class that installs a look and feel. `FlatLaf.properties` contains radii, sizes, typography, and style classes shared by all themes; `FlatLightLaf.properties` and `FlatDarkLaf.properties` define the same `HybridWorkCalendar.*` keys with each theme's colors. `ApplicationTheme` enumerates the themes. `CalendarStyle` retains only the keys, reads values through `UIManager` when needed, and does not store colors in static fields. These resources are independent of the user's configuration file.
 
-Cambio de tema en ejecución: `Appearance.changeTheme` ignora el tema activo; instala y valida el solicitado; actualiza los delegados de todas las ventanas con `FlatLaf.updateUI()`; y ejecuta un refresco de presentación de la aplicación (`MainPanel.refreshTheme()`, que refresca celdas, nombres de días, leyenda, iconos, indicador del ciclo, mensaje de estado según su gravedad y tamaños medidos con las fuentes). El refresco no llama a `showMonth()`, no ejecuta acciones, no lee ni escribe archivos y no cambia el tamaño de la ventana. Si la instalación falla, reinstala el tema anterior y refresca con él. Los colores y márgenes que fija la aplicación no son `UIResource`, porque Swing reemplaza esos valores al actualizar los delegados.
+Runtime theme switching: `Appearance.changeTheme` ignores the active theme; installs and validates the requested theme; updates delegates in all windows using `FlatLaf.updateUI()`; and performs an application presentation refresh (`MainPanel.refreshTheme()`, which refreshes cells, day names, the legend, icons, the cycle indicator, the status message according to severity, and font-measured sizes). The refresh does not call `showMonth()`, execute actions, read or write files, or change window size. If installation fails, reinstall the previous theme and refresh with it. Colors and margins set by the application are not `UIResource` objects because Swing replaces such values when updating delegates.
 
-Icono de la aplicación: `app-icon.svg` es la fuente vectorial principal (rejilla de 256 unidades) y `app-icon-16.svg` su versión simplificada para 16 × 16 píxeles. Los PNG de 16 a 512 píxeles se generan a partir de ellos con librsvg (`rsvg-convert`) y se incluyen en el repositorio y en el JAR; en ejecución no se renderiza SVG ni se escalan imágenes. `ApplicationIcons` los carga del classpath con `ImageIO` y `MainFrame` los entrega a `Window#setIconImages` antes de mostrarse, para que el sistema operativo elija el tamaño. Un archivo ausente o ilegible se registra como advertencia y se omite; sin ninguno, se mantiene el icono predeterminado de la plataforma. El icono es el mismo en ambos temas y el cambio de tema no lo modifica ni lo recarga.
+Application icon: `app-icon.svg` is the primary vector source (256-unit grid) and `app-icon-16.svg` is its simplified version for 16 × 16 pixels. PNGs from 16 to 512 pixels are generated from these sources using librsvg (`rsvg-convert`) and included in the repository and JAR; SVG is not rendered and images are not scaled at runtime. `ApplicationIcons` loads them from the classpath with `ImageIO`, and `MainFrame` passes them to `Window#setIconImages` before becoming visible so the operating system can choose the size. A missing or unreadable file is logged as a warning and skipped; if none is available, the platform's default icon is retained. The icon is the same in both themes, and switching themes neither modifies nor reloads it.
 
-`com.github.lrsegura.hybridworkcalendar` es el namespace propuesto en el comando Maven; preservar el namespace real del repositorio si difiere. No usar paquetes por defecto en una implementación nueva.
+`com.github.lrsegura.hybridworkcalendar` is the proposed namespace in the Maven command; preserve the actual repository namespace if it differs. Do not use default packages in a new implementation.
 
-### 7.3. Responsabilidades de las clases
+### 7.3. Class responsibilities
 
-| Clase | Responsabilidad |
+| Class | Responsibility |
 | --- | --- |
-| `Main` | Punto de entrada; leer la configuración fuera del EDT y, en el EDT, instalar el tema guardado y crear la ventana. |
-| `WorkMode` | Enum con `REMOTE` y `ON_SITE`. |
-| `WorkSchedule` | Modelo inmutable de la configuración activa, validación de invariantes y cálculo de modalidad por fecha. No depende de Swing. |
-| `CalendarMonth` | Fechas del mes visible: 42 fechas consecutivas, filas identificadas por su domingo, días del mes y adyacentes. No depende de Swing ni conoce modalidades. |
-| `Appearance` | Instalación del tema guardado al iniciar (con `Light` como alternativa) y cambio de tema en ejecución con validación y recuperación; registra los recursos de `ui/theme`. No lee ni escribe archivos. |
-| `ApplicationTheme` | Enum con `LIGHT` y `DARK`, su nombre visible, su look and feel FlatLaf y su `ThemePreference`. |
-| `ApplicationIcons` | Carga del icono de la aplicación desde los PNG de `ui/icons` en todos sus tamaños, omitiendo con una advertencia los ausentes o ilegibles. No genera ni transforma imágenes. |
-| `MainFrame` | Ventana principal (título, icono, tamaño, cierre y barra de menú); contiene `MainPanel` y conecta el menú con `Appearance` y con el guardado del tema. |
-| `MainMenuBar` | Barra de menú `View → Appearance → Light/Dark`, sincronizada con el tema instalado. |
-| `MainPanel` | Contenido de la ventana: controles, validación de entrada, coordinación de los estados pendiente, activo y persistido (ciclo y tema), y navegación. Se separa de `MainFrame` para probar esta coordinación sin entorno gráfico. |
-| `CalendarPanel` | Representar 42 celdas, gestionar hover y selección por fila, y notificar la referencia elegida sin duplicar el algoritmo laboral. |
-| `ApplicationConfigStore` | Leer, validar y guardar el ciclo y el tema mediante un archivo de propiedades; único responsable de escribirlo; ruta inyectable. No depende de Swing. |
-| `ConfigLoadResult` | Resultado inmutable de la carga: archivo creado, sin ciclo, ciclo restaurado, archivo inválido o inaccesible, con el aviso correspondiente, y el tema guardado con su posible advertencia. |
-| `ThemePreference` | Enum `LIGHT`/`DARK` del tema guardado, sin dependencias de Swing ni FlatLaf. |
+| `Main` | Entry point; read configuration off the EDT and, on the EDT, install the saved theme and create the window. |
+| `WorkMode` | Enum with `REMOTE` and `ON_SITE`. |
+| `WorkSchedule` | Immutable model of the active configuration, invariant validation, and work-mode calculation by date. Does not depend on Swing. |
+| `CalendarMonth` | Dates of the visible month: 42 consecutive dates, rows identified by their Sunday, days of the month and adjacent days. Does not depend on Swing or know about work modes. |
+| `Appearance` | Installation of the saved theme at startup (with `Light` as a fallback) and runtime theme switching with validation and recovery; registers resources from `ui/theme`. Does not read or write files. |
+| `ApplicationTheme` | Enum with `LIGHT` and `DARK`, their display name, FlatLaf look and feel, and `ThemePreference`. |
+| `ApplicationIcons` | Loads the application icon from PNGs in `ui/icons` in all sizes, skipping missing or unreadable files with a warning. Does not generate or transform images. |
+| `MainFrame` | Main window (title, icon, size, closing behavior, and menu bar); contains `MainPanel` and connects the menu to `Appearance` and theme saving. |
+| `MainMenuBar` | `View → Appearance → Light/Dark` menu bar, synchronized with the installed theme. |
+| `MainPanel` | Window content: controls, input validation, coordination of pending, active, and persisted states (cycle and theme), and navigation. Separated from `MainFrame` so this coordination can be tested without a graphical environment. |
+| `CalendarPanel` | Display 42 cells, manage row hover and selection, and notify the chosen reference without duplicating the work-cycle algorithm. |
+| `ApplicationConfigStore` | Read, validate, and save the cycle and theme using a properties file; solely responsible for writing it; injectable path. Does not depend on Swing. |
+| `ConfigLoadResult` | Immutable load result: file created, no cycle, cycle restored, invalid or inaccessible file, with the corresponding warning, and the saved theme with its possible warning. |
+| `ThemePreference` | `LIGHT`/`DARK` enum for the saved theme, without Swing or FlatLaf dependencies. |
 
-Se puede extraer una clase auxiliar para las fechas del mes o una celda personalizada si mejora la claridad y la capacidad de prueba. No introducir capas, interfaces ni patrones adicionales sin una necesidad concreta.
+A helper class for month dates or a custom cell may be extracted if it improves clarity and testability. Do not introduce additional layers, interfaces, or patterns without a concrete need.
 
-Contrato de dominio propuesto:
+Proposed domain contract:
 
 ```java
 public enum WorkMode {
@@ -459,38 +459,38 @@ public final class WorkSchedule {
     public WorkSchedule(LocalDate referenceWeekStart,
                         int remoteWeeks,
                         int onSiteWeeks) {
-        // Validar invariantes y almacenar parámetros inmutables.
+        // Validate invariants and store immutable parameters.
     }
 
     public WorkMode getWorkMode(LocalDate date) {
-        // Calcular la posición de la semana dentro del ciclo.
+        // Calculate the position of the week within the cycle.
     }
 }
 ```
 
-`WorkSchedule` debe rechazar referencias nulas, fechas de referencia que no sean domingos y cantidades fuera del intervalo válido. Las fechas de consulta no pueden ser nulas. Utilizar excepciones estándar apropiadas y mensajes claros. La interfaz debe manejar los errores esperados de entrada sin mostrar un stack trace al usuario.
+`WorkSchedule` must reject null references, reference dates that are not Sundays, and counts outside the valid range. Query dates cannot be null. Use appropriate standard exceptions and clear messages. The UI must handle expected input errors without displaying a stack trace to the user.
 
-### 7.4. Estado y flujo de datos
+### 7.4. State and data flow
 
 ```text
-CalendarPanel -- selección de fila --> MainPanel (estado pendiente)
-MainPanel -- Generate / Reset / tema --> ApplicationConfigStore (archivo local)
-MainPanel -- ciclo aplicado --> WorkSchedule (inmutable)
-MainPanel -- mes, selección y ciclo --> CalendarPanel (42 fechas de CalendarMonth)
-CalendarPanel -- clasificación --> WorkSchedule
-Main -- carga única al iniciar --> ApplicationConfigStore
-Main -- tema guardado --> Appearance (antes de crear la ventana)
-Main -- configuración cargada --> MainFrame / MainPanel
+CalendarPanel -- row selection --> MainPanel (pending state)
+MainPanel -- Generate / Reset / theme --> ApplicationConfigStore (local file)
+MainPanel -- applied cycle --> WorkSchedule (immutable)
+MainPanel -- month, selection, and cycle --> CalendarPanel (42 dates from CalendarMonth)
+CalendarPanel -- classification --> WorkSchedule
+Main -- one-time startup load --> ApplicationConfigStore
+Main -- saved theme --> Appearance (before creating the window)
+Main -- loaded configuration --> MainFrame / MainPanel
 ```
 
-- Separar estado pendiente (spinners, `selectedWeekStart`), activo (`WorkSchedule`), de presentación (`visibleMonth`, `hoveredWeekStart`) y persistido (último ciclo válido).
-- El ciclo activo puede estar ausente; no agregar un tercer modo al enum solo para representar ausencia de configuración ni fin de semana.
-- El renderizado no modifica el ciclo ni escribe archivos. No usar variables globales mutables ni singletons.
-- Tras cargar la configuración, restaurar selección y spinners desde el ciclo activo. Mantener el mes actual como vista inicial.
+- Separate pending state (spinners, `selectedWeekStart`), active state (`WorkSchedule`), presentation state (`visibleMonth`, `hoveredWeekStart`), and persisted state (last valid cycle).
+- The active cycle may be absent; do not add a third enum mode solely to represent missing configuration or weekends.
+- Rendering does not modify the cycle or write files. Do not use mutable global variables or singletons.
+- After loading configuration, restore selection and spinners from the active cycle. Keep the current month as the initial view.
 
 ### 7.5. Event Dispatch Thread (EDT)
 
-Crear y mostrar la interfaz con `SwingUtilities.invokeLater` o `EventQueue.invokeLater`.
+Create and display the UI using `SwingUtilities.invokeLater` or `EventQueue.invokeLater`.
 
 ```java
 public static void main(String[] args) {
@@ -501,406 +501,406 @@ public static void main(String[] args) {
 }
 ```
 
-Todas las mutaciones de componentes Swing deben ocurrir en el EDT. El cálculo de 42 fechas es ligero y puede realizarse directamente en los manejadores de eventos. El cálculo no necesita `SwingWorker`; la lectura y escritura del archivo deben ejecutarse fuera del EDT, por ejemplo con `SwingWorker`, actualizando la interfaz en el EDT y evitando guardados concurrentes.
+All mutations of Swing components must occur on the EDT. Calculating 42 dates is lightweight and can be performed directly in event handlers. The calculation does not require `SwingWorker`; file reading and writing must run off the EDT, for example with `SwingWorker`, updating the UI on the EDT and avoiding concurrent saves.
 
-## 8. Requisitos no funcionales
+## 8. Non-functional requirements
 
-| ID | Requisito |
+| ID | Requirement |
 | --- | --- |
-| RNF-01 | Ejecutarse en un escritorio Linux con JDK compatible. Utilizar APIs portables para facilitar ejecución en Windows y macOS; estos últimos no se consideran verificados sin pruebas. |
-| RNF-02 | Funcionar sin Internet una vez compilada y con los requisitos de ejecución disponibles. |
-| RNF-03 | Navegar y redibujar el calendario sin bloqueos perceptibles en condiciones normales. |
-| RNF-04 | Utilizar memoria acotada: representar solo el mes visible (42 fechas), no todos los años posibles. |
-| RNF-05 | Separar lógica de dominio e interfaz gráfica para permitir pruebas sin entorno gráfico. |
-| RNF-06 | Usar nombres de clases, métodos, variables y paquetes en inglés; todos los textos visibles al usuario en inglés (incluidos nombres de meses y días, tooltips, mensajes y diálogos; usar `Locale.ENGLISH` cuando corresponda). |
-| RNF-07 | Mantener fechas como `LocalDate` o `YearMonth`, no como cadenas ni marcas de tiempo para el cálculo del ciclo. |
-| RNF-08 | Persistir exclusivamente el ciclo válido y el tema (RF-10) en el archivo local definido en RF-08; no enviar datos fuera de la aplicación. |
-| RNF-09 | Mantener contraste legible, navegación mediante teclado y controles Swing estándar siempre que sea posible. En ambos temas, el texto mantiene al menos 4.5:1 sobre sus fondos reales (incluidas las superposiciones translúcidas de hover y selección), y los contornos e indicadores esenciales, así como el texto atenuado de los días de meses adyacentes, al menos 3:1. |
-| RNF-10 | Proporcionar instrucciones reproducibles de compilación, pruebas y ejecución en `README.md`. |
+| RNF-01 | Run on a Linux desktop with a compatible JDK. Use portable APIs to facilitate execution on Windows and macOS; the latter platforms are not considered verified without testing. |
+| RNF-02 | Operate without Internet access once compiled and with runtime requirements available. |
+| RNF-03 | Navigate and redraw the calendar without perceptible freezes under normal conditions. |
+| RNF-04 | Use bounded memory: represent only the visible month (42 dates), not all possible years. |
+| RNF-05 | Separate domain logic and the graphical UI to allow testing without a graphical environment. |
+| RNF-06 | Use English class, method, variable, and package names; all user-visible text must be in English (including month and day names, tooltips, messages, and dialogs; use `Locale.ENGLISH` where appropriate). |
+| RNF-07 | Keep dates as `LocalDate` or `YearMonth`, not strings or timestamps, for cycle calculation. |
+| RNF-08 | Persist only the valid cycle and theme (RF-10) in the local file defined in RF-08; do not send data outside the application. |
+| RNF-09 | Maintain readable contrast, keyboard navigation, and standard Swing controls whenever possible. In both themes, text maintains at least 4.5:1 contrast against its actual backgrounds (including translucent hover and selection overlays), and essential outlines and indicators, as well as muted text for days in adjacent months, maintain at least 3:1. |
+| RNF-10 | Provide reproducible build, test, and execution instructions in `README.md`. |
 
-## 9. Estrategia de pruebas
+## 9. Testing strategy
 
-### 9.1. Pruebas automatizadas de dominio
+### 9.1. Automated domain tests
 
-Usar fechas fijas. Referencia: domingo 13/12/2026 salvo indicación contraria.
+Use fixed dates. Reference: Sunday, December 13, 2026, unless otherwise specified.
 
-| ID | Escenario | Resultado esperado |
+| ID | Scenario | Expected result |
 | --- | --- | --- |
-| T01 | 3×1, referencia y lunes 14/12/2026 | ON_SITE. |
-| T02 | 3×1, lunes 21/12, 28/12/2026 y 04/01/2027 | REMOTE. |
+| T01 | 3×1, reference and Monday 14/12/2026 | ON_SITE. |
+| T02 | 3×1, Mondays 21/12, 28/12/2026 and 04/01/2027 | REMOTE. |
 | T03 | 3×1, 11/01/2027 | ON_SITE. |
-| T04 | 3×1, 07/12 y sábado 12/12/2026 | REMOTE. |
+| T04 | 3×1, 07/12 and Saturday 12/12/2026 | REMOTE. |
 | T05 | 3×1, 16/11/2026 | ON_SITE. |
-| T06 | 3×1, sábado 19/12 y domingo 20/12/2026 | ON_SITE y REMOTE, respectivamente, en el dominio; ambos neutros en UI. |
-| T07 | 2×2, 14 y 21/12/2026 | ON_SITE. |
-| T08 | 2×2, 28/12/2026 y 04/01/2027 | REMOTE. |
-| T09 | 2×2, 30/11 y 07/12/2026 | REMOTE. |
-| T10 | 3×1, 31/12/2026 y 01/01/2027 | REMOTE. |
-| T11 | Cantidades 0, negativas o mayores de 52 | Rechazo. |
-| T12 | Referencia lunes 14/12/2026 o nula | Rechazo. |
-| T13 | Fecha de consulta nula | Rechazo explícito. |
-| T14 | Patrones 1×1 y 52×52 | Límites correctos. |
-| T15 | Fecha desplazada un ciclo completo en ambas direcciones | Misma modalidad. |
-| T16 | Fechas alejadas varios años | Cálculo directo correcto. |
+| T06 | 3×1, Saturday 19/12 and Sunday 20/12/2026 | ON_SITE and REMOTE, respectively, in the domain; both neutral in the UI. |
+| T07 | 2×2, 14 and 21/12/2026 | ON_SITE. |
+| T08 | 2×2, 28/12/2026 and 04/01/2027 | REMOTE. |
+| T09 | 2×2, 30/11 and 07/12/2026 | REMOTE. |
+| T10 | 3×1, 31/12/2026 and 01/01/2027 | REMOTE. |
+| T11 | Counts of 0, negative, or greater than 52 | Rejected. |
+| T12 | Reference Monday 14/12/2026 or null | Rejected. |
+| T13 | Null query date | Explicit rejection. |
+| T14 | 1×1 and 52×52 patterns | Correct boundaries. |
+| T15 | Date shifted by one full cycle in both directions | Same work mode. |
+| T16 | Dates several years away | Correct direct calculation. |
 
-### 9.2. Pruebas de calendario y selección
+### 9.2. Calendar and selection tests
 
-| ID | Escenario | Resultado esperado |
+| ID | Scenario | Expected result |
 | --- | --- | --- |
-| T17 | Febrero 2024 y 2027 | 29 y 28 días; 42 celdas en ambos. |
-| T18 | Agosto 2026 (empieza sábado) | Seis filas, sin omitir fechas. |
-| T19 | Noviembre 2026 (empieza domingo) | Primera celda 01/11/2026. |
-| T20 | Navegar diciembre ↔ enero | Mes y año correctos. |
-| T21 | Clic en lunes, sábado o domingo de una misma fila | Misma referencia dominical, sin selección individual. |
-| T22 | Hover entre hijos de una fila, salida, clic en otra fila | Hover sin parpadeo, selección única persistente. |
-| T23 | Selección de fila que cruza mes/año y navegación | Identidad estable; resaltado al volver, rango visible incluso fuera de mes. |
-| T24 | Editar spinners o seleccionar otra fila sin Generate | Ciclo activo y archivo intactos. |
-| T25 | Generar 2×2 seleccionando una fila | Dos semanas presenciales, luego dos remotas. |
+| T17 | February 2024 and 2027 | 29 and 28 days; 42 cells in both. |
+| T18 | August 2026 (starts on Saturday) | Six rows, no dates omitted. |
+| T19 | November 2026 (starts on Sunday) | First cell 01/11/2026. |
+| T20 | Navigate December ↔ January | Correct month and year. |
+| T21 | Click Monday, Saturday, or Sunday of the same row | Same Sunday reference, no individual selection. |
+| T22 | Hover between children of a row, exit, click another row | Hover without flickering, persistent single selection. |
+| T23 | Select a row spanning a month/year boundary and navigate | Stable identity; highlight on return, range visible even outside the month. |
+| T24 | Edit spinners or select another row without Generate | Active cycle and file unchanged. |
+| T25 | Generate 2×2 by selecting one row | Two on-site weeks, then two remote weeks. |
 
-### 9.3. Pruebas de persistencia
+### 9.3. Persistence tests
 
-Usar directorios temporales (JUnit `@TempDir`), nunca el home real.
+Use temporary directories (JUnit `@TempDir`), never the actual home directory.
 
-| ID | Escenario | Resultado esperado |
+| ID | Scenario | Expected result |
 | --- | --- | --- |
-| T26 | Primer arranque sin archivo ni directorio | Creación del archivo inicial, sin ciclo activo. |
-| T27 | Guardar ciclo 3×1 o 2×2 y cargar una nueva instancia | Mismos parámetros y domingo de referencia; misma clasificación. |
-| T28 | Archivo malformado, versión desconocida, referencia no domingo o cantidades inválidas | Aviso, estado inicial, archivo original intacto. |
-| T29 | Reset y reinicio | 3×1 sin referencia ni ciclo. |
-| T30 | Error de escritura al generar/resetear | Error visible, ciclo previo conservado; sin éxito ficticio. |
-| T31 | Selección y navegación sin aplicar | No modificar archivo. |
+| T26 | First startup without a file or directory | Initial file created, no active cycle. |
+| T27 | Save a 3×1 or 2×2 cycle and load a new instance | Same parameters and reference Sunday; same classification. |
+| T28 | Malformed file, unknown version, non-Sunday reference, or invalid counts | Warning, initial state, original file unchanged. |
+| T29 | Reset and restart | 3×1 without reference or cycle. |
+| T30 | Write error during generation/reset | Visible error, previous cycle preserved; no false success. |
+| T31 | Selection and navigation without applying | File unchanged. |
 
-### 9.4. Verificación manual de interfaz
+### 9.4. Manual UI verification
 
-- Primer inicio, restauración del ciclo guardado, mes actual y textos íntegramente en inglés.
-- Hover de fila desde cualquier día, incluso fin de semana y componentes hijos; selección mantenida tras mover el cursor; diferenciar hover de selección.
-- Verificar sábado/domingo neutros, incluso seleccionados; comprobar leyenda, indicador de hoy, contraste y navegación de teclado.
-- Generar 3×1 y 2×2, comparar ejemplos, navegar ambos sentidos y verificar semanas compartidas.
-- Probar spinners inválidos, generación sin selección y errores de archivo; verificar que no cambian el ciclo previo.
-- Redimensionar/maximizar; probar `Today`, `Reset` y reinicio tras generar y tras resetear.
-- Temas (RF-09): inicio en `Light`; cambiar a `Dark` y volver, varias veces; marcas del menú; cambiar viendo otro mes, con ajustes pendientes y con un error visible; hoy y semana seleccionada superpuestos; colores y leyenda; menús, tooltips, diálogos y foco; tamaños inicial, mínimo y maximizado; escalas de 100 %, 125 %, 150 % y 200 % cuando estén disponibles; `Generate` y `Reset` en ambos temas; ejecución desde el JAR.
+- First startup, restoration of the saved cycle, current month, and all text in English.
+- Row hover from any day, including weekends and child components; selection maintained after moving the cursor; distinguish hover from selection.
+- Verify neutral Saturday/Sunday even when selected; check legend, today's indicator, contrast, and keyboard navigation.
+- Generate 3×1 and 2×2, compare examples, navigate in both directions, and verify shared weeks.
+- Test invalid spinners, generation without selection, and file errors; verify that they do not change the previous cycle.
+- Resize/maximize; test `Today`, `Reset`, and restart after generating and after resetting.
+- Themes (RF-09): start in `Light`; switch to `Dark` and back several times; menu checkmarks; switch while viewing another month, with pending settings and a visible error; today and selected week overlapping; colors and legend; menus, tooltips, dialogs, and focus; initial, minimum, and maximized sizes; 100%, 125%, 150%, and 200% scales when available; `Generate` and `Reset` in both themes; execution from the JAR.
 
-Ejecutar pruebas puras en CI/headless; registrar verificaciones visuales pendientes si no hay entorno gráfico.
+Run pure tests in CI/headless environments; record pending visual verifications when no graphical environment is available.
 
-### 9.5. Pruebas de temas
+### 9.5. Theme tests
 
-- Instalación de ambos temas, recursos presentes, mismas claves en los dos archivos de color, valores por defecto completos y una sola fuente de valores tras instalaciones repetidas.
-- Cambio de tema y regreso a `Light` con los valores claros; tema activo como operación nula; cambios repetidos estables.
-- Contraste calculado con los colores cargados de cada tema según RNF-09.
-- Celdas, bordes de hoy, nombres de días, leyenda, flechas, indicador del ciclo y mensajes adoptan el nuevo tema; la geometría de todos los componentes es idéntica en ambos temas.
-- Conservación de ciclo, selección, mes, semana enfocada, spinners (incluido el texto sin confirmar), mensaje y su gravedad, operaciones en curso y botones; ningún archivo cambia y no se duplican listeners. `Reset` no cambia el tema. Una operación que termina después de un cambio usa el tema activo.
-- Un fallo de instalación simulado restaura el tema anterior, su opción del menú y el estado.
+- Installation of both themes, resources present, identical keys in both color files, complete defaults, and a single source of values after repeated installations.
+- Switch themes and return to `Light` with light-theme values; active theme is a no-op; repeated changes are stable.
+- Contrast calculated with colors loaded from each theme according to RNF-09.
+- Cells, today's borders, day names, legend, arrows, cycle indicator, and messages adopt the new theme; geometry of all components is identical in both themes.
+- Preserve cycle, selection, month, focused week, spinners (including uncommitted text), message and severity, ongoing operations, and buttons; no file changes and no duplicate listeners. `Reset` does not change the theme. An operation that finishes after a change uses the active theme.
+- A simulated installation failure restores the previous theme, its menu option, and state.
 
-## 10. Criterios de aceptación del MVP
+## 10. MVP acceptance criteria
 
-- [x] Compila con Maven y Java 25 LTS; conserva licencia MIT.
-- [x] Calendario amplio, 42 celdas, domingo a sábado, interfaz íntegramente en inglés.
-- [x] Sábado y domingo visualmente desactivados sin color laboral, pero permiten interacción de fila.
-- [x] Hover tenue de fila completa y selección única persistente, sin selección de días ni entrada de fecha manual.
-- [x] Patrones 3×1 y 2×2 configurables; fila seleccionada identifica la primera semana presencial.
-- [x] El ciclo se aplica solo al generar y se calcula correctamente hacia pasado y futuro.
-- [x] Navegación, leyenda, indicador de hoy y estados visuales funcionan y conservan selección por fecha.
-- [x] Archivo inicial creado y último ciclo válido recuperado automáticamente tras reiniciar.
-- [x] Reset limpia ciclo, selección y archivo de referencia; reiniciar no revive el ciclo.
-- [x] Entradas inválidas y errores de escritura conservan la configuración activa anterior.
-- [x] Pruebas automatizadas relevantes pasan; verificaciones visuales informadas; README documenta uso, ejecución y archivo local.
+- [x] Builds with Maven and Java 25 LTS; retains the MIT license.
+- [x] Large calendar, 42 cells, Sunday through Saturday, UI entirely in English.
+- [x] Saturday and Sunday visually disabled without work-mode colors but allow row interaction.
+- [x] Subtle full-row hover and persistent single selection, without individual day selection or manual date entry.
+- [x] Configurable 3×1 and 2×2 patterns; selected row identifies the first on-site week.
+- [x] The cycle is applied only on generation and is calculated correctly backward and forward in time.
+- [x] Navigation, legend, today's indicator, and visual states work and preserve selection by date.
+- [x] Initial file created and last valid cycle automatically restored after restart.
+- [x] Reset clears the cycle, selection, and reference in the file; restarting does not revive the cycle.
+- [x] Invalid inputs and write errors preserve the previous active configuration.
+- [x] Relevant automated tests pass; visual verifications are reported; README documents usage, execution, and local file.
 
-## 11. Plan de desarrollo incremental
+## 11. Incremental development plan
 
-El MVP se desarrollará en ocho fases ordenadas por dependencia. Cada fase debe producir un incremento verificable y mantener el proyecto compilable. La lógica de negocio se implementará y probará antes de conectarla con Swing; la persistencia se integrará una vez que el flujo de interacción funcione en memoria.
+The MVP will be developed in eight phases ordered by dependency. Each phase must produce a verifiable increment and keep the project buildable. Business logic will be implemented and tested before connecting it to Swing; persistence will be integrated once the interaction flow works in memory.
 
-Este plan organiza los requisitos ya definidos; no introduce nuevas funcionalidades ni modifica los criterios de aceptación de la sección 10. Las fases intermedias pueden carecer de funcionalidades previstas para fases posteriores y no constituyen por sí solas el MVP terminado.
+This plan organizes the already defined requirements; it does not introduce new functionality or modify the acceptance criteria in section 10. Intermediate phases may lack features planned for later phases and do not constitute the finished MVP by themselves.
 
-### 11.1. Fase 1 — Inicialización y revisión del proyecto
+### 11.1. Phase 1 — Project initialization and review
 
-**Objetivo:** disponer de una base Maven reproducible sobre el repositorio existente.
+**Objective:** establish a reproducible Maven foundation on the existing repository.
 
-**Tareas:**
+**Tasks:**
 
-- [x] Revisar `AGENTS.md`, esta especificación, el árbol de archivos, el POM y el estado de Git antes de modificar código.
-- [x] Verificar que Maven utiliza JDK 25 y configurar `maven.compiler.release=25`, UTF-8 y packaging JAR.
-- [x] Revisar las versiones de plugins Maven y la configuración de pruebas; usar versiones compatibles con Java 25 y JUnit Jupiter como dependencia de pruebas.
-- [x] Conservar el namespace existente, `LICENSE` (MIT), `.gitignore`, README y cualquier trabajo previo del usuario. Incorporar los metadatos MIT en el POM.
-- [x] Establecer la estructura estándar `src/main/java` y `src/test/java`, con los paquetes necesarios a medida que se implementen las clases.
-- [x] Revisar el código de ejemplo del arquetipo Maven y eliminarlo o sustituirlo cuando deje de ser necesario; no borrar código funcional existente.
+- [x] Review `AGENTS.md`, this specification, the file tree, the POM, and Git status before modifying code.
+- [x] Verify that Maven uses JDK 25 and configure `maven.compiler.release=25`, UTF-8, and JAR packaging.
+- [x] Review Maven plugin versions and test configuration; use Java 25-compatible versions and JUnit Jupiter as a test dependency.
+- [x] Preserve the existing namespace, `LICENSE` (MIT), `.gitignore`, README, and any prior user work. Include MIT metadata in the POM.
+- [x] Establish the standard `src/main/java` and `src/test/java` structure, with the necessary packages as classes are implemented.
+- [x] Review Maven archetype sample code and remove or replace it when no longer needed; do not delete existing functional code.
 
-**Entregable:** proyecto Maven base con configuración de compilación y pruebas reproducibles.
+**Deliverable:** base Maven project with reproducible build and test configuration.
 
-**Criterios de aceptación:** `mvn -version` identifica Java 25; `mvn clean verify` termina correctamente; no hay dependencias externas de ejecución ni cambios a la licencia. Registrar cualquier impedimento del entorno.
+**Acceptance criteria:** `mvn -version` identifies Java 25; `mvn clean verify` completes successfully; there are no external runtime dependencies or license changes. Record any environmental obstacles.
 
-### 11.2. Fase 2 — Modelo de dominio y cálculo del ciclo
+### 11.2. Phase 2 — Domain model and cycle calculation
 
-**Objetivo:** implementar el motor de cálculo independientemente de la interfaz y del almacenamiento.
+**Objective:** implement the calculation engine independently of the UI and storage.
 
-**Tareas:**
+**Tasks:**
 
-- [x] Implementar `WorkMode` con `REMOTE` y `ON_SITE`.
-- [x] Implementar `WorkSchedule` como modelo inmutable y validar referencia dominical, cantidades entre 1 y 52 y fechas de consulta no nulas.
-- [x] Implementar el algoritmo de la sección 5 con `LocalDate`, `ChronoUnit.WEEKS` y `Math.floorMod`.
-- [x] Implementar pruebas unitarias T01–T16, incluyendo patrones 3×1, 2×2, límites, fechas anteriores y posteriores, y transiciones de año.
+- [x] Implement `WorkMode` with `REMOTE` and `ON_SITE`.
+- [x] Implement `WorkSchedule` as an immutable model and validate the Sunday reference, counts between 1 and 52, and non-null query dates.
+- [x] Implement the algorithm in section 5 with `LocalDate`, `ChronoUnit.WEEKS`, and `Math.floorMod`.
+- [x] Implement unit tests T01–T16, including 3×1 and 2×2 patterns, boundaries, dates before and after the reference, and year transitions.
 
-**Entregable:** dominio funcional, sin dependencias de Swing ni de E/S, acompañado de sus pruebas.
+**Deliverable:** functional domain, without Swing or I/O dependencies, accompanied by its tests.
 
-**Criterios de aceptación:** pasan T01–T16 y `mvn clean verify`; la referencia siempre identifica la primera semana presencial y el cálculo funciona en ambos sentidos sin almacenar historiales.
+**Acceptance criteria:** T01–T16 and `mvn clean verify` pass; the reference always identifies the first on-site week and calculation works in both directions without storing histories.
 
-**Requisitos asociados:** RF-02, RF-03 (validación y cálculo), sección 5, RNF-04, RNF-05 y RNF-07.
+**Associated requirements:** RF-02, RF-03 (validation and calculation), section 5, RNF-04, RNF-05, and RNF-07.
 
-### 11.3. Fase 3 — Modelo del calendario mensual
+### 11.3. Phase 3 — Monthly calendar model
 
-**Objetivo:** generar las fechas y las identidades de las semanas sin depender de componentes gráficos.
+**Objective:** generate dates and week identities without depending on graphical components.
 
-**Tareas:**
+**Tasks:**
 
-- [x] Representar el mes visible mediante `YearMonth` y generar exactamente 42 fechas consecutivas, desde el domingo anterior o coincidente con el primer día del mes.
-- [x] Identificar cada fila por su domingo real y distinguir días del mes visible, días adyacentes y fines de semana.
-- [x] Extraer una clase auxiliar únicamente si facilita la reutilización y las pruebas; no duplicar la lógica del dominio.
-- [x] Verificar navegación entre meses y años y cubrir T17–T20 con pruebas automatizadas sobre la lógica de fechas.
+- [x] Represent the visible month with `YearMonth` and generate exactly 42 consecutive dates, starting from the Sunday preceding or coinciding with the first day of the month.
+- [x] Identify each row by its actual Sunday and distinguish days of the visible month, adjacent days, and weekends.
+- [x] Extract a helper class only if it facilitates reuse and testing; do not duplicate domain logic.
+- [x] Verify navigation between months and years and cover T17–T20 with automated date logic tests.
 
-**Entregable:** lógica de generación del calendario comprobable sin entorno gráfico.
+**Deliverable:** calendar generation logic testable without a graphical environment.
 
-**Criterios de aceptación:** todas las semanas tienen siete fechas de domingo a sábado; se representan correctamente meses de 28 a 31 días, años bisiestos y semanas compartidas entre meses o años. Pasan las pruebas de las fases anteriores y T17–T20.
+**Acceptance criteria:** all weeks have seven dates from Sunday to Saturday; months with 28 to 31 days, leap years, and weeks shared between months or years are represented correctly. Tests from previous phases and T17–T20 pass.
 
-**Requisitos asociados:** RF-04, RF-06 (fechas), sección 6.3, RNF-04 y RNF-07.
+**Associated requirements:** RF-04, RF-06 (dates), section 6.3, RNF-04, and RNF-07.
 
-### 11.4. Fase 4 — Interfaz base y calendario neutral
+### 11.4. Phase 4 — Base UI and neutral calendar
 
-**Objetivo:** disponer de una primera ventana Swing ejecutable y de un calendario mensual navegable, todavía sin aplicar un ciclo laboral.
+**Objective:** provide an initial executable Swing window and a navigable monthly calendar, without applying a work cycle yet.
 
-**Tareas:**
+**Tasks:**
 
-- [x] Implementar `Main`, `MainFrame` y `CalendarPanel` respetando las responsabilidades de la sección 7.
-- [x] Crear la ventana en el EDT y construir los paneles con layout managers estándar, sin posiciones absolutas.
-- [x] Mostrar la cuadrícula de seis filas y siete columnas con encabezados ingleses de `Sun` a `Sat`, fechas y días adyacentes atenuados.
-- [x] Mostrar sábado y domingo en estilo neutro y el indicador de hoy independientemente de la modalidad.
-- [x] Implementar `Previous month`, `Next month` y `Today`; mostrar el mes actual al iniciar esta versión intermedia.
-- [x] Comprobar el comportamiento al redimensionar y maximizar la ventana y que los textos visibles estén en inglés.
+- [x] Implement `Main`, `MainFrame`, and `CalendarPanel` respecting the responsibilities in section 7.
+- [x] Create the window on the EDT and build panels using standard layout managers, without absolute positions.
+- [x] Display the six-row, seven-column grid with English headers from `Sun` to `Sat`, dates, and muted adjacent days.
+- [x] Display Saturday and Sunday with neutral styling and today's indicator independently of work mode.
+- [x] Implement `Previous month`, `Next month`, and `Today`; display the current month at startup in this intermediate version.
+- [x] Check behavior when resizing and maximizing the window and verify that visible text is in English.
 
-**Entregable:** aplicación Swing inicial, calendario neutral y navegación funcional.
+**Deliverable:** initial Swing application, neutral calendar, and functional navigation.
 
-**Criterios de aceptación:** la aplicación inicia y permite navegar sin errores; la cuadrícula mantiene sus 42 celdas y se ajusta a la ventana; los fines de semana aparecen visualmente desactivados. Si no hay entorno gráfico, registrar la comprobación manual como pendiente, sin afirmar que se realizó.
+**Acceptance criteria:** the application starts and allows navigation without errors; the grid retains its 42 cells and adapts to the window; weekends appear visually disabled. If no graphical environment is available, record the manual check as pending without claiming it was performed.
 
-**Requisitos asociados:** RF-01 (vista inicial), RF-04, RF-05 (estilos neutrales y hoy), RF-06, RNF-03, RNF-06 y RNF-09.
+**Associated requirements:** RF-01 (initial view), RF-04, RF-05 (neutral styles and today), RF-06, RNF-03, RNF-06, and RNF-09.
 
-### 11.5. Fase 5 — Selección semanal e interacción visual
+### 11.5. Phase 5 — Weekly selection and visual interaction
 
-**Objetivo:** elegir una semana completa como referencia pendiente, sin selección individual de fechas.
+**Objective:** select an entire week as the pending reference, without individual date selection.
 
-**Tareas:**
+**Tasks:**
 
-- [x] Implementar hover tenue de las siete celdas de una fila y evitar parpadeos al pasar entre componentes hijos.
-- [x] Implementar selección única y persistente de la fila mediante clic y teclado, con un estilo diferente del hover.
-- [x] Permitir la interacción desde cualquier celda de la fila, incluidos sábado y domingo, sin cambiar su carácter no laborable.
-- [x] Mostrar `Selected week` y su rango en inglés; identificar la selección mediante `LocalDate`, no por índice de fila.
-- [x] Conservar la selección al navegar; recuperar su resaltado al volver a una vista que la contenga y limpiar únicamente el hover al reconstruir la cuadrícula.
-- [x] Verificar T21–T23 y la navegación por teclado; automatizar las comprobaciones de estado que puedan aislarse de Swing y realizar las visuales manualmente.
+- [x] Implement subtle hover over all seven cells of a row and avoid flickering when moving between child components.
+- [x] Implement persistent single row selection using clicks and keyboard, with a style distinct from hover.
+- [x] Allow interaction from any cell in the row, including Saturday and Sunday, without changing their non-working status.
+- [x] Display `Selected week` and its range in English; identify selection using `LocalDate`, not row index.
+- [x] Preserve selection during navigation; restore its highlight when returning to a view containing it and clear only hover when rebuilding the grid.
+- [x] Verify T21–T23 and keyboard navigation; automate state checks that can be isolated from Swing and perform visual checks manually.
 
-**Entregable:** calendario con selección por semana completa, independiente del ciclo aplicado.
+**Deliverable:** calendar with full-week selection, independent of the applied cycle.
 
-**Criterios de aceptación:** hacer clic en cualquier día de una fila produce la misma referencia dominical; hover y selección son distinguibles y no se anulan; la selección persiste entre meses. No existe campo de fecha ni DatePicker.
+**Acceptance criteria:** clicking any day of a row produces the same Sunday reference; hover and selection are distinguishable and do not cancel each other; selection persists between months. No date field or DatePicker exists.
 
-**Requisitos asociados:** RF-02, RF-04, RF-05, RF-06 y RNF-09.
+**Associated requirements:** RF-02, RF-04, RF-05, RF-06, and RNF-09.
 
-### 11.6. Fase 6 — Configuración del ciclo e integración del dominio
+### 11.6. Phase 6 — Cycle configuration and domain integration
 
-**Objetivo:** completar el flujo funcional del ciclo laboral en memoria antes de integrar el archivo local.
+**Objective:** complete the functional in-memory work-cycle flow before integrating the local file.
 
-**Tareas:**
+**Tasks:**
 
-- [x] Incorporar los spinners `Remote weeks` y `On-site weeks`, con valores iniciales 3 y 1 y validación de enteros de 1 a 52.
-- [x] Incorporar `Generate`, `Reset`, la leyenda en inglés y la información del ciclo activo.
-- [x] Separar la configuración pendiente, la selección y el `WorkSchedule` activo; editar los controles o seleccionar otra semana no debe recalcular automáticamente el ciclo.
-- [x] Al generar con datos válidos, aplicar provisionalmente el nuevo ciclo en memoria y redibujar el calendario sin cambiar el mes visible.
-- [x] Mostrar los colores remoto/presencial únicamente de lunes a viernes; conservar estilos de fin de semana, selección, hover, fechas adyacentes e indicador de hoy.
-- [x] Implementar el reset en memoria, restaurando 3×1, sin selección ni ciclo activo y volviendo al mes actual.
-- [x] Verificar T24 en su parte de estado en memoria, T25, entradas inválidas y navegación en ambos sentidos con ciclos activos.
+- [x] Add the `Remote weeks` and `On-site weeks` spinners, with initial values of 3 and 1 and integer validation from 1 to 52.
+- [x] Add `Generate`, `Reset`, the English legend, and active cycle information.
+- [x] Separate pending configuration, selection, and active `WorkSchedule`; editing controls or selecting another week must not automatically recalculate the cycle.
+- [x] When generating with valid data, provisionally apply the new cycle in memory and redraw the calendar without changing the visible month.
+- [x] Display remote/on-site colors only from Monday through Friday; preserve weekend, selection, hover, adjacent-date, and today indicator styles.
+- [x] Implement in-memory reset, restoring 3×1 with no selection or active cycle and returning to the current month.
+- [x] Verify the in-memory state portion of T24, T25, invalid inputs, and navigation in both directions with active cycles.
 
-**Entregable:** flujo funcional completo de visualización y cálculo en memoria, apto para demostración intermedia.
+**Deliverable:** complete functional visualization and calculation flow in memory, suitable for an intermediate demonstration.
 
-**Criterios de aceptación:** los patrones 3×1 y 2×2 se generan seleccionando una sola semana; las ediciones pendientes no cambian los colores laborales hasta `Generate`; el reset devuelve la vista al estado inicial. La persistencia y su garantía de guardado antes de aplicar se completan obligatoriamente en la fase 7; esta versión intermedia no satisface todavía RF-03, RF-07 ni RF-08 en su totalidad.
+**Acceptance criteria:** 3×1 and 2×2 patterns are generated by selecting a single week; pending edits do not change work-mode colors until `Generate`; reset returns the view to the initial state. Persistence and its guarantee of saving before applying must be completed in phase 7; this intermediate version does not yet fully satisfy RF-03, RF-07, or RF-08.
 
-**Requisitos asociados:** RF-02, RF-03, RF-05, RF-06 y RF-07 (partes en memoria).
+**Associated requirements:** RF-02, RF-03, RF-05, RF-06, and RF-07 (in-memory portions).
 
-### 11.7. Fase 7 — Persistencia local y restauración del ciclo
+### 11.7. Phase 7 — Local persistence and cycle restoration
 
-**Objetivo:** conservar y recuperar el último ciclo válido mediante el archivo de configuración, con manejo seguro de errores.
+**Objective:** preserve and recover the last valid cycle through the configuration file, with safe error handling.
 
-**Tareas:**
+**Tasks:**
 
-- [x] Implementar `ScheduleConfigStore` (renombrada `ApplicationConfigStore` en 11.11) con ruta inyectable, `java.util.Properties`, `java.nio.file` y `schemaVersion=1`.
-- [x] Crear el directorio y archivo inicial cuando no existan, y validar la configuración cargada según RF-08.
-- [x] Integrar la restauración de spinners, referencia y ciclo activo al iniciar; mostrar el mes actual y no exigir `Generate`.
-- [x] Sustituir la aplicación provisional en memoria de la fase 6 por el flujo definitivo: validar, guardar y únicamente tras el éxito aplicar el ciclo o resetear el estado.
-- [x] Escribir mediante archivo temporal y reemplazo seguro; preservar el ciclo anterior y reportar errores sin sobrescribir silenciosamente configuraciones inválidas durante la carga.
-- [x] Ejecutar E/S fuera del EDT y actualizar la interfaz en el EDT; impedir operaciones simultáneas de guardado y reset, y evitar guardar cambios pendientes o navegación.
-- [x] Implementar T26–T31 usando directorios temporales y completar la verificación de T24 respecto al archivo.
+- [x] Implement `ScheduleConfigStore` (renamed `ApplicationConfigStore` in 11.11) with an injectable path, `java.util.Properties`, `java.nio.file`, and `schemaVersion=1`.
+- [x] Create the directory and initial file when absent, and validate the loaded configuration according to RF-08.
+- [x] Integrate restoration of spinners, reference, and active cycle at startup; display the current month and do not require `Generate`.
+- [x] Replace the provisional in-memory application from phase 6 with the definitive flow: validate, save, and only after success apply the cycle or reset the state.
+- [x] Write through a temporary file and safe replacement; preserve the previous cycle and report errors without silently overwriting invalid configurations during loading.
+- [x] Perform I/O off the EDT and update the UI on the EDT; prevent simultaneous save and reset operations, and avoid saving pending changes or navigation.
+- [x] Implement T26–T31 using temporary directories and complete verification of T24 regarding the file.
 
-**Entregable:** aplicación integrada con almacenamiento local en `~/.hybrid-work-calendar/config.properties` y pruebas de persistencia.
+**Deliverable:** application integrated with local storage at `~/.hybrid-work-calendar/config.properties` and persistence tests.
 
-**Criterios de aceptación:** primer inicio crea la configuración; reiniciar restaura el último ciclo; reset persistido no revive el ciclo anterior; errores de lectura o escritura se informan conforme a RF-08; los estados pendiente y activo no se confunden. Las pruebas no modifican el home real del usuario.
+**Acceptance criteria:** first startup creates the configuration; restarting restores the last cycle; a persisted reset does not revive the previous cycle; read or write errors are reported according to RF-08; pending and active states are not confused. Tests do not modify the user's actual home directory.
 
-**Requisitos asociados:** RF-01, RF-03, RF-07, RF-08, RNF-02, RNF-03 y RNF-08.
+**Associated requirements:** RF-01, RF-03, RF-07, RF-08, RNF-02, RNF-03, and RNF-08.
 
-### 11.8. Fase 8 — Verificación integral y documentación
+### 11.8. Phase 8 — Comprehensive verification and documentation
 
-**Objetivo:** cerrar el MVP comprobando todos los requisitos y proporcionando instrucciones reproducibles para usuarios y colaboradores.
+**Objective:** complete the MVP by checking all requirements and providing reproducible instructions for users and contributors.
 
-**Tareas:**
+**Tasks:**
 
-- [x] Ejecutar `mvn clean verify` con Java 25 y revisar el resultado de todas las pruebas automatizadas y las regresiones de fases anteriores.
-- [x] Ejecutar la verificación manual de la sección 9.4 en un escritorio gráfico cuando esté disponible y registrar resultados y comprobaciones pendientes.
-- [x] Revisar los criterios de aceptación de la sección 10, las convenciones de `AGENTS.md` y la ausencia de dependencias de ejecución externas.
-- [x] Verificar que el JAR generado puede ejecutarse con el JDK requerido y documentar el comando real de lanzamiento en el README.
-- [x] Actualizar el README con descripción, requisitos, compilación, pruebas, ejecución, uso del calendario, patrones de ejemplo, licencia MIT y ubicación/formato/recuperación del archivo local.
-- [x] Revisar el diff final: evitar archivos generados, configuraciones personales, cambios no solicitados o funcionalidades fuera del alcance.
+- [x] Run `mvn clean verify` with Java 25 and review the results of all automated tests and regressions from previous phases.
+- [x] Perform the manual verification in section 9.4 on a graphical desktop when available and record results and pending checks.
+- [x] Review the acceptance criteria in section 10, the conventions in `AGENTS.md`, and the absence of external runtime dependencies.
+- [x] Verify that the generated JAR can run with the required JDK and document the actual launch command in the README.
+- [x] Update the README with description, requirements, build, tests, execution, calendar usage, example patterns, MIT license, and local file location/format/recovery.
+- [x] Review the final diff: avoid generated files, personal configuration, unrequested changes, or out-of-scope features.
 
-**Entregable:** MVP verificable, código fuente, pruebas y documentación de uso y desarrollo.
+**Deliverable:** verifiable MVP, source code, tests, and usage and development documentation.
 
-**Criterios de aceptación:** se cumplen todos los criterios de la sección 10; las pruebas automatizadas pasan; las comprobaciones visuales se han realizado o están claramente identificadas como pendientes. No declarar el MVP completamente validado mientras existan comprobaciones obligatorias pendientes o defectos que incumplan los requisitos.
+**Acceptance criteria:** all criteria in section 10 are met; automated tests pass; visual checks have been performed or are clearly identified as pending. Do not declare the MVP fully validated while mandatory checks remain pending or defects violate requirements.
 
-**Estado:** completada. El MVP, junto con las iteraciones posteriores de las secciones 11.10 a 11.15, se publicó como versión 0.1.0 (sección 11.14).
+**Status:** completed. The MVP, together with the subsequent iterations in sections 11.10 through 11.15, was published as version 0.1.0 (section 11.14).
 
-### 11.9. Flujo de trabajo y control de avance
+### 11.9. Workflow and progress control
 
-Aplicar estas reglas junto con `AGENTS.md`:
+Apply these rules together with `AGENTS.md`:
 
-1. Antes de iniciar una fase, revisar el estado real del repositorio y los criterios de la fase anterior. Si una tarea ya está implementada correctamente, verificarla en lugar de reescribirla.
-2. Presentar el objetivo, tareas y archivos afectados de la fase solicitada. Resolver las contradicciones materiales antes de implementar.
-3. Implementar únicamente el alcance de la fase autorizada, incluyendo sus pruebas. No adelantar funcionalidades posteriores salvo ajustes mínimos necesarios para mantener la arquitectura y la compilación.
-4. Ejecutar `mvn clean verify` al concluir la fase y las comprobaciones específicas correspondientes. No presentar pruebas no ejecutadas como exitosas.
-5. Informar qué se implementó, qué archivos cambiaron, qué pruebas se ejecutaron y sus resultados, qué criterios se cumplen y qué limitaciones o tareas quedan pendientes. Marcar las casillas de este plan solo si las tareas se han completado y verificado.
-6. Presentar el incremento para revisión del usuario antes de avanzar a la fase siguiente, salvo que el usuario autorice explícitamente varias fases en una misma tarea. No hacer commits ni push sin autorización, conforme a `AGENTS.md`.
+1. Before starting a phase, review the actual repository state and the previous phase's criteria. If a task is already implemented correctly, verify it rather than rewriting it.
+2. Present the objective, tasks, and affected files for the requested phase. Resolve material contradictions before implementation.
+3. Implement only the scope of the authorized phase, including its tests. Do not introduce later features ahead of schedule except for minimal adjustments necessary to maintain architecture and buildability.
+4. Run `mvn clean verify` upon completing the phase, along with the relevant specific checks. Do not present unexecuted tests as successful.
+5. Report what was implemented, which files changed, which tests were run and their results, which criteria are met, and which limitations or tasks remain pending. Check boxes in this plan only when tasks have been completed and verified.
+6. Present the increment for user review before proceeding to the next phase, unless the user explicitly authorizes multiple phases in one task. Do not commit or push without authorization, according to `AGENTS.md`.
 
-Una fase se considera cerrada cuando sus entregables y criterios se cumplen y el usuario ha autorizado avanzar. Si un bloqueo impide verificar un criterio, documentarlo y dejarlo pendiente; no ocultarlo ni eliminar pruebas para obtener una compilación exitosa.
+A phase is considered closed when its deliverables and criteria are satisfied and the user has authorized proceeding. If a blocker prevents verifying a criterion, document it and leave it pending; do not conceal it or remove tests to obtain a successful build.
 
-### 11.10. Iteración posterior al MVP — Soporte de temas claro y oscuro
+### 11.10. Post-MVP iteration — Light and dark theme support
 
-**Objetivo:** ofrecer los temas `Light` y `Dark` y cambiar entre ellos en ejecución sin alterar el estado ni la configuración (RF-09), como base de un futuro sistema de preferencias.
+**Objective:** offer `Light` and `Dark` themes and switch between them at runtime without altering state or configuration (RF-09), as the foundation of a future preferences system.
 
-**Tareas:**
+**Tasks:**
 
-- [x] Etapa 1: enum `ApplicationTheme`, instalación de ambos temas en `Appearance`, `FlatDarkLaf.properties` y validación de los valores por defecto de ambos temas, con pruebas.
-- [x] Etapa 2: paleta oscura con estados de hover, pulsación, foco, días adyacentes, sin ciclo, mensajes y superposiciones; contraste validado según RNF-09; tema claro sin cambios.
-- [x] Etapa 3: cambio en ejecución con refresco de presentación de los componentes propios, conservación del estado y recuperación ante fallos, con pruebas de componentes y de estado.
-- [x] Etapa 4: barra de menú `View → Appearance` con opciones excluyentes sincronizadas con el tema instalado; el tamaño mínimo de la ventana suma la altura de la barra de menú para no recortar el calendario.
-- [x] Etapa 5: suite completa, verificación gráfica de ambos temas, cambios repetidos, escalas y tamaños, JAR ejecutable y documentación.
+- [x] Stage 1: `ApplicationTheme` enum, installation of both themes in `Appearance`, `FlatDarkLaf.properties`, and validation of both themes' defaults, with tests.
+- [x] Stage 2: dark palette with hover, pressed, focus, adjacent-day, no-cycle, message, and overlay states; contrast validated according to RNF-09; light theme unchanged.
+- [x] Stage 3: runtime switching with presentation refresh of custom components, state preservation, and failure recovery, with component and state tests.
+- [x] Stage 4: `View → Appearance` menu bar with mutually exclusive options synchronized with the installed theme; minimum window size includes menu bar height to avoid clipping the calendar.
+- [x] Stage 5: complete test suite, graphical verification of both themes, repeated changes, scales and sizes, executable JAR, and documentation.
 
-**Criterios de aceptación:** se inicia con el tema claro existente; ambos temas se eligen en `View → Appearance` y cambian sin reiniciar; todos los componentes adoptan el tema sin colores residuales; el estado y los ajustes pendientes se conservan; `Reset` no cambia el tema; el cambio no modifica el ciclo guardado; los cambios repetidos son estables; ambos temas son utilizables en los tamaños admitidos; las pruebas pasan y el JAR funciona.
+**Acceptance criteria:** starts with the existing light theme; both themes are selected through `View → Appearance` and switch without restarting; all components adopt the theme without residual colors; state and pending settings are preserved; `Reset` does not change the theme; switching does not modify the saved cycle; repeated changes are stable; both themes are usable at supported sizes; tests pass and the JAR works.
 
-**Fuera de alcance de esta iteración:** persistencia del tema u otras preferencias, detección del tema del sistema, opción `System`, temas adicionales, editores de temas y diálogos de preferencias.
+**Outside this iteration's scope:** persistence of the theme or other preferences, system theme detection, a `System` option, additional themes, theme editors, and preferences dialogs.
 
-### 11.11. Iteración posterior al MVP — Persistencia de la preferencia de apariencia
+### 11.11. Post-MVP iteration — Appearance preference persistence
 
-**Objetivo:** guardar el tema elegido y restaurarlo al iniciar (RF-10), sin alterar el ciclo laboral ni el comportamiento existente.
+**Objective:** save the selected theme and restore it at startup (RF-10), without altering the work cycle or existing behavior.
 
-**Tareas:**
+**Tasks:**
 
-- [x] `ThemePreference` en `config`; `ApplicationTheme` asocia cada valor con su look and feel.
-- [x] `ScheduleConfigStore` pasa a `ApplicationConfigStore`: lee el tema con el ciclo y guarda ciclo o tema leyendo el archivo actual y conservando el resto; `ConfigLoadResult` informa el tema y su advertencia.
-- [x] Arranque: carga única fuera del EDT, instalación del tema guardado antes de crear la ventana y alternativa `Light`.
-- [x] Guardado del tema tras un cambio correcto, sin escrituras redundantes, con reintento y mensajes de error en inglés; operaciones serializadas en el ejecutor existente.
-- [x] Pruebas de persistencia, arranque y cambio dinámico; verificación en la ventana real desde el JAR; documentación.
+- [x] `ThemePreference` in `config`; `ApplicationTheme` maps each value to its look and feel.
+- [x] `ScheduleConfigStore` becomes `ApplicationConfigStore`: reads the theme with the cycle and saves the cycle or theme by reading the current file and preserving the rest; `ConfigLoadResult` reports the theme and its warning.
+- [x] Startup: one-time load off the EDT, installation of the saved theme before creating the window, and `Light` fallback.
+- [x] Theme saving after a successful change, without redundant writes, with retry and error messages in English; operations serialized in the existing executor.
+- [x] Persistence, startup, and dynamic switching tests; verification in the actual window from the JAR; documentation.
 
-**Criterios de aceptación:** se restaura el último tema guardado sin parpadeo; `Light` sigue siendo el predeterminado; cambiar el tema no modifica el ciclo; `Generate` y `Reset` conservan el tema; los archivos anteriores siguen funcionando; los errores de persistencia se gestionan; los cambios rápidos no pierden configuración; la E/S no bloquea el EDT.
+**Acceptance criteria:** the last saved theme is restored without flickering; `Light` remains the default; switching themes does not modify the cycle; `Generate` and `Reset` preserve the theme; older files continue to work; persistence errors are handled; rapid changes do not lose configuration; I/O does not block the EDT.
 
-**Fuera de alcance:** temas adicionales, detección del tema del sistema, colores personalizados, ventana de preferencias, persistencia del tamaño o posición de la ventana y del último mes visitado.
+**Out of scope:** additional themes, system theme detection, custom colors, preferences window, and persistence of window size or position and the last visited month.
 
-### 11.12. Iteración posterior al MVP — Identidad visual e icono de la aplicación
+### 11.12. Post-MVP iteration — Visual identity and application icon
 
-**Objetivo:** establecer el icono oficial de Hybrid Work Calendar (un calendario con una casa en una sección verde, trabajo remoto, y un edificio de oficinas en una sección naranja, trabajo presencial), integrarlo en la ventana y dejar sus recursos preparados para el futuro empaquetado, sin cambiar funcionalidades.
+**Objective:** establish the official Hybrid Work Calendar icon (a calendar with a house in a green section representing remote work and an office building in an orange section representing on-site work), integrate it into the window, and prepare its resources for future packaging, without changing functionality.
 
-**Tareas:**
+**Tasks:**
 
-- [x] SVG original y editable (`app-icon.svg`) y versión simplificada de 16 píxeles (`app-icon-16.svg`), con la paleta `#263548`, `#F8FAFC`, `#64748B`, `#48A879`, `#DB9147` y `#FFFFFF`, sin texto, imágenes ni referencias externas.
-- [x] PNG de 16, 32, 48, 64, 128, 256 y 512 píxeles con transparencia, renderizados desde los SVG.
-- [x] `ApplicationIcons` y `Window#setIconImages` en `MainFrame`, con tolerancia a recursos ausentes o inválidos.
-- [x] Pruebas de existencia, dimensiones, transparencia, paleta, SVG autocontenidos y carga con recursos ausentes o inválidos, sin ventanas.
-- [x] Encabezado del README con el icono y documentación de los recursos y de su regeneración.
+- [x] Original editable SVG (`app-icon.svg`) and simplified 16-pixel version (`app-icon-16.svg`), with the palette `#263548`, `#F8FAFC`, `#64748B`, `#48A879`, `#DB9147`, and `#FFFFFF`, without text, images, or external references.
+- [x] Transparent PNGs at 16, 32, 48, 64, 128, 256, and 512 pixels, rendered from the SVGs.
+- [x] `ApplicationIcons` and `Window#setIconImages` in `MainFrame`, with tolerance for missing or invalid resources.
+- [x] Tests for existence, dimensions, transparency, palette, self-contained SVGs, and loading with missing or invalid resources, without windows.
+- [x] README header with the icon and documentation of resources and their regeneration.
 
-**Criterios de aceptación:** la casa y el edificio son reconocibles también a 16 y 32 píxeles; el icono es el mismo en ambos temas; los recursos se incluyen en el JAR; no se añaden dependencias; las pruebas pasan.
+**Acceptance criteria:** the house and building are recognizable at 16 and 32 pixels as well; the icon is the same in both themes; resources are included in the JAR; no dependencies are added; tests pass.
 
-**Fuera de alcance:** archivos `.ico` e `.icns`, `jpackage`, instaladores, archivos `.desktop`, pantalla de inicio, ventana About, icono de bandeja del sistema y cambios en la paleta del calendario.
+**Out of scope:** `.ico` and `.icns` files, `jpackage`, installers, `.desktop` files, splash screen, About window, system tray icon, and changes to the calendar palette.
 
-### 11.13. Iteración posterior al MVP — Empaquetado nativo e integración con el sistema operativo
+### 11.13. Post-MVP iteration — Native packaging and operating system integration
 
-**Objetivo:** instalar, ejecutar y desinstalar Hybrid Work Calendar en Ubuntu y distribuciones basadas en Debian como una aplicación de escritorio convencional, sin que el usuario necesite Java ni Maven, y sin cambiar su comportamiento.
+**Objective:** install, run, and uninstall Hybrid Work Calendar on Ubuntu and Debian-based distributions as a conventional desktop application, without requiring Java or Maven from the user and without changing its behavior.
 
-**Decisiones:**
+**Decisions:**
 
-- Herramientas del JDK: `jpackage` (imagen de aplicación y paquete `.deb`) con el runtime que crea por defecto mediante `jlink`. El proyecto sigue sin `module-info.java` y sin plugins de Maven para `jpackage`; `mvn clean verify` no necesita herramientas de empaquetado.
-- Scripts Bash en `packaging/linux/` (`build-app-image.sh`, `build-deb.sh` y `common.sh`): ejecutan `mvn clean verify`, leen la versión de `target/maven-archiver/pom.properties`, copian solo el JAR sombreado (verificado por contener FlatLaf) a `target/jpackage/input` y dejan todos los resultados en `target/jpackage/`. No requieren root ni instalan nada.
-- Versión del paquete: la versión de Maven con el primer `-` convertido en `~` (y los demás en `.`): `0.1.0-SNAPSHOT` → `0.1.0~SNAPSHOT`, anterior a `0.1.0` según Debian; una versión estable no cambia.
-- Metadatos: aplicación `Hybrid Work Calendar`, paquete `hybrid-work-calendar`, proveedor `LRSegura`, licencia MIT, sección `utils`, categorías `Office;Calendar;` (una sola categoría principal, para no duplicar la entrada en menús por categorías), sitio del repositorio. Sin correo de mantenedor inventado: `DEB_MAINTAINER_EMAIL` permite indicarlo; si no, queda el valor por defecto de `jpackage`.
-- Entrada `.desktop` de `jpackage`, personalizada mediante `--resource-dir` solo para añadir `Keywords` y `StartupWMClass`. AWT nombra la clase de ventana X11 según la clase principal (`com-github-lrsegura-hybridworkcalendar-Main`, verificado con `xprop` en la aplicación empaquetada); sin esa clave, GNOME no asocia la ventana al lanzador. No se usa reflexión sobre APIs internas.
-- Icono: `app-icon-512.png` para el lanzador (`--icon`); la ventana conserva `ApplicationIcons` y `setIconImages()`.
-- La instalación y la desinstalación no tocan `~/.hybrid-work-calendar/config.properties`.
+- JDK tools: `jpackage` (application image and `.deb` package) with the runtime it creates by default using `jlink`. The project remains without `module-info.java` or Maven plugins for `jpackage`; `mvn clean verify` does not require packaging tools.
+- Bash scripts in `packaging/linux/` (`build-app-image.sh`, `build-deb.sh`, and `common.sh`): run `mvn clean verify`, read the version from `target/maven-archiver/pom.properties`, copy only the shaded JAR (verified to contain FlatLaf) into `target/jpackage/input`, and place all results in `target/jpackage/`. They do not require root or install anything.
+- Package version: Maven version with the first `-` converted to `~` (and subsequent ones to `.`): `0.1.0-SNAPSHOT` → `0.1.0~SNAPSHOT`, earlier than `0.1.0` according to Debian; a stable version is unchanged.
+- Metadata: application `Hybrid Work Calendar`, package `hybrid-work-calendar`, vendor `LRSegura`, MIT license, section `utils`, categories `Office;Calendar;` (only one main category, to avoid duplicating the entry in categorized menus), repository website. No invented maintainer email: `DEB_MAINTAINER_EMAIL` allows specifying it; otherwise, the `jpackage` default remains.
+- `jpackage` `.desktop` entry, customized through `--resource-dir` only to add `Keywords` and `StartupWMClass`. AWT names the X11 window class after the main class (`com-github-lrsegura-hybridworkcalendar-Main`, verified with `xprop` in the packaged application); without that key, GNOME does not associate the window with the launcher. No reflection on internal APIs is used.
+- Icon: `app-icon-512.png` for the launcher (`--icon`); the window retains `ApplicationIcons` and `setIconImages()`.
+- Installation and uninstallation do not touch `~/.hybrid-work-calendar/config.properties`.
 
-**Fuera de alcance:** instaladores de Windows y macOS, RPM, AppImage, Flatpak, Snap, GraalVM Native Image, actualizaciones automáticas, firma de código, publicación automática de versiones (añadida después en 11.14), reducción del runtime y cambios funcionales o de interfaz.
+**Out of scope:** Windows and macOS installers, RPM, AppImage, Flatpak, Snap, GraalVM Native Image, automatic updates, code signing, automated release publication (added later in 11.14), runtime size reduction, and functional or UI changes.
 
-### 11.14. Iteración posterior al MVP — Integración continua y preparación de versiones
+### 11.14. Post-MVP iteration — Continuous integration and release preparation
 
-**Objetivo:** compilar y probar automáticamente cada cambio, y generar, verificar y publicar en GitHub Releases los archivos de cada versión a partir de una etiqueta creada manualmente, sin cambiar la aplicación.
+**Objective:** automatically build and test each change, and generate, verify, and publish each release's files to GitHub Releases from a manually created tag, without changing the application.
 
-**Decisiones:**
+**Decisions:**
 
-- `ci.yml`: push a `main` y `feature/**`, pull requests a `main` y ejecución manual; Ubuntu 24.04, Temurin 25 con caché de Maven (`actions/setup-java`), `mvn --batch-mode --no-transfer-progress clean verify` (pruebas headless), permisos de solo lectura, concurrencia por rama o pull request que cancela ejecuciones obsoletas salvo en `main`. Sin empaquetado ni publicación. Acciones fijadas por SHA de commit.
-- `release.yml`: se ejecuta con etiquetas `v*` (publica), manualmente (simulacro, con etiqueta opcional a validar) y en pull requests que cambian el empaquetado, `pom.xml`, `CHANGELOG.md` o el propio workflow (simulacro). Tres jobs: `validate` (etiqueta, versión y commit en `main`), `build` (pruebas, archivos de la versión, verificación, notas, artefacto) y `publish` (único con `contents: write`, solo para una etiqueta empujada). La versión se publica como borrador con todos los archivos y se hace pública después; no reemplaza versiones existentes. `GITHUB_TOKEN` sin token personal.
-- Maven es la única fuente de versión (leída con `maven-help-plugin` 3.5.1 fijado). La etiqueta debe ser `v<MAJOR>.<MINOR>.<PATCH>` sin ceros a la izquierda ni sufijos, igual a la versión del POM sin `v`; se rechazan `-SNAPSHOT` y etiquetas mal formadas, y se exige en `CHANGELOG.md` una entrada `## [<versión>] - AAAA-MM-DD` con fecha válida. El build no modifica el POM ni crea etiquetas.
-- `packaging/release/` reutiliza los scripts de `packaging/linux/` y copia cada resultado fuera de `target/` antes del siguiente `mvn clean`. Archivos: `hybrid-work-calendar_<versión>_<arquitectura>.deb`, `hybrid-work-calendar_<versión>_linux_<arquitectura>.tar.gz` (carpeta `Hybrid Work Calendar/` de `jpackage` intacta), `hybrid-work-calendar-<versión>.jar` (el mismo JAR que contiene el `.deb`) y `SHA256SUMS`; arquitectura de `dpkg --print-architecture`.
-- `CHANGELOG.md` en formato Keep a Changelog, con `Unreleased` y la entrada planificada de 0.1.0; las notas de la versión se generan desde él.
+- `ci.yml`: pushes to `main` and `feature/**`, pull requests to `main`, and manual execution; Ubuntu 24.04, Temurin 25 with Maven caching (`actions/setup-java`), `mvn --batch-mode --no-transfer-progress clean verify` (headless tests), read-only permissions, concurrency per branch or pull request that cancels obsolete runs except on `main`. No packaging or publication. Actions pinned to commit SHA.
+- `release.yml`: runs on `v*` tags (publishes), manually (dry run, with an optional tag to validate), and on pull requests that change packaging, `pom.xml`, `CHANGELOG.md`, or the workflow itself (dry run). Three jobs: `validate` (tag, version, and commit on `main`), `build` (tests, release files, verification, notes, artifact), and `publish` (the only one with `contents: write`, only for a pushed tag). The release is published as a draft with all files and made public afterward; it does not replace existing releases. Uses `GITHUB_TOKEN` without a personal token.
+- Maven is the single source of version information (read with pinned `maven-help-plugin` 3.5.1). The tag must be `v<MAJOR>.<MINOR>.<PATCH>` without leading zeros or suffixes, matching the POM version without `v`; `-SNAPSHOT` and malformed tags are rejected, and a `## [<version>] - YYYY-MM-DD` entry with a valid date is required in `CHANGELOG.md`. The build does not modify the POM or create tags.
+- `packaging/release/` reuses scripts from `packaging/linux/` and copies each result outside `target/` before the next `mvn clean`. Files: `hybrid-work-calendar_<version>_<architecture>.deb`, `hybrid-work-calendar_<version>_linux_<architecture>.tar.gz` (intact `Hybrid Work Calendar/` directory from `jpackage`), `hybrid-work-calendar-<version>.jar` (the same JAR contained in the `.deb`), and `SHA256SUMS`; architecture from `dpkg --print-architecture`.
+- `CHANGELOG.md` in Keep a Changelog format, with `Unreleased` and the planned 0.1.0 entry; release notes are generated from it.
 
-**Tareas:**
+**Tasks:**
 
-- [x] Workflow de CI y workflow de release con validación, simulacro y publicación protegida.
-- [x] Scripts de generación, verificación, validación de versión y notas de la versión.
-- [x] `CHANGELOG.md` y documentación en el README (CI, automatización, versionado, compilación local, descarga, instalación, archivo portable, JAR, sumas de verificación y procedimiento de publicación).
-- [x] Validaciones locales: build, rechazo por etiqueta distinta, SNAPSHOT y etiquetas mal formadas, archivos y sumas de una versión 0.1.0 simulada, fallo del empaquetado, conservación de los archivos y fallo del build ante una prueba fallida.
-- [x] Verificar la ejecución de CI y del simulacro de release en GitHub Actions: CI en push y en el pull request #7, y simulacro del pull request #7 (archivos generados y verificados en el runner, publicación omitida). Para ello, el runner instala las fuentes DejaVu, Maven reintenta las descargas limitadas por Maven Central (HTTP 429) y los spinners toman la altura común de los controles con cualquier fuente.
-- [x] Primera versión `v0.1.0`, creada manualmente por el responsable del proyecto: etiqueta `v0.1.0` sobre el commit de `main` que fija la versión 0.1.0, workflow de release completado y GitHub Release publicada el 2026-12-14 con el `.deb`, el `.tar.gz`, el JAR y `SHA256SUMS`.
+- [x] CI workflow and release workflow with validation, dry run, and protected publication.
+- [x] Scripts for generation, verification, version validation, and release notes.
+- [x] `CHANGELOG.md` and README documentation (CI, automation, versioning, local build, download, installation, portable archive, JAR, checksums, and release procedure).
+- [x] Local validations: build, rejection of mismatched tags, SNAPSHOT and malformed tags, files and checksums for a simulated 0.1.0 release, packaging failure, preservation of files, and build failure when a test fails.
+- [x] Verify CI execution and the release dry run in GitHub Actions: CI on push and pull request #7, and dry run for pull request #7 (files generated and verified on the runner, publication skipped). To achieve this, the runner installs DejaVu fonts, Maven retries downloads rate-limited by Maven Central (HTTP 429), and spinners use the common control height with any font.
+- [x] First release `v0.1.0`, created manually by the project maintainer: tag `v0.1.0` on the `main` commit that sets version 0.1.0, release workflow completed, and GitHub Release published on 2026-12-14 with the `.deb`, `.tar.gz`, JAR, and `SHA256SUMS`.
 
-**Fuera de alcance:** incrementos automáticos de versión, bots de release, versiones preliminares (`-rc`), firma de archivos, publicación en repositorios APT, instaladores de Windows y macOS.
+**Out of scope:** automatic version increments, release bots, prereleases (`-rc`), artifact signing, publication in APT repositories, and Windows and macOS installers.
 
-### 11.15. Iteración posterior al MVP — Endurecimiento previo a la primera versión
+### 11.15. Post-MVP iteration — Hardening before the first release
 
-**Objetivo:** completar la infraestructura de versiones antes de publicar 0.1.0, sin cambiar la aplicación, la versión del POM ni la entrada 0.1.0 de `CHANGELOG.md`.
+**Objective:** complete release infrastructure before publishing 0.1.0, without changing the application, the POM version, or the 0.1.0 entry in `CHANGELOG.md`.
 
-**Decisiones:**
+**Decisions:**
 
-- `release-notes.sh` conserva la extracción del changelog: una versión SNAPSHOT usa la entrada de la versión a la que conduce y, si no tiene cambios, `Unreleased`. Si ninguna documenta cambios, la versión SNAPSHOT (compilación de desarrollo, por ejemplo justo después de publicar una versión) genera las notas con el texto `No changes documented yet. This is a development build.`. Una versión estable sin cambios en su propia entrada sigue fallando y nunca usa `Unreleased`. Las validaciones de etiqueta, versión, fecha, archivos y publicación no cambian.
-- `packaging/release/test-release-notes.sh`: pruebas de regresión en Bash que copian el script y `common.sh` a un proyecto temporal con un `CHANGELOG.md` propio (SNAPSHOT y estable, con y sin cambios, entrada vacía, estable con cambios solo en `Unreleased` y archivo de la versión ausente). No leen ni modifican el `CHANGELOG.md` real. CI las ejecuta como un paso del job `Build and test (JDK 25)`, de modo que el check obligatorio las cubre.
-- `.github/dependabot.yml` (versión 2): solo el ecosistema `github-actions` en `/`, semanal los lunes a las 09:00 (`America/Santo_Domingo`), como máximo cinco pull requests abiertos y prefijo de commit `ci`. Dependabot mantiene las acciones fijadas por SHA y actualiza el comentario de versión. No se configuran actualizaciones de Maven ni fusión automática: cada pull request se revisa y debe pasar CI.
-- Protección recomendada de `main` (configuración del repositorio en GitHub, no un archivo): pull request obligatorio con conversaciones resueltas, check obligatorio `Build and test (JDK 25)` con la rama actualizada, sin force push ni borrado y sin excepciones. Las aprobaciones obligatorias pueden añadirse cuando haya más de un responsable.
+- `release-notes.sh` preserves changelog extraction: a SNAPSHOT version uses the entry for the version it leads to and, if that contains no changes, `Unreleased`. If neither documents changes, the SNAPSHOT version (development build, for example immediately after publishing a release) generates notes with the text `No changes documented yet. This is a development build.`. A stable version without changes in its own entry still fails and never uses `Unreleased`. Tag, version, date, file, and publication validations remain unchanged.
+- `packaging/release/test-release-notes.sh`: Bash regression tests that copy the script and `common.sh` into a temporary project with its own `CHANGELOG.md` (SNAPSHOT and stable, with and without changes, empty entry, stable with changes only in `Unreleased`, and missing version file). They do not read or modify the actual `CHANGELOG.md`. CI runs them as a step in the `Build and test (JDK 25)` job so that the required check covers them.
+- `.github/dependabot.yml` (version 2): only the `github-actions` ecosystem in `/`, weekly on Mondays at 09:00 (`America/Santo_Domingo`), at most five open pull requests and commit prefix `ci`. Dependabot keeps actions pinned to SHA and updates the version comment. Maven updates and automatic merging are not configured: each pull request is reviewed and must pass CI.
+- Recommended protection for `main` (repository setting in GitHub, not a file): required pull request with resolved conversations, required `Build and test (JDK 25)` check with the branch up to date, no force pushes or deletion, and no exceptions. Required approvals can be added when there is more than one maintainer.
 
-**Tareas:**
+**Tasks:**
 
-- [x] Notas de versión para compilaciones de desarrollo sin cambios documentados, con pruebas de regresión en CI.
-- [x] Configuración de Dependabot para GitHub Actions.
-- [x] Documentación en README, AGENTS.md y esta especificación.
-- [x] Comprobar la protección de `main`: el 2026-12-14 la API de GitHub mostraba activo el ruleset `Protect main` sobre la rama por defecto, sin excepciones, con borrado y force push bloqueados, pull request obligatorio (0 aprobaciones, conversaciones resueltas) y el check `Build and test (JDK 25)` obligatorio con la rama actualizada.
-- [x] Verificar en GitHub Actions la ejecución de CI con el nuevo paso: 10 de 10 comprobaciones y 405 pruebas en el pull request #8.
-- [ ] Verificar la primera ejecución de Dependabot (hasta el 2026-12-14 no había abierto ningún pull request).
+- [x] Release notes for development builds without documented changes, with regression tests in CI.
+- [x] Dependabot configuration for GitHub Actions.
+- [x] Documentation in README, AGENTS.md, and this specification.
+- [x] Check `main` protection: on 2026-12-14 the GitHub API showed the `Protect main` ruleset active on the default branch, without exceptions, with deletion and force pushes blocked, a required pull request (0 approvals, resolved conversations), and the required `Build and test (JDK 25)` check with the branch up to date.
+- [x] Verify CI execution in GitHub Actions with the new step: 10 out of 10 checks and 405 tests in pull request #8.
+- [ ] Verify the first Dependabot run (as of 2026-12-14 it had not opened any pull request).
 
-**Fuera de alcance:** actualizaciones de dependencias Maven, fusión automática, cambios en la aplicación y publicación de 0.1.0.
+**Out of scope:** Maven dependency updates, automatic merging, application changes, and publication of 0.1.0.
 
-### 11.16. Inicio de la versión de desarrollo 0.2.0
+### 11.16. Start of development version 0.2.0
 
-**Objetivo:** preparar el repositorio para el siguiente ciclo de desarrollo después de publicar 0.1.0, sin cambiar la aplicación, los workflows, la etiqueta `v0.1.0` ni su GitHub Release.
+**Objective:** prepare the repository for the next development cycle after publishing 0.1.0, without changing the application, workflows, `v0.1.0` tag, or its GitHub Release.
 
-**Tareas:**
+**Tasks:**
 
-- [x] Versión del POM `0.2.0-SNAPSHOT`, sin cambios de dependencias ni plugins.
-- [x] `CHANGELOG.md`: las entradas de Dependabot y de las notas de versión de desarrollo, ya incluidas en 0.1.0, pasan a su entrada; `Unreleased` queda vacía y su enlace compara `v0.1.0` con `HEAD`.
-- [x] README y AGENTS.md: archivos de las compilaciones de desarrollo (`0.2.0-SNAPSHOT`, `0.2.0~SNAPSHOT`) y ejemplos del procedimiento de publicación para la próxima versión; las instrucciones de descarga siguen describiendo la versión publicada 0.1.0.
+- [x] POM version `0.2.0-SNAPSHOT`, without dependency or plugin changes.
+- [x] `CHANGELOG.md`: Dependabot and development release-note entries, already included in 0.1.0, move to its entry; `Unreleased` is empty and its link compares `v0.1.0` with `HEAD`.
+- [x] README and AGENTS.md: development build files (`0.2.0-SNAPSHOT`, `0.2.0~SNAPSHOT`) and release procedure examples for the next version; download instructions continue to describe the published version 0.1.0.
 
-El contenido de la versión 0.2.0 no está definido: cualquier funcionalidad nueva requiere una solicitud explícita del usuario (sección 12).
+The contents of version 0.2.0 are not defined: any new functionality requires an explicit user request (section 12).
 
-## 12. Evolución posible (no comprometida)
+## 12. Possible future enhancements (not committed)
 
-- Vista anual de doce meses.
-- Indicador de la próxima semana presencial y cuenta regresiva.
-- Selector directo de mes y año.
-- Exportación a PDF o ICS.
-- Temas adicionales, detección del tema del sistema y colores personalizados.
-- Preferencias adicionales (tamaño o posición de ventana, último mes visitado) en el archivo local existente.
-- Excepciones por feriados, vacaciones o cambios de ciclo a partir de una fecha determinada.
+- Annual view of twelve months.
+- Indicator of the next on-site week and countdown.
+- Direct month and year selector.
+- Export to PDF or ICS.
+- Additional themes, system theme detection, and custom colors.
+- Additional preferences (window size or position, last visited month) in the existing local file.
+- Exceptions for holidays, vacations, or cycle changes from a specified date.
 
-Ninguna de estas mejoras debe añadirse de forma automática al MVP.
+None of these enhancements must be added automatically to the MVP.
