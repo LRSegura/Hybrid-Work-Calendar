@@ -6,7 +6,7 @@
 <h1 align="center">Hybrid Work Calendar</h1>
 
 <p align="center">
-  An open-source Java Swing desktop application for visualizing and managing recurring hybrid work schedules.
+  An open-source Java Swing desktop application for visualizing recurring hybrid work schedules.
 </p>
 
 <p align="center">
@@ -25,15 +25,13 @@ accounts or synchronization.
 
 ## Download and install
 
-Every version is published on the
-[Releases page](https://github.com/LRSegura/Hybrid-Work-Calendar/releases) with these files
-(`0.1.0` and `amd64`, x86-64, stand for the version and the architecture):
+The current public release is [0.1.0](https://github.com/LRSegura/Hybrid-Work-Calendar/releases/tag/v0.1.0), published on 2026-12-14. The source branch for the next development cycle uses `0.2.0-SNAPSHOT`; it is not a published release. The public release provides these files:
 
 | File | For |
 | --- | --- |
 | `hybrid-work-calendar_0.1.0_amd64.deb` | Ubuntu, Debian and other Debian-based distributions. Includes its own Java runtime. |
-| `hybrid-work-calendar_0.1.0_linux_amd64.tar.gz` | Any Linux distribution, without installation. Includes its own Java runtime. |
-| `hybrid-work-calendar-0.1.0.jar` | Any system with Java 25 (Windows and macOS included, untested). |
+| `hybrid-work-calendar_0.1.0_linux_amd64.tar.gz` | Compatible x86-64 Linux distributions, without installation. Includes its own Java runtime; system libraries and a graphical desktop are still required. |
+| `hybrid-work-calendar-0.1.0.jar` | A graphical desktop with Java 25 or newer (Linux verified; Windows and macOS untested). |
 | `SHA256SUMS` | SHA-256 checksums of the three files above. |
 
 The [changelog](CHANGELOG.md) lists the changes of every version.
@@ -86,14 +84,14 @@ java -jar hybrid-work-calendar-0.1.0.jar
 
 To build from source and run the JAR:
 
-- JDK 25 (check with `java -version` and `mvn -version`)
+- JDK 25 or newer (compilation target and CI version: Java 25; check with `java -version` and `mvn -version`)
 - Maven 3.9 or newer, to build
 - A graphical desktop to run the application (verified on Linux; the code uses only portable Java
   APIs, but Windows and macOS have not been tested)
 
 The only runtime dependency is [FlatLaf](https://www.formdev.com/flatlaf/) 3.8, which gives the
 interface its look; the build bundles it into the executable JAR, so running the application needs
-only the JDK. JUnit is used for tests only.
+only a compatible Java runtime and a graphical desktop. JUnit Jupiter (JUnit BOM 6.1.3) is used for tests only.
 
 To use the application without Java or Maven, download the Debian package or the portable Linux
 archive instead; see [Download and install](#download-and-install).
@@ -119,8 +117,7 @@ mvn clean test
 ```
 
 The [CI workflow](#continuous-integration) runs exactly the same build,
-`mvn --batch-mode --no-transfer-progress clean verify`, so it runs the same checks as a local
-build.
+`mvn --batch-mode --no-transfer-progress clean verify`, and also runs the Bash release-notes regression checks separately. To reproduce those checks locally, run `packaging/release/test-release-notes.sh`.
 
 ## Run
 
@@ -303,8 +300,8 @@ XWayland, so the same X11 window class applies.
 | Platform | Status |
 | --- | --- |
 | Ubuntu and Debian-based distributions, x86-64, GNOME | Supported. Built, installed, reinstalled and removed on Ubuntu 26.04 (GNOME on Wayland); other releases and desktops are expected to work but have not been tested |
-| Other Linux distributions | The application image should work; no package format is provided |
-| Windows, macOS | Not packaged yet; run the JAR with JDK 25 |
+| Other Linux distributions | The application image is expected to work on compatible systems of the matching architecture; not independently verified; no other package format is provided |
+| Windows, macOS | Not packaged or tested yet; the JAR is intended to run with Java 25 or newer |
 
 ## Continuous integration
 
@@ -390,8 +387,7 @@ On the tagged commit, it:
    Debian package, collects the executable JAR and writes `SHA256SUMS`
    (`packaging/release/build-release-assets.sh`, which runs the scripts of `packaging/linux/` and
    copies each result out of `target/` before the next `mvn clean` removes it);
-4. checks the four files: names, checksums, the launcher, Java runtime, icon, JAR and desktop entry
-   in both packages, and that the package scripts never touch the user configuration
+4. checks the four files: names, checksums, the launcher, Java runtime, icon and JAR in both native distributions, the desktop entry in the Debian package, and that the Debian maintainer scripts contain no references to the user configuration or home directories
    (`packaging/release/verify-release-assets.sh`);
 5. creates the GitHub Release `v<version>` as a draft with the four files and a description made from
    the changelog entry and download, installation and verification instructions
@@ -454,7 +450,7 @@ Only a maintainer releases, by hand, in this order:
 4. Follow the run in **Actions → Release**. When it succeeds, the release is on the Releases page;
    download its files and check them with `SHA256SUMS`.
 5. Start the next development version: on a new branch, set `pom.xml` to the next SNAPSHOT (for
-   example `0.3.0-SNAPSHOT`), keep an empty **Unreleased** section in `CHANGELOG.md`, and merge it.
+   example `0.3.0-SNAPSHOT`), keep an empty **Unreleased** section in `CHANGELOG.md`, update its comparison link to the latest published tag, and update development-version examples in the documentation. Merge through a pull request.
 
 If the release workflow rejects the tag (wrong version, SNAPSHOT, missing changelog entry), nothing
 was published: delete the tag (`git push --delete origin v0.2.0` and `git tag -d v0.2.0`), fix the
@@ -620,7 +616,7 @@ progress.
 .github/
 ├── dependabot.yml       Weekly pull requests that update the GitHub Actions
 └── workflows/
-    ├── ci.yml           Builds and tests every push and pull request
+    ├── ci.yml           Builds and tests main/feature pushes, PRs to main and manual runs
     └── release.yml      Builds, checks and publishes a release when a version tag is pushed
 
 packaging/release/
@@ -638,7 +634,7 @@ packaging/linux/
 └── hybrid-work-calendar.desktop.template  Desktop entry template used by jpackage
 
 src/main/java/com/github/lrsegura/hybridworkcalendar/
-├── Main.java    Entry point; opens the window on the Event Dispatch Thread
+├── Main.java    Entry point; loads configuration off the EDT, then installs the theme and opens the window on the EDT
 ├── domain/      Cycle calculation and month dates, without Swing or file I/O
 ├── config/      The configuration file (ApplicationConfigStore) and the saved theme
 │                (ThemePreference), without Swing
@@ -659,8 +655,7 @@ writes files), `ApplicationTheme` links each saved `ThemePreference` to its Flat
 and `MainMenuBar` holds the View → Appearance menu. The theme files are unrelated to the user
 configuration file.
 
-`CHANGELOG.md` lists the changes of every version. `SPECIFICATION.md` describes the requirements and
-`AGENTS.md` the development conventions.
+[`CHANGELOG.md`](CHANGELOG.md) lists the changes of every version. [`SPECIFICATION.md`](SPECIFICATION.md) describes the requirements, current architecture, and completed development phases; [`AGENTS.md`](AGENTS.md) defines the development conventions and constraints. All three project documents are maintained in English.
 
 ## Application icon
 
