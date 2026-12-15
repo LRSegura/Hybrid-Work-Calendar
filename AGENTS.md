@@ -25,13 +25,13 @@ If an explicit user instruction changes a requirement, update the affected docum
 
 ## 4. Technology stack and constraints
 
-- Java 25 LTS as the target version and runtime requirement; use `maven.compiler.release=25`.
+- Java 25 LTS as the compilation target and minimum runtime version; use `maven.compiler.release=25`. The Maven Enforcer rules require JDK 25 or newer and Maven 3.9.0 or newer; CI uses JDK 25.
 - Swing and AWT for the graphical user interface.
 - `java.time` for dates and the work cycle.
 - Maven as the build tool, with JAR packaging. Respect the existing namespace.
 - Public repository under the MIT license; retain `LICENSE` and include license metadata in the POM.
-- JUnit Jupiter is permitted only as a test dependency.
-- FlatLaf (`com.formdev:flatlaf`) is the only permitted runtime dependency, authorized by the user after the MVP for appearance (FlatLaf Light and FlatLaf Dark themes, packaged in a self-contained JAR with Maven Shade). Do not add other external runtime dependencies.
+- JUnit Jupiter is a test-only dependency (JUnit BOM 6.1.3 in the current POM). Surefire runs all Java tests headlessly.
+- FlatLaf (`com.formdev:flatlaf`, currently 3.8) is the only permitted runtime dependency, authorized by the user after the MVP for appearance (FlatLaf Light and FlatLaf Dark themes, packaged in a self-contained JAR with Maven Shade). Do not add other external runtime dependencies.
 - Do not use Spring Boot, Quarkus, JavaFX, web frameworks, ORM, databases, or external services.
 - Persist only the valid cycle and selected theme in `~/.hybrid-work-calendar/config.properties`, using `java.util.Properties` and `java.nio.file`; do not use databases, object serialization, or `java.util.prefs.Preferences`.
 - Do not make network connections from the application.
@@ -45,7 +45,7 @@ Maintain a simple separation between the domain and the user interface:
 
 | Class | Responsibility |
 | --- | --- |
-| `Main` | Starts the application on the EDT. |
+| `Main` | Loads configuration once off the EDT, installs the saved theme on the EDT (Light fallback), then creates and displays the main window. |
 | `WorkMode` | Enum with `REMOTE` and `ON_SITE`. |
 | `WorkSchedule` | Immutable configuration and cycle calculation, without Swing/AWT dependencies. |
 | `CalendarMonth` | Dates of the visible month (42 dates, rows identified by their Sunday), without Swing or work modes. |
@@ -99,7 +99,7 @@ Do not duplicate the date classification algorithm in the UI. `CalendarPanel` mu
 ### Language and naming
 
 - Code, class, method, variable, package, enum, and Java file names in English.
-- All UI text in English, including buttons (`Generate`, `Reset`, `Today`), months, days, legends, tooltips, and messages; use `Locale.ENGLISH` and configure standard dialog localization when necessary.
+- All UI text in English, including buttons (`Generate`, `Reset`, `Today`), the `First on-site week` field, months, days, legends, tooltips, and messages; use `Locale.ENGLISH` and configure standard dialog localization when necessary. Maintain project documentation in English as well.
 - Classes and enums in `PascalCase`; methods and variables in `camelCase`; constants in `UPPER_SNAKE_CASE`; packages in lowercase.
 - Prefer descriptive names: `remoteWeeks`, `onSiteWeeks`, `referenceWeekStart`, `selectedWeekStart`, `hoveredWeekStart`, `visibleMonth`, `activeSchedule`.
 - Avoid obscure abbreviations, generic names, and accented characters in Java identifiers.
@@ -178,11 +178,11 @@ packaging/linux/build-deb.sh         # target/jpackage/deb/hybrid-work-calendar_
 
 The scripts use `jpackage` (without Maven plugins or `module-info.java`), run `mvn clean verify` before packaging, and place everything in `target/jpackage/`. Do not install packages or use `sudo` from an agent; the user performs installation. If the main class changes, review `StartupWMClass` (derived from it in `build-deb.sh`) and verify the actual `WM_CLASS` using `xprop`. Packaging must not modify users' configuration.
 
-Continuous integration and releases (requested by the user after the MVP): `.github/workflows/ci.yml` runs `mvn --batch-mode --no-transfer-progress clean verify` on every push and pull request; `.github/workflows/release.yml` publishes a release on GitHub Releases when a `v<MAJOR>.<MINOR>.<PATCH>` tag is pushed. To simulate a release without publishing:
+Continuous integration and releases (requested by the user after the MVP): `.github/workflows/ci.yml` runs the release-notes Bash regression checks and `mvn --batch-mode --no-transfer-progress clean verify` on pushes to `main` and `feature/**`, pull requests targeting `main`, and manual runs. `.github/workflows/release.yml` starts on pushed `v*` tags and publishes only if the tag is a valid `v<MAJOR>.<MINOR>.<PATCH>` matching a stable POM version, with a dated changelog entry, a tagged commit on `main`, and successful checks. Manual runs and qualifying pull requests are dry runs that never publish. To simulate a release without publishing:
 
 ```bash
 packaging/release/build-release-assets.sh                     # dist/: .deb, .tar.gz, JAR and SHA256SUMS
-packaging/release/validate-release-version.sh v0.2.0 "$(packaging/release/project-version.sh)"
+packaging/release/validate-release-version.sh v0.2.0 "$(packaging/release/project-version.sh)" # expected to fail while SNAPSHOT
 ```
 
 The version in `pom.xml` is the single source of version information (`X.Y.Z-SNAPSHOT` between releases). Version 0.1.0, the first public release with the complete MVP, was published on 2026-12-14 (tag `v0.1.0`); the current development version is `0.2.0-SNAPSHOT`. Published releases and their tags are not modified. An agent does not create or push tags, publish releases, change the POM or `CHANGELOG.md` version without explicit instruction, or add write permissions outside the `publish` job. Keep actions pinned to commit SHAs with their version in a comment. Record relevant changes in the `Unreleased` section of `CHANGELOG.md`.
@@ -193,7 +193,7 @@ Dependabot (`.github/dependabot.yml`) updates only GitHub Actions every Monday a
 
 Protection of `main` is a GitHub setting, not a repository setting. The recommended configuration is: required pull request with resolved conversations, required `Build and test (JDK 25)` check with the branch up to date, and no force pushes or deletion (see `README.md`). An agent does not modify it or claim it is configured without checking (for example, `gh api repos/LRSegura/Hybrid-Work-Calendar/rulesets`).
 
-Do not claim that tests pass, the application compiles, or the interface was verified without having run the corresponding checks. If the environment is headless, do not conceal that limitation: run pure domain tests and indicate which visual validations remain pending.
+Do not claim that tests pass, the application compiles, or the interface was verified without having run the corresponding checks. If the environment is headless, run the full headless Maven suite (including Swing component tests) and indicate which manual graphical validations remain pending.
 
 ## 10. Agent workflow
 
