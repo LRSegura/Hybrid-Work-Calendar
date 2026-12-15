@@ -1,6 +1,6 @@
 # Hybrid Work Calendar — Especificación funcional y técnica
 
-- **Estado:** especificación revisada del MVP.
+- **Estado:** MVP completado (fases 1 a 8) y publicado como versión 0.1.0 el 2026-12-14; desarrollo en curso en `0.2.0-SNAPSHOT`.
 - **Tipo de aplicación:** escritorio, Java Swing.
 - **Objetivo:** visualizar un calendario de trabajo híbrido a partir de un ciclo configurable de semanas presenciales y remotas.
 - **Persistencia:** archivo local de propiedades; sin base de datos.
@@ -757,6 +757,8 @@ Este plan organiza los requisitos ya definidos; no introduce nuevas funcionalida
 
 **Criterios de aceptación:** se cumplen todos los criterios de la sección 10; las pruebas automatizadas pasan; las comprobaciones visuales se han realizado o están claramente identificadas como pendientes. No declarar el MVP completamente validado mientras existan comprobaciones obligatorias pendientes o defectos que incumplan los requisitos.
 
+**Estado:** completada. El MVP, junto con las iteraciones posteriores de las secciones 11.10 a 11.15, se publicó como versión 0.1.0 (sección 11.14).
+
 ### 11.9. Flujo de trabajo y control de avance
 
 Aplicar estas reglas junto con `AGENTS.md`:
@@ -853,7 +855,7 @@ Una fase se considera cerrada cuando sus entregables y criterios se cumplen y el
 - [x] `CHANGELOG.md` y documentación en el README (CI, automatización, versionado, compilación local, descarga, instalación, archivo portable, JAR, sumas de verificación y procedimiento de publicación).
 - [x] Validaciones locales: build, rechazo por etiqueta distinta, SNAPSHOT y etiquetas mal formadas, archivos y sumas de una versión 0.1.0 simulada, fallo del empaquetado, conservación de los archivos y fallo del build ante una prueba fallida.
 - [x] Verificar la ejecución de CI y del simulacro de release en GitHub Actions: CI en push y en el pull request #7, y simulacro del pull request #7 (archivos generados y verificados en el runner, publicación omitida). Para ello, el runner instala las fuentes DejaVu, Maven reintenta las descargas limitadas por Maven Central (HTTP 429) y los spinners toman la altura común de los controles con cualquier fuente.
-- [ ] Primera versión `v0.1.0` (la crea manualmente el responsable del proyecto).
+- [x] Primera versión `v0.1.0`, creada manualmente por el responsable del proyecto: etiqueta `v0.1.0` sobre el commit de `main` que fija la versión 0.1.0, workflow de release completado y GitHub Release publicada el 2026-12-14 con el `.deb`, el `.tar.gz`, el JAR y `SHA256SUMS`.
 
 **Fuera de alcance:** incrementos automáticos de versión, bots de release, versiones preliminares (`-rc`), firma de archivos, publicación en repositorios APT, instaladores de Windows y macOS.
 
@@ -874,9 +876,22 @@ Una fase se considera cerrada cuando sus entregables y criterios se cumplen y el
 - [x] Configuración de Dependabot para GitHub Actions.
 - [x] Documentación en README, AGENTS.md y esta especificación.
 - [x] Comprobar la protección de `main`: el 2026-12-14 la API de GitHub mostraba activo el ruleset `Protect main` sobre la rama por defecto, sin excepciones, con borrado y force push bloqueados, pull request obligatorio (0 aprobaciones, conversaciones resueltas) y el check `Build and test (JDK 25)` obligatorio con la rama actualizada.
-- [ ] Verificar en GitHub Actions la ejecución de CI con el nuevo paso y la primera ejecución de Dependabot.
+- [x] Verificar en GitHub Actions la ejecución de CI con el nuevo paso: 10 de 10 comprobaciones y 405 pruebas en el pull request #8.
+- [ ] Verificar la primera ejecución de Dependabot (hasta el 2026-12-14 no había abierto ningún pull request).
 
 **Fuera de alcance:** actualizaciones de dependencias Maven, fusión automática, cambios en la aplicación y publicación de 0.1.0.
+
+### 11.16. Inicio de la versión de desarrollo 0.2.0
+
+**Objetivo:** preparar el repositorio para el siguiente ciclo de desarrollo después de publicar 0.1.0, sin cambiar la aplicación, los workflows, la etiqueta `v0.1.0` ni su GitHub Release.
+
+**Tareas:**
+
+- [x] Versión del POM `0.2.0-SNAPSHOT`, sin cambios de dependencias ni plugins.
+- [x] `CHANGELOG.md`: las entradas de Dependabot y de las notas de versión de desarrollo, ya incluidas en 0.1.0, pasan a su entrada; `Unreleased` queda vacía y su enlace compara `v0.1.0` con `HEAD`.
+- [x] README y AGENTS.md: archivos de las compilaciones de desarrollo (`0.2.0-SNAPSHOT`, `0.2.0~SNAPSHOT`) y ejemplos del procedimiento de publicación para la próxima versión; las instrucciones de descarga siguen describiendo la versión publicada 0.1.0.
+
+El contenido de la versión 0.2.0 no está definido: cualquier funcionalidad nueva requiere una solicitud explícita del usuario (sección 12).
 
 ## 12. Evolución posible (no comprometida)
 

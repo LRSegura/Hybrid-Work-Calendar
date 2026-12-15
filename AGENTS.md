@@ -164,7 +164,7 @@ mvn clean package
 Si existe Maven Wrapper, preferir `./mvnw` en lugar de `mvn`. `mvn clean package` genera un JAR ejecutable autocontenido con Maven Shade, que incluye FlatLaf:
 
 ```bash
-java -jar target/hybrid-work-calendar-0.1.0-SNAPSHOT.jar
+java -jar target/hybrid-work-calendar-0.2.0-SNAPSHOT.jar
 ```
 
 Para ejecutar desde las clases compiladas, FlatLaf debe estar en el classpath (ver el comando en `README.md`). Mantener documentado en `README.md` el comando real de ejecución si cambia el empaquetado.
@@ -182,10 +182,10 @@ Integración continua y versiones (solicitadas por el usuario después del MVP):
 
 ```bash
 packaging/release/build-release-assets.sh                     # dist/: .deb, .tar.gz, JAR y SHA256SUMS
-packaging/release/validate-release-version.sh v0.1.0 "$(packaging/release/project-version.sh)"
+packaging/release/validate-release-version.sh v0.2.0 "$(packaging/release/project-version.sh)"
 ```
 
-La versión de `pom.xml` es la única fuente de versión (`X.Y.Z-SNAPSHOT` entre versiones). Un agente no crea ni empuja etiquetas, no publica versiones, no cambia la versión del POM ni la de `CHANGELOG.md` salvo instrucción explícita, y no añade permisos de escritura fuera del job `publish`. Mantener las acciones fijadas por SHA de commit con su versión en un comentario. Registrar los cambios relevantes en la sección `Unreleased` de `CHANGELOG.md`.
+La versión de `pom.xml` es la única fuente de versión (`X.Y.Z-SNAPSHOT` entre versiones). La versión 0.1.0, primera versión pública con el MVP completo, se publicó el 2026-12-14 (etiqueta `v0.1.0`); la versión de desarrollo actual es `0.2.0-SNAPSHOT`. Las versiones publicadas y sus etiquetas no se modifican. Un agente no crea ni empuja etiquetas, no publica versiones, no cambia la versión del POM ni la de `CHANGELOG.md` salvo instrucción explícita, y no añade permisos de escritura fuera del job `publish`. Mantener las acciones fijadas por SHA de commit con su versión en un comentario. Registrar los cambios relevantes en la sección `Unreleased` de `CHANGELOG.md`.
 
 Las notas de versión (`packaging/release/release-notes.sh`) toman los cambios de `CHANGELOG.md`: para una versión SNAPSHOT, de la entrada de su versión o de `Unreleased`, y si ninguna documenta cambios generan `No changes documented yet. This is a development build.`; una versión estable sin cambios en su propia entrada debe seguir fallando. Al modificar el script, ejecutar `packaging/release/test-release-notes.sh` (solo Bash; CI lo ejecuta dentro del job `Build and test (JDK 25)`) y ampliar sus casos si cambia el comportamiento.
 
