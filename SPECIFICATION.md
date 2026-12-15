@@ -4,7 +4,7 @@
 - **Application type:** desktop, Java Swing.
 - **Objective:** visualize a hybrid work calendar based on a configurable cycle of on-site and remote weeks.
 - **Persistence:** local properties file; no database.
-- **Java:** 25 LTS.
+- **Java:** 25 LTS compilation target and minimum runtime; build requires JDK 25 or newer and Maven 3.9.0 or newer.
 - **License:** MIT; public repository.
 
 > Visual details and helper class names are proposals subject to revision. The dates in the examples are illustrative and do not necessarily represent the user's actual work schedule.
@@ -71,7 +71,7 @@ The **3×1** notation uses the remote × on-site order. Chronologically, the cyc
 | --- | --- | --- | --- |
 | `Remote weeks` | `JSpinner` | 3 | Integer between 1 and 52. |
 | `On-site weeks` | `JSpinner` | 1 | Integer between 1 and 52. |
-| `Selected week` | Calendar row selection and non-editable range label | None | Sunday of the first on-site week. |
+| `First on-site week` | Calendar row selection and read-only range field | `Click a week in the calendar` | Sunday of the first on-site week. |
 
 Remove the date text field and any DatePicker used to choose the reference. Do not allow selection of individual days. Display the selected range in English (for example, `Dec 13 – Dec 19, 2026`). Past or future weeks and weeks spanning two months or years can be selected.
 
@@ -98,15 +98,15 @@ If there is no selection, disable `Generate` or display a clear validation messa
 
 ### RF-05. Visual identification
 
-- `Remote`: soft green (proposed `#DAEDE0`). `On-site`: soft orange (proposed `#FFE0B2`). Monday through Friday only.
-- Without an active cycle: neutral background. `Non-working days`: neutral gray background (proposed `#E9E9E9`).
+- `Remote`: soft green (`#DDF2E4` in Light, `#233E34` in Dark). `On-site`: soft orange/amber (`#FFE7C2` in Light, `#503C26` in Dark). Monday through Friday only; working-day cells also show the work-mode text when a cycle is active.
+- Without an active cycle: neutral working-day background (`#FFFFFF` in Light, `#282E38` in Dark). `Non-working days`: neutral gray background (`#EDF0F3` in Light, `#21262E` in Dark).
 - Current day: border or indicator independent of the work mode, including on weekends.
 - Permanent legend in English; tooltip or textual description of work mode to avoid relying on color alone. Weekends are described as `Non-working day`.
 - Hover: when entering any cell or child component of a row, subtly highlight all seven cells as a unit. Moving the cursor within the same row must not cause flickering. Restore the previous appearance on exit.
-- Selection: clicking anywhere in a row replaces the previous selection with that week and keeps it highlighted after the cursor leaves. Use a continuous border or a subtle blue tint distinct from hover (proposals: hover `#E5EDF6`, selection `#A9C4E8`). Do not permanently replace work-mode colors or turn weekends into working days. Prefer borders or subtle overlays and preserve contrast.
+- Selection: clicking anywhere in a row replaces the previous selection with that week and keeps it highlighted after the cursor leaves. Use a continuous blue outline and subtle translucent tint distinct from hover. In the current theme resources, selection/hover use 4%/8% accent overlays in Light and 6%/10% selection-color overlays in Dark. Do not permanently replace work-mode colors or turn weekends into working days. Prefer borders or subtle overlays and preserve contrast.
 - Selection and hover are independent states: hover never clears selection. Only one week can be selected; selecting both rows is not required for 2×2.
 - Provide keyboard selection (for example, arrow keys between rows and Enter/Space to select), with a focus indicator. Keep dates, work mode, current day, selection, and hover distinguishable.
-- The proposed colors correspond to the light theme. The dark theme (RF-09) preserves the same meaning using dark, muted versions: green for `Remote`, orange or amber for `On-site`, gray for `Non-working days`, a light blue outline for selection, and light red for the current day.
+- Both themes preserve the same semantic colors: green for `Remote`, orange or amber for `On-site`, gray for `Non-working days`, blue selection outline, and red today outline (lighter outlines in Dark). The theme property files are the source of actual color values.
 
 ### RF-06. Navigation
 
@@ -116,7 +116,7 @@ If there is no selection, disable `Generate` or display a clear validation messa
 | `Today` | Return to the current month. |
 | Month indicator | English name, for example `January 2027`. |
 
-Navigation does not modify the spinners, pending selection, active cycle, or file. Identify selection by `LocalDate`, not row index; restore its highlight when it becomes visible again. If the week is not visible, retain its range in the `Selected week` label. Clear hover when rebuilding the view.
+Navigation does not modify the spinners, pending selection, active cycle, or file. Identify selection by `LocalDate`, not row index; restore its highlight when it becomes visible again. If the week is not visible, retain its range in the `First on-site week` field. Clear hover when rebuilding the view.
 
 ### RF-07. Reset configuration
 
@@ -250,7 +250,7 @@ Same illustrative reference; selecting a single row starts two consecutive on-si
 +-----------------------------------------------------------------------+
 | Hybrid Work Calendar                                                  |
 | Remote weeks [ 3 ]   On-site weeks [ 1 ]     [Generate] [Reset]       |
-| Selected week: Jan 10 – Jan 16, 2027                                  |
+| First on-site week: Jan 10 – Jan 16, 2027                                  |
 +-----------------------------------------------------------------------+
 | [<]                       January 2027                    [>] [Today] |
 +---------+---------+---------+---------+---------+---------+-----------+
@@ -264,24 +264,24 @@ Same illustrative reference; selecting a single row starts two consecutive on-si
 |  (31)   |    1    |    2    |    3    |    4    |    5    |    (6)    |
 +---------+---------+---------+---------+---------+---------+-----------+
 | Remote [green]  On-site [orange]  Non-working days [gray]             |
-| Active cycle: 3 remote weeks + 1 on-site week                         |
+| Active: 3 remote + 1 on-site                                           |
 +-----------------------------------------------------------------------+
 ```
 
-Parentheses indicate non-working days in this sketch, not a mandatory format. The selected row has a persistent highlight; another row may have a hover highlight. The grid expands in both dimensions.
+This is a conceptual sketch, not a screenshot or an exact layout contract. The current UI has a native title bar, View → Appearance menu, wrapping input fields, an active-cycle summary above the action buttons, a status area below the fields, a month toolbar, and a footer legend. Parentheses indicate non-working days in this sketch, not a mandatory format. The selected row has a persistent highlight; another row may have a hover highlight. The grid expands in both dimensions.
 
 ### 6.2. Components and layouts
 
 | Element | Component or strategy |
 | --- | --- |
 | Main window | `JFrame` with `BorderLayout`. |
-| Configuration area | `JPanel` with `FlowLayout`, `GridBagLayout`, or another suitable standard layout. |
-| Navigation | `JPanel`, `JButton`, `JLabel`. |
+| Configuration area | `JPanel` using `BorderLayout` and a custom `WrapLayout` for input fields. |
+| Navigation | `JPanel` with `GridBagLayout`, nested panels, arrow buttons, month label, and `Today`. |
 | Day headers | Separate panel with `GridLayout(1, 7)`. |
 | Date grid | `JPanel` with `GridLayout(6, 7, 4, 4)`. |
-| Individual cell | `JPanel` with `JLabel`, border, and background according to work mode. |
-| Legend and status | `JPanel` with labels and color swatches. |
-| Validation | Status label or `JOptionPane` associated with the window. |
+| Individual cell | `DayCell` (`JPanel`) with separate day and work-mode labels, border, and background according to work mode. |
+| Legend and status | Footer with labels and color swatches; status text area below configuration fields. |
+| Validation | Status area for input and persistence messages; dialogs for appearance installation failures. |
 
 Use layout managers rather than absolute positioning. As a proposal, start with a preferred size of approximately 1000×720 pixels and a minimum that prevents controls from being hidden; exact sizes can be adjusted during visual testing. The implementation uses 1000×760 as the initial size and 720×560 as the minimum, scaled by FlatLaf and constrained to the screen; as of RF-09, the minimum includes the menu bar height (720×585 at 100%) so that the calendar retains space for its six weeks.
 
@@ -307,19 +307,19 @@ The cell must determine whether it belongs to the visible month by comparing `Ye
 
 ### 7.1. Technologies and initial decisions
 
-- Java 25 LTS as the target version and runtime requirement.
+- Java 25 LTS as the compilation target and minimum runtime version; JDK 25 or newer for builds, with JDK 25 used by CI.
 - Java Swing and AWT (`java.desktop`) for the UI.
 - `java.time` API for dates and calendar calculations.
-- Maven with standard structure, JAR packaging, and `maven.compiler.release=25`.
+- Maven 3.9.0 or newer with standard structure, JAR packaging, and `maven.compiler.release=25`.
 - Public repository under the MIT license; retain `LICENSE` and include its metadata in the POM.
-- JUnit Jupiter as an optional test-only dependency; recommended for running tests through Maven.
-- FlatLaf (`com.formdev:flatlaf`, Apache 2.0) as the only runtime dependency, with FlatLaf Light and FlatLaf Dark themes (RF-09), by the user's explicit decision after the MVP. It is included in a self-contained executable JAR using Maven Shade. Do not introduce other external runtime dependencies.
+- JUnit Jupiter as a test-only dependency (JUnit BOM 6.1.3); Maven Surefire runs the Java tests headlessly.
+- FlatLaf (`com.formdev:flatlaf`, version 3.8, Apache 2.0) as the only runtime dependency, with FlatLaf Light and FlatLaf Dark themes (RF-09), by the user's explicit decision after the MVP. It is included in a self-contained executable JAR using Maven Shade. Do not introduce other external runtime dependencies.
 - No Spring, Quarkus, ORM, external dependency injection, or distributed architecture.
 - A small monolithic desktop application, modularized by packages.
 
 First review the POM and existing repository structure.
 
-### 7.2. Proposed organization
+### 7.2. Current repository organization
 
 ```text
 hybrid-work-calendar/
@@ -330,6 +330,9 @@ hybrid-work-calendar/
 ├── LICENSE
 ├── pom.xml
 ├── .gitignore
+├── .mvn/
+│   ├── jvm.config
+│   └── maven.config
 ├── .github/
 │   ├── dependabot.yml
 │   └── workflows/
@@ -416,13 +419,13 @@ hybrid-work-calendar/
 
 Classes in `ui` other than `Appearance`, `MainFrame`, `MainPanel`, and `CalendarPanel` are presentation helpers and are declared with package visibility.
 
-`Appearance` registers resources from `ui/theme` as a source of FlatLaf defaults and installs the light theme on the EDT before creating the window; it is the only class that installs a look and feel. `FlatLaf.properties` contains radii, sizes, typography, and style classes shared by all themes; `FlatLightLaf.properties` and `FlatDarkLaf.properties` define the same `HybridWorkCalendar.*` keys with each theme's colors. `ApplicationTheme` enumerates the themes. `CalendarStyle` retains only the keys, reads values through `UIManager` when needed, and does not store colors in static fields. These resources are independent of the user's configuration file.
+`Appearance` registers resources from `ui/theme` as a source of FlatLaf defaults and installs the saved theme on the EDT before creating the window, falling back to Light if needed; it is the only class that installs a look and feel. `FlatLaf.properties` contains radii, sizes, typography, and style classes shared by all themes; `FlatLightLaf.properties` and `FlatDarkLaf.properties` define the same `HybridWorkCalendar.*` keys with each theme's colors. `ApplicationTheme` enumerates the themes. `CalendarStyle` retains only the keys, reads values through `UIManager` when needed, and does not store colors in static fields. These resources are independent of the user's configuration file.
 
 Runtime theme switching: `Appearance.changeTheme` ignores the active theme; installs and validates the requested theme; updates delegates in all windows using `FlatLaf.updateUI()`; and performs an application presentation refresh (`MainPanel.refreshTheme()`, which refreshes cells, day names, the legend, icons, the cycle indicator, the status message according to severity, and font-measured sizes). The refresh does not call `showMonth()`, execute actions, read or write files, or change window size. If installation fails, reinstall the previous theme and refresh with it. Colors and margins set by the application are not `UIResource` objects because Swing replaces such values when updating delegates.
 
 Application icon: `app-icon.svg` is the primary vector source (256-unit grid) and `app-icon-16.svg` is its simplified version for 16 × 16 pixels. PNGs from 16 to 512 pixels are generated from these sources using librsvg (`rsvg-convert`) and included in the repository and JAR; SVG is not rendered and images are not scaled at runtime. `ApplicationIcons` loads them from the classpath with `ImageIO`, and `MainFrame` passes them to `Window#setIconImages` before becoming visible so the operating system can choose the size. A missing or unreadable file is logged as a warning and skipped; if none is available, the platform's default icon is retained. The icon is the same in both themes, and switching themes neither modifies nor reloads it.
 
-`com.github.lrsegura.hybridworkcalendar` is the proposed namespace in the Maven command; preserve the actual repository namespace if it differs. Do not use default packages in a new implementation.
+`com.github.lrsegura.hybridworkcalendar` is the current Java package namespace; Maven coordinates are `com.github.lrsegura:hybrid-work-calendar`. Preserve the namespace. Do not use default packages in a new implementation.
 
 ### 7.3. Class responsibilities
 
@@ -490,24 +493,29 @@ Main -- loaded configuration --> MainFrame / MainPanel
 
 ### 7.5. Event Dispatch Thread (EDT)
 
-Create and display the UI using `SwingUtilities.invokeLater` or `EventQueue.invokeLater`.
+Create and display the UI using `SwingUtilities.invokeLater` or `EventQueue.invokeLater`. The current startup flow (simplified from `Main.main`, omitting logging and failure handling) is:
 
 ```java
 public static void main(String[] args) {
+    JComponent.setDefaultLocale(Locale.ENGLISH);
+    ApplicationConfigStore configStore = new ApplicationConfigStore(
+            ApplicationConfigStore.defaultConfigFile());
+    ConfigLoadResult loaded = configStore.load();
     SwingUtilities.invokeLater(() -> {
-        MainFrame frame = new MainFrame();
+        Appearance.installAtStartup(loaded.startupTheme());
+        MainFrame frame = new MainFrame(configStore, loaded);
         frame.setVisible(true);
     });
 }
 ```
 
-All mutations of Swing components must occur on the EDT. Calculating 42 dates is lightweight and can be performed directly in event handlers. The calculation does not require `SwingWorker`; file reading and writing must run off the EDT, for example with `SwingWorker`, updating the UI on the EDT and avoiding concurrent saves.
+All mutations of Swing components must occur on the EDT. Calculating 42 dates is lightweight and can be performed directly in event handlers. The calculation does not require `SwingWorker`; file reading and writing must run off the EDT. The implementation loads configuration on the main thread at startup, then uses a single-thread executor owned by `MainFrame` for file operations and updates the UI on the EDT. Closing the window lets queued saves finish.
 
 ## 8. Non-functional requirements
 
 | ID | Requirement |
 | --- | --- |
-| RNF-01 | Run on a Linux desktop with a compatible JDK. Use portable APIs to facilitate execution on Windows and macOS; the latter platforms are not considered verified without testing. |
+| RNF-01 | Run on a Linux desktop with Java 25 or newer, or the private runtime bundled in the native Linux packages. Use portable APIs to facilitate execution on Windows and macOS; the latter platforms are not considered verified without testing. |
 | RNF-02 | Operate without Internet access once compiled and with runtime requirements available. |
 | RNF-03 | Navigate and redraw the calendar without perceptible freezes under normal conditions. |
 | RNF-04 | Use bounded memory: represent only the visible month (42 dates), not all possible years. |
@@ -580,15 +588,15 @@ Use temporary directories (JUnit `@TempDir`), never the actual home directory.
 - Resize/maximize; test `Today`, `Reset`, and restart after generating and after resetting.
 - Themes (RF-09): start in `Light`; switch to `Dark` and back several times; menu checkmarks; switch while viewing another month, with pending settings and a visible error; today and selected week overlapping; colors and legend; menus, tooltips, dialogs, and focus; initial, minimum, and maximized sizes; 100%, 125%, 150%, and 200% scales when available; `Generate` and `Reset` in both themes; execution from the JAR.
 
-Run pure tests in CI/headless environments; record pending visual verifications when no graphical environment is available.
+Run the full automated Maven suite in CI/headless environments, including headless Swing component tests; record pending manual visual verifications when no graphical environment is available.
 
 ### 9.5. Theme tests
 
 - Installation of both themes, resources present, identical keys in both color files, complete defaults, and a single source of values after repeated installations.
-- Switch themes and return to `Light` with light-theme values; active theme is a no-op; repeated changes are stable.
+- Switch themes and return to `Light` with light-theme values; selecting an active, already saved theme is a no-op; selecting an active theme whose save failed retries persistence; repeated changes are stable.
 - Contrast calculated with colors loaded from each theme according to RNF-09.
 - Cells, today's borders, day names, legend, arrows, cycle indicator, and messages adopt the new theme; geometry of all components is identical in both themes.
-- Preserve cycle, selection, month, focused week, spinners (including uncommitted text), message and severity, ongoing operations, and buttons; no file changes and no duplicate listeners. `Reset` does not change the theme. An operation that finishes after a change uses the active theme.
+- Preserve cycle, selection, month, focused week, spinners (including uncommitted text), message and severity, ongoing operations, and buttons; no cycle changes or duplicate listeners. As of RF-10, only the theme preference is written. `Reset` does not change the theme. An operation that finishes after a change uses the active theme.
 - A simulated installation failure restores the previous theme, its menu option, and state.
 
 ## 10. MVP acceptance criteria
@@ -607,7 +615,7 @@ Run pure tests in CI/headless environments; record pending visual verifications 
 
 ## 11. Incremental development plan
 
-The MVP will be developed in eight phases ordered by dependency. Each phase must produce a verifiable increment and keep the project buildable. Business logic will be implemented and tested before connecting it to Swing; persistence will be integrated once the interaction flow works in memory.
+The original MVP was developed in eight phases ordered by dependency. The completed phases below are retained as historical milestones; later iterations extend their initial scope. Each phase must produce a verifiable increment and keep the project buildable. Business logic will be implemented and tested before connecting it to Swing; persistence will be integrated once the interaction flow works in memory.
 
 This plan organizes the already defined requirements; it does not introduce new functionality or modify the acceptance criteria in section 10. Intermediate phases may lack features planned for later phases and do not constitute the finished MVP by themselves.
 
@@ -690,7 +698,7 @@ This plan organizes the already defined requirements; it does not introduce new 
 - [x] Implement subtle hover over all seven cells of a row and avoid flickering when moving between child components.
 - [x] Implement persistent single row selection using clicks and keyboard, with a style distinct from hover.
 - [x] Allow interaction from any cell in the row, including Saturday and Sunday, without changing their non-working status.
-- [x] Display `Selected week` and its range in English; identify selection using `LocalDate`, not row index.
+- [x] Display the selected week and its range in English (now labeled `First on-site week`); identify selection using `LocalDate`, not row index.
 - [x] Preserve selection during navigation; restore its highlight when returning to a view containing it and clear only hover when rebuilding the grid.
 - [x] Verify T21–T23 and keyboard navigation; automate state checks that can be isolated from Swing and perform visual checks manually.
 
@@ -774,7 +782,7 @@ A phase is considered closed when its deliverables and criteria are satisfied an
 
 ### 11.10. Post-MVP iteration — Light and dark theme support
 
-**Objective:** offer `Light` and `Dark` themes and switch between them at runtime without altering state or configuration (RF-09), as the foundation of a future preferences system.
+**Objective (historical, before RF-10):** offer `Light` and `Dark` themes and switch between them at runtime without altering state or cycle configuration (RF-09), as the foundation of a future preferences system.
 
 **Tasks:**
 
@@ -784,7 +792,7 @@ A phase is considered closed when its deliverables and criteria are satisfied an
 - [x] Stage 4: `View → Appearance` menu bar with mutually exclusive options synchronized with the installed theme; minimum window size includes menu bar height to avoid clipping the calendar.
 - [x] Stage 5: complete test suite, graphical verification of both themes, repeated changes, scales and sizes, executable JAR, and documentation.
 
-**Acceptance criteria:** starts with the existing light theme; both themes are selected through `View → Appearance` and switch without restarting; all components adopt the theme without residual colors; state and pending settings are preserved; `Reset` does not change the theme; switching does not modify the saved cycle; repeated changes are stable; both themes are usable at supported sizes; tests pass and the JAR works.
+**Acceptance criteria (at this iteration; startup now follows RF-10):** starts with the existing light theme; both themes are selected through `View → Appearance` and switch without restarting; all components adopt the theme without residual colors; state and pending settings are preserved; `Reset` does not change the theme; switching does not modify the saved cycle; repeated changes are stable; both themes are usable at supported sizes; tests pass and the JAR works.
 
 **Outside this iteration's scope:** persistence of the theme or other preferences, system theme detection, a `System` option, additional themes, theme editors, and preferences dialogs.
 
@@ -877,7 +885,7 @@ A phase is considered closed when its deliverables and criteria are satisfied an
 - [x] Documentation in README, AGENTS.md, and this specification.
 - [x] Check `main` protection: on 2026-12-14 the GitHub API showed the `Protect main` ruleset active on the default branch, without exceptions, with deletion and force pushes blocked, a required pull request (0 approvals, resolved conversations), and the required `Build and test (JDK 25)` check with the branch up to date.
 - [x] Verify CI execution in GitHub Actions with the new step: 10 out of 10 checks and 405 tests in pull request #8.
-- [ ] Verify the first Dependabot run (as of 2026-12-14 it had not opened any pull request).
+- [ ] Verify the first Dependabot run (as of 2026-12-14 no Dependabot pull request was present; this alone does not establish whether the scheduled check ran).
 
 **Out of scope:** Maven dependency updates, automatic merging, application changes, and publication of 0.1.0.
 
