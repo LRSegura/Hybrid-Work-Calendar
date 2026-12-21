@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -321,9 +322,18 @@ class WorkScheduleTest {
         @Test
         void exposesConfiguredValues() {
             assertAll(
+                    () -> assertEquals(ScheduleType.WEEKLY, THREE_BY_ONE.getType()),
                     () -> assertEquals(REFERENCE, THREE_BY_ONE.getReferenceWeekStart()),
                     () -> assertEquals(3, THREE_BY_ONE.getRemoteWeeks()),
                     () -> assertEquals(1, THREE_BY_ONE.getOnSiteWeeks()));
+        }
+
+        @Test
+        @DisplayName("A weekly cycle has no on-site day")
+        void weeklyCycleHasNoOnSiteDay() {
+            assertAll(
+                    () -> assertThrows(IllegalStateException.class, THREE_BY_ONE::getOnSiteDay),
+                    () -> assertThrows(IllegalStateException.class, THREE_BY_ONE::getReferenceOnSiteDate));
         }
 
         @Test
@@ -333,6 +343,223 @@ class WorkScheduleTest {
                     () -> assertEquals(new WorkSchedule(REFERENCE, 3, 1).hashCode(), THREE_BY_ONE.hashCode()),
                     () -> assertNotEquals(TWO_BY_TWO, THREE_BY_ONE),
                     () -> assertNotEquals(new WorkSchedule(REFERENCE.plusWeeks(1), 3, 1), THREE_BY_ONE));
+        }
+    }
+
+    @Nested
+    @DisplayName("One on-site day every four weeks")
+    class SingleDayEveryFourWeeks {
+
+        /** Worked example of the specification: the week of Sunday, November 29, 2026, and Wednesday. */
+        private static final LocalDate EXAMPLE_REFERENCE = LocalDate.of(2026, 11, 29);
+        private static final WorkSchedule WEDNESDAY = WorkSchedule.singleDayEveryFourWeeks(
+                EXAMPLE_REFERENCE, DayOfWeek.WEDNESDAY);
+
+        @ParameterizedTest(name = "Worked example: week of {0} has its on-site day on {1}")
+        @CsvSource({
+                "2026-11-29, 2026-12-02",
+                "2026-12-06, ",
+                "2026-12-13, ",
+                "2026-12-20, ",
+                "2026-12-27, 2026-12-30"
+        })
+        void matchesWorkedExample(LocalDate weekStart, LocalDate onSiteDate) {
+            for (int day = 1; day <= 5; day++) {
+                LocalDate date = weekStart.plusDays(day);
+                WorkMode expected = date.equals(onSiteDate) ? WorkMode.ON_SITE : WorkMode.REMOTE;
+                assertEquals(expected, WEDNESDAY.getWorkMode(date), () -> "Unexpected mode for " + date);
+            }
+        }
+
+        @ParameterizedTest(name = "{0} is ON_SITE, 28 days from the previous one")
+        @ValueSource(strings = {"2026-11-04", "2026-12-02", "2026-12-30", "2027-01-27", "2027-02-24"})
+        void onSiteDatesAreTwentyEightDaysApart(LocalDate date) {
+            assertAll(
+                    () -> assertEquals(WorkMode.ON_SITE, WEDNESDAY.getWorkMode(date)),
+                    () -> assertEquals(WorkMode.ON_SITE, WEDNESDAY.getWorkMode(date.plusDays(28))),
+                    () -> assertEquals(WorkMode.ON_SITE, WEDNESDAY.getWorkMode(date.minusDays(28))),
+                    () -> assertEquals(WorkMode.REMOTE, WEDNESDAY.getWorkMode(date.plusWeeks(1))),
+                    () -> assertEquals(WorkMode.REMOTE, WEDNESDAY.getWorkMode(date.minusWeeks(1))));
+        }
+
+        @Test
+        @DisplayName("December 2026 holds two on-site dates by design: the cycle does not follow calendar months")
+        void monthMayHoldTwoOnSiteDates() {
+            LocalDate first = LocalDate.of(2026, 12, 1);
+            long onSiteDates = first.datesUntil(first.plusMonths(1))
+                    .filter(date -> WEDNESDAY.getWorkMode(date) == WorkMode.ON_SITE).count();
+            assertEquals(2, onSiteDates);
+        }
+
+        @ParameterizedTest(name = "{0}: 1 on-site and 19 remote working days in every 28-day cycle")
+        @EnumSource(value = DayOfWeek.class, names = {"MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"})
+        void everyWorkingDayCanBeChosen(DayOfWeek onSiteDay) {
+            WorkSchedule schedule = WorkSchedule.singleDayEveryFourWeeks(EXAMPLE_REFERENCE, onSiteDay);
+            for (int cycle = -5; cycle <= 5; cycle++) {
+                LocalDate cycleStart = EXAMPLE_REFERENCE.plusWeeks(4L * cycle);
+                for (int week = 0; week < 4; week++) {
+                    LocalDate weekStart = cycleStart.plusWeeks(week);
+                    int onSite = 0;
+                    int remote = 0;
+                    for (int day = 1; day <= 5; day++) {
+                        LocalDate date = weekStart.plusDays(day);
+                        if (schedule.getWorkMode(date) == WorkMode.ON_SITE) {
+                            onSite++;
+                            assertEquals(onSiteDay, date.getDayOfWeek(), date::toString);
+                        } else {
+                            remote++;
+                        }
+                    }
+                    String context = onSiteDay + ", week of " + weekStart;
+                    assertEquals(week == 0 ? 1 : 0, onSite, context);
+                    assertEquals(week == 0 ? 4 : 5, remote, context);
+                }
+            }
+        }
+
+        @ParameterizedTest(name = "Week offset {0} is a recurrence week: {1}")
+        @CsvSource({
+                "-4, true", "-3, false", "-2, false", "-1, false", "0, true",
+                "1, false", "2, false", "3, false", "4, true", "5, false"
+        })
+        void classifiesWeeksAroundTheReference(int weekOffset, boolean recurrenceWeek) {
+            LocalDate wednesday = EXAMPLE_REFERENCE.plusWeeks(weekOffset).plusDays(3);
+            assertAll(
+                    () -> assertEquals(recurrenceWeek ? WorkMode.ON_SITE : WorkMode.REMOTE,
+                            WEDNESDAY.getWorkMode(wednesday)),
+                    () -> assertEquals(WorkMode.REMOTE, WEDNESDAY.getWorkMode(wednesday.minusDays(1))),
+                    () -> assertEquals(WorkMode.REMOTE, WEDNESDAY.getWorkMode(wednesday.plusDays(1))));
+        }
+
+        @Test
+        @DisplayName("Weekends are REMOTE in the domain; the calendar shows them neutral")
+        void weekendsAreRemote() {
+            assertAll(
+                    () -> assertEquals(WorkMode.REMOTE, WEDNESDAY.getWorkMode(EXAMPLE_REFERENCE)),
+                    () -> assertEquals(WorkMode.REMOTE, WEDNESDAY.getWorkMode(LocalDate.of(2026, 12, 5))),
+                    () -> assertEquals(WorkMode.REMOTE, WEDNESDAY.getWorkMode(LocalDate.of(2026, 12, 6))));
+        }
+
+        @Test
+        @DisplayName("A Friday schedule keeps its week across the Saturday to Sunday transition")
+        void saturdayToSundayTransition() {
+            WorkSchedule friday = WorkSchedule.singleDayEveryFourWeeks(EXAMPLE_REFERENCE, DayOfWeek.FRIDAY);
+            assertAll(
+                    () -> assertEquals(WorkMode.ON_SITE, friday.getWorkMode(LocalDate.of(2026, 12, 4))),
+                    () -> assertEquals(WorkMode.REMOTE, friday.getWorkMode(LocalDate.of(2026, 12, 11))),
+                    () -> assertEquals(WorkMode.ON_SITE, friday.getWorkMode(LocalDate.of(2027, 1, 1))),
+                    () -> assertEquals(WorkMode.ON_SITE, friday.getWorkMode(LocalDate.of(2026, 11, 6))));
+        }
+
+        @Test
+        @DisplayName("Leap day: Thursday 2024-02-29 from Sunday 2024-02-25, then Thursday 2024-03-28")
+        void leapDay() {
+            WorkSchedule thursday = WorkSchedule.singleDayEveryFourWeeks(LocalDate.of(2024, 2, 25), DayOfWeek.THURSDAY);
+            assertAll(
+                    () -> assertEquals(WorkMode.ON_SITE, thursday.getWorkMode(LocalDate.of(2024, 2, 29))),
+                    () -> assertEquals(WorkMode.ON_SITE, thursday.getWorkMode(LocalDate.of(2024, 3, 28))),
+                    () -> assertEquals(WorkMode.ON_SITE, thursday.getWorkMode(LocalDate.of(2024, 2, 1))),
+                    () -> assertEquals(WorkMode.REMOTE, thursday.getWorkMode(LocalDate.of(2024, 3, 21))),
+                    () -> assertEquals(WorkMode.REMOTE, thursday.getWorkMode(LocalDate.of(2024, 3, 1))));
+        }
+
+        @ParameterizedTest(name = "{0} is {1}")
+        @CsvSource({
+                "2036-11-19, ON_SITE",   // 520 weeks after the reference week, on its Wednesday
+                "2036-11-26, REMOTE",    // 521 weeks after
+                "2016-12-14, ON_SITE",   // 520 weeks before
+                "2016-12-07, REMOTE",    // 521 weeks before: floorMod(-521, 4) = 3
+                "1900-01-17, ON_SITE",   // 6620 weeks before: floorMod(-6620, 4) = 0
+                "1900-01-24, REMOTE",    // 6619 weeks before: floorMod(-6619, 4) = 1
+                "2099-12-23, ON_SITE",   // 3812 weeks after: 3812 mod 4 = 0
+                "2099-12-30, REMOTE"     // 3813 weeks after: 3813 mod 4 = 1
+        })
+        void classifiesDatesYearsAwayFromReference(LocalDate date, WorkMode expected) {
+            assertEquals(expected, WEDNESDAY.getWorkMode(date));
+        }
+
+        @Test
+        @DisplayName("The classification repeats every 28 days in both directions")
+        void repeatsEveryTwentyEightDays() {
+            for (int day = -400; day <= 400; day++) {
+                LocalDate date = EXAMPLE_REFERENCE.plusDays(day);
+                WorkMode mode = WEDNESDAY.getWorkMode(date);
+                assertAll("Date " + date,
+                        () -> assertEquals(mode, WEDNESDAY.getWorkMode(date.plusDays(28))),
+                        () -> assertEquals(mode, WEDNESDAY.getWorkMode(date.minusDays(28))));
+            }
+        }
+
+        @Test
+        @DisplayName("The direct calculation matches a day-by-day walk over 60 years")
+        void directCalculationMatchesSequentialWalk() {
+            LocalDate firstOnSite = LocalDate.of(2026, 12, 2);
+            int days = 30 * 366;
+            for (int day = -days; day <= days; day++) {
+                LocalDate date = firstOnSite.plusDays(day);
+                WorkMode expected = Math.floorMod(day, 28) == 0 ? WorkMode.ON_SITE : WorkMode.REMOTE;
+                if (WEDNESDAY.getWorkMode(date) != expected) {
+                    assertEquals(expected, WEDNESDAY.getWorkMode(date), "Unexpected mode for " + date);
+                }
+            }
+        }
+
+        @Test
+        @DisplayName("Exposes its type, reference and day, and has no week counts")
+        void exposesConfiguredValues() {
+            assertAll(
+                    () -> assertEquals(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS, WEDNESDAY.getType()),
+                    () -> assertEquals(EXAMPLE_REFERENCE, WEDNESDAY.getReferenceWeekStart()),
+                    () -> assertEquals(DayOfWeek.WEDNESDAY, WEDNESDAY.getOnSiteDay()),
+                    () -> assertEquals(LocalDate.of(2026, 12, 2), WEDNESDAY.getReferenceOnSiteDate()),
+                    () -> assertThrows(IllegalStateException.class, WEDNESDAY::getRemoteWeeks),
+                    () -> assertThrows(IllegalStateException.class, WEDNESDAY::getOnSiteWeeks));
+        }
+
+        @Test
+        @DisplayName("Equality distinguishes the type, the reference and the weekday")
+        void valueSemantics() {
+            WorkSchedule same = WorkSchedule.singleDayEveryFourWeeks(EXAMPLE_REFERENCE, DayOfWeek.WEDNESDAY);
+            assertAll(
+                    () -> assertEquals(same, WEDNESDAY),
+                    () -> assertEquals(same.hashCode(), WEDNESDAY.hashCode()),
+                    () -> assertNotEquals(WorkSchedule.singleDayEveryFourWeeks(EXAMPLE_REFERENCE, DayOfWeek.THURSDAY),
+                            WEDNESDAY),
+                    () -> assertNotEquals(WorkSchedule.singleDayEveryFourWeeks(EXAMPLE_REFERENCE.plusWeeks(1),
+                            DayOfWeek.WEDNESDAY), WEDNESDAY),
+                    () -> assertNotEquals(new WorkSchedule(EXAMPLE_REFERENCE, 3, 1), WEDNESDAY),
+                    () -> assertNotEquals(WEDNESDAY, new WorkSchedule(EXAMPLE_REFERENCE, 3, 1)),
+                    () -> assertTrue(WEDNESDAY.toString().contains("SINGLE_DAY_EVERY_FOUR_WEEKS")),
+                    () -> assertTrue(WEDNESDAY.toString().contains("WEDNESDAY")));
+        }
+
+        @Test
+        @DisplayName("A null reference or a null day is rejected")
+        void rejectsNullArguments() {
+            NullPointerException day = assertThrows(NullPointerException.class,
+                    () -> WorkSchedule.singleDayEveryFourWeeks(EXAMPLE_REFERENCE, null));
+            assertAll(
+                    () -> assertThrows(NullPointerException.class,
+                            () -> WorkSchedule.singleDayEveryFourWeeks(null, DayOfWeek.MONDAY)),
+                    () -> assertEquals("On-site day must not be null.", day.getMessage()),
+                    () -> assertThrows(NullPointerException.class, () -> WEDNESDAY.getWorkMode(null)));
+        }
+
+        @ParameterizedTest(name = "A {0} reference is rejected")
+        @EnumSource(value = DayOfWeek.class, names = "SUNDAY", mode = EnumSource.Mode.EXCLUDE)
+        void rejectsNonSundayReference(DayOfWeek dayOfWeek) {
+            LocalDate reference = EXAMPLE_REFERENCE.with(TemporalAdjusters.nextOrSame(dayOfWeek));
+            assertThrows(IllegalArgumentException.class,
+                    () -> WorkSchedule.singleDayEveryFourWeeks(reference, DayOfWeek.MONDAY));
+        }
+
+        @ParameterizedTest(name = "{0} cannot be the on-site day")
+        @EnumSource(value = DayOfWeek.class, names = {"SATURDAY", "SUNDAY"})
+        void rejectsWeekendDay(DayOfWeek dayOfWeek) {
+            IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                    () -> WorkSchedule.singleDayEveryFourWeeks(EXAMPLE_REFERENCE, dayOfWeek));
+            assertEquals("On-site day must be a working day from Monday to Friday, but was " + dayOfWeek + ".",
+                    exception.getMessage());
         }
     }
 }

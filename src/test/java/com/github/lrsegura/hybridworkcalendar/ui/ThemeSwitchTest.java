@@ -19,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -55,6 +56,7 @@ import com.formdev.flatlaf.ui.FlatLineBorder;
 
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.ui.Appearance.ThemeChangeException;
@@ -266,6 +268,35 @@ class ThemeSwitchTest {
         }
 
         @Test
+        @DisplayName("Changing the theme keeps an active single-day schedule and the pending single-day settings")
+        void preservesSingleDayState() {
+            onEdt(() -> {
+                panel.getScheduleTypeComboBox().setSelectedItem(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
+                panel.getOnSiteDayComboBox().setSelectedItem(DayOfWeek.WEDNESDAY);
+            });
+            selectWeek(WEEK_OF_DECEMBER_13);
+            onEdt(() -> panel.getGenerateButton().doClick(0));
+            waitUntilIdle(panel);
+            WorkSchedule applied = WorkSchedule.singleDayEveryFourWeeks(WEEK_OF_DECEMBER_13, DayOfWeek.WEDNESDAY);
+            assertEquals(applied, onEdt(panel::getActiveSchedule));
+            // Pending, not applied: another day and row.
+            onEdt(() -> panel.getOnSiteDayComboBox().setSelectedItem(DayOfWeek.MONDAY));
+            selectWeek(LocalDate.of(2026, 12, 20));
+            PanelState before = PanelState.of(panel);
+
+            for (ApplicationTheme theme : List.of(ApplicationTheme.DARK, ApplicationTheme.LIGHT, ApplicationTheme.DARK)) {
+                switchTo(theme);
+                assertEquals(before, PanelState.of(panel), "after switching to " + theme);
+                assertCellsMatch(applied);
+            }
+            assertAll(
+                    () -> assertEquals(DayOfWeek.MONDAY, before.onSiteDay()),
+                    () -> assertFalse(before.showingWeeklyControls()),
+                    () -> assertEquals("Reference week", before.selectedWeekCaption()),
+                    () -> assertEquals(WorkMode.ON_SITE, onEdt(() -> cellOf(LocalDate.of(2026, 12, 16)).getWorkMode())));
+        }
+
+        @Test
         @DisplayName("Refreshing for a new theme neither applies nor saves pending settings, and writes no file")
         void leavesConfigurationFileAlone() throws IOException {
             generateTwoByTwo();
@@ -418,7 +449,8 @@ class ThemeSwitchTest {
     private record PanelState(WorkSchedule activeSchedule, LocalDate selectedWeek, LocalDate calendarSelection,
             YearMonth visibleMonth, LocalDate focusedWeek, Object remoteValue, Object onSiteValue, String remoteText,
             String onSiteText, String statusText, StatusSeverity severity, boolean generateEnabled,
-            boolean resetEnabled, boolean busy, String selectedWeekText, String activeCycleText) {
+            boolean resetEnabled, boolean busy, String selectedWeekText, String activeCycleText,
+            Object scheduleType, Object onSiteDay, boolean showingWeeklyControls, String selectedWeekCaption) {
 
         static PanelState of(MainPanel panel) {
             return onEdt(() -> new PanelState(panel.getActiveSchedule(), panel.getSelectedWeekStart(),
@@ -428,7 +460,9 @@ class ThemeSwitchTest {
                     textField(panel.getOnSiteWeeksSpinner()).getText(), panel.getStatusText(),
                     panel.getStatusSeverity(), panel.getGenerateButton().isEnabled(),
                     panel.getResetButton().isEnabled(), panel.isBusy(), panel.getSelectedWeekText(),
-                    panel.getActiveCycleText()));
+                    panel.getActiveCycleText(), panel.getScheduleTypeComboBox().getSelectedItem(),
+                    panel.getOnSiteDayComboBox().getSelectedItem(), panel.isShowingWeeklyControls(),
+                    panel.getSelectedWeekCaption()));
         }
     }
 

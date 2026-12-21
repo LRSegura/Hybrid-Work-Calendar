@@ -2,7 +2,7 @@
 
 - **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14; development in progress on `0.2.0-SNAPSHOT`.
 - **Application type:** desktop, Java Swing.
-- **Objective:** visualize a hybrid work calendar based on a configurable cycle of on-site and remote weeks.
+- **Objective:** visualize a hybrid work calendar based on a configurable cycle of on-site and remote weeks, or on one on-site day every four weeks (RF-11).
 - **Persistence:** local properties file; no database.
 - **Java:** 25 LTS compilation target and minimum runtime; build requires JDK 25 or newer and Maven 3.9.0 or newer.
 - **License:** MIT; public repository.
@@ -15,6 +15,8 @@ The user works according to a repeating hybrid schedule. Currently, one on-site 
 
 Manually determining which weeks will be on-site in future months or which were on-site in previous months is difficult. The application must solve this problem without relying on an external service and allow the pattern to change if the work schedule changes (for example, two on-site weeks and two remote weeks).
 
+After the 0.1.0 release, the user requested a second schedule type (RF-11): a single on-site working day in a reference week, with the other four working days of that week and the following three weeks remote, repeating every four weeks (28 days). The weekly cycle remains the default type.
+
 ## 2. Objectives and scope
 
 ### 2.1. MVP objectives
@@ -22,6 +24,7 @@ Manually determining which weeks will be on-site in future months or which were 
 - Display a large, readable, resizable monthly calendar within the main window.
 - Allow configuration of the number of remote and on-site weeks in a cycle.
 - Allow selection of an entire calendar week as the start of the on-site block.
+- As of RF-11, alternatively apply one on-site day every four weeks, chosen as a weekday of the selected week.
 - Restore the last applied cycle when the application restarts (and, as of RF-10, the last saved theme).
 - Calculate the work mode for any date before or after the reference.
 - Visually distinguish remote and on-site weeks using colors and a legend.
@@ -44,15 +47,19 @@ These features may be considered later but must not be implemented as part of th
 | Concept | Definition |
 | --- | --- |
 | Calendar week | Sunday-to-Saturday row; working days are Monday through Friday. |
+| Schedule type (`ScheduleType`) | How a schedule repeats: `WEEKLY` (a weekly cycle) or `SINGLE_DAY_EVERY_FOUR_WEEKS` (RF-11). Not to be confused with the work mode. |
+| Work mode (`WorkMode`) | `REMOTE` or `ON_SITE`, the classification of a date. |
 | On-site week (`ON_SITE`) | Week belonging to an on-site block. |
 | Remote week (`REMOTE`) | Week belonging to a remote block. |
 | On-site block | One or more consecutive on-site weeks. |
 | Remote block | One or more consecutive remote weeks. |
 | Cycle | An on-site block followed by a remote block. |
-| Reference (`referenceWeekStart`) | Sunday of the first week of the on-site block. It is a week identifier, not a working day. |
+| Reference (`referenceWeekStart`) | Sunday of the first week of the on-site block, or, for a single-day schedule, of the week that holds the on-site day. It is a week identifier, not a working day. |
+| On-site day (`onSiteDay`) | Single-day schedule only: the weekday, Monday through Friday, that is on-site in each recurrence week. |
+| Recurrence week | Single-day schedule only: the reference week and every week a multiple of four weeks before or after it. |
 | Selected week | Row chosen as the pending reference; does not change the active cycle by itself. |
 | Visible month | Month and year currently displayed. |
-| Active configuration | Last valid parameters applied through `Generate` or recovered from the file. |
+| Active configuration | Last valid parameters (schedule type and its parameters) applied through `Generate` or recovered from the file. |
 
 The **3×1** notation uses the remote × on-site order. Chronologically, the cycle starts with the on-site block and continues with the remote block. For 2×2, the selected row identifies the first of the two on-site weeks; the second is calculated automatically.
 
@@ -61,17 +68,21 @@ The **3×1** notation uses the remote × on-site order. Chronologically, the cyc
 ### RF-01. Initial state
 
 - Display the current month, obtained from the local system clock.
-- Read the persisted configuration according to RF-08. If it contains a valid cycle, restore both spinners, the selected reference, and the active cycle; color the calendar immediately without requiring `Generate`.
-- If no cycle is saved, use 3 remote weeks and 1 on-site week, with no selection or work-mode colors.
+- Read the persisted configuration according to RF-08. If it contains a valid cycle, restore the schedule type, its controls (both spinners for a weekly cycle, the on-site day for a single-day schedule), the selected reference, and the active cycle; color the calendar immediately without requiring `Generate`.
+- If no cycle is saved, use the weekly cycle with 3 remote weeks and 1 on-site week and no on-site day chosen, with no selection or work-mode colors.
 - Highlight the current day if visible. Never use illustrative dates as actual defaults.
 
 ### RF-02. Cycle configuration
 
 | Field | Control | Value without configuration | Rule |
 | --- | --- | --- | --- |
-| `Remote weeks` | `JSpinner` | 3 | Integer between 1 and 52. |
-| `On-site weeks` | `JSpinner` | 1 | Integer between 1 and 52. |
-| `First on-site week` | Calendar row selection and read-only range field | `Click a week in the calendar` | Sunday of the first on-site week. |
+| `Schedule type` | `JComboBox` | `Weekly cycle` | `Weekly cycle` or `One on-site day every 4 weeks` (RF-11). |
+| `Remote weeks` | `JSpinner` | 3 | Integer between 1 and 52. Weekly cycle only. |
+| `On-site weeks` | `JSpinner` | 1 | Integer between 1 and 52. Weekly cycle only. |
+| `On-site day` | `JComboBox` | None (`Choose a day`) | Monday through Friday. Single-day schedule only. |
+| `First on-site week` (`Reference week` for a single-day schedule) | Calendar row selection and read-only range field | `Click a week in the calendar` | Sunday of the first on-site week, or of the week of the on-site day. |
+
+Only the controls of the selected type are shown. Hidden controls keep their in-session values but are neither validated nor applied; no draft is persisted.
 
 Remove the date text field and any DatePicker used to choose the reference. Do not allow selection of individual days. Display the selected range in English (for example, `Dec 13 – Dec 19, 2026`). Past or future weeks and weeks spanning two months or years can be selected.
 
@@ -79,12 +90,12 @@ Remove the date text field and any DatePicker used to choose the reference. Do n
 
 When **Generate** is clicked:
 
-1. Commit pending spinner values and validate the parameters and selected week.
-2. Construct an immutable candidate configuration with the selected Sunday as the reference.
+1. Commit pending spinner values and validate the parameters of the selected schedule type (the week counts, or the on-site day) and the selected week.
+2. Construct an immutable candidate configuration of that type with the selected Sunday as the reference.
 3. Save the configuration safely according to RF-08 and, if successful, make it the new active cycle.
 4. Redraw the visible month and update the active configuration information. Preserve the selection and visible month.
 
-If there is no selection, disable `Generate` or display a clear validation message in English. If parameters are invalid or writing fails, display an error in English; preserve the active cycle and last valid file. Selecting another row or editing the spinners does not change work-mode colors or the file until generation succeeds. Applying again replaces the previous cycle for all dates.
+If there is no selection (or, for a single-day schedule, no on-site day), disable `Generate` or display a clear validation message in English. If parameters are invalid or writing fails, display an error in English; preserve the active cycle and last valid file. Selecting another row or editing the spinners does not change work-mode colors or the file until generation succeeds. Applying again replaces the previous cycle for all dates.
 
 ### RF-04. Monthly calendar
 
@@ -93,6 +104,7 @@ If there is no selection, disable `Generate` or display a clear validation messa
 - Each cell displays the day number. Days from adjacent months appear muted but belong to their actual row.
 - Each row represents a single week, identified by its actual Sunday. Preserve the same classification across month or year changes.
 - Saturday and Sunday appear visually disabled: neutral background, muted text, and no remote/on-site colors. They do not represent working days or have individual selection.
+- With a single-day schedule (RF-11), a recurrence week has one on-site cell and four remote working-day cells; the row selection is a reference indication, not a work-mode color.
 - Weekends remain part of the row interaction surface; hovering or clicking over them must highlight or select the entire week, not the day. Do not use `setEnabled(false)` on a receiving component if it prevents this interaction.
 - Correctly display months with 28, 29, 30, and 31 days and year transitions.
 
@@ -116,14 +128,14 @@ If there is no selection, disable `Generate` or display a clear validation messa
 | `Today` | Return to the current month. |
 | Month indicator | English name, for example `January 2027`. |
 
-Navigation does not modify the spinners, pending selection, active cycle, or file. Identify selection by `LocalDate`, not row index; restore its highlight when it becomes visible again. If the week is not visible, retain its range in the `First on-site week` field. Clear hover when rebuilding the view.
+Navigation does not modify the schedule type, spinners, on-site day, pending selection, active cycle, or file. Identify selection by `LocalDate`, not row index; restore its highlight when it becomes visible again. If the week is not visible, retain its range in the `First on-site week` field. Clear hover when rebuilding the view.
 
 ### RF-07. Reset configuration
 
 When **Reset** is clicked:
 
 - Save the state without an active cycle (3×1, no reference) in the configuration file.
-- If writing succeeds, remove the active cycle and pending selection, restore the spinners, clear hover and messages, return to the current month, and remove work-mode colors. Keep weekends visually disabled and retain today's indicator.
+- If writing succeeds, remove the active cycle and pending selection, return to the weekly cycle type, restore the spinners, clear the chosen on-site day, clear hover and messages, return to the current month, and remove work-mode colors. Keep weekends visually disabled and retain today's indicator.
 - If writing fails, report it in English and preserve the previous state; do not claim that the persisted configuration has been reset.
 
 No confirmation is required. Restarting the application after a successful reset must not recover the deleted cycle.
@@ -132,20 +144,37 @@ No confirmation is required. Restarting the application after a successful reset
 
 **Proposed design:** Java properties text file at `~/.hybrid-work-calendar/config.properties` (Linux), resolved portably using `Path.of(System.getProperty("user.home"), ".hybrid-work-calendar", "config.properties")`. Do not hard-code `/home/username`, write in the repository directory, or use a database or external libraries. Use `java.util.Properties` and `java.nio.file`.
 
-Example file with an active cycle (the `theme` property is described in RF-10):
+Example file with an active weekly cycle (the `theme` property is described in RF-10):
 
 ```properties
-schemaVersion=1
+schemaVersion=2
+scheduleType=WEEKLY
 remoteWeeks=3
 onSiteWeeks=1
 referenceWeekStart=2026-12-13
 theme=DARK
 ```
 
-The date is stored in ISO-8601 format (`LocalDate.toString()`), always a Sunday. The initial file contains `schemaVersion=1`, `remoteWeeks=3`, `onSiteWeeks=1`, `referenceWeekStart=`, and `theme=LIGHT`; a reset file contains the same cycle values and the previously saved theme. An empty reference means there is no active cycle; do not apply colors automatically in that case.
+Example file with an active single-day schedule (RF-11):
+
+```properties
+schemaVersion=2
+scheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS
+referenceWeekStart=2026-11-29
+onSiteDay=WEDNESDAY
+theme=DARK
+```
+
+The date is stored in ISO-8601 format (`LocalDate.toString()`), always a Sunday. The initial file contains `schemaVersion=2`, `scheduleType=WEEKLY`, `remoteWeeks=3`, `onSiteWeeks=1`, `referenceWeekStart=`, and `theme=LIGHT`; a reset file contains the same cycle values and the previously saved theme. An empty reference in a weekly entry means there is no active cycle; do not apply colors automatically in that case. A single-day schedule always has a reference and an `onSiteDay` from `MONDAY` to `FRIDAY`; an empty reference is invalid for that type. Each entry holds only the keys of its type: no recurrence interval or calculated date is stored.
+
+Schema versions:
+
+- **Version 1** (0.1.0): weekly cycles only, without `scheduleType`. Still read, unchanged, as a weekly cycle or as no cycle; a `scheduleType` or `onSiteDay` entry in it is ignored. It is never rewritten at startup, even when invalid. A theme-only save keeps it in version 1.
+- **Version 2**: written by the first startup, `Generate`, and `Reset`, which migrate a version 1 file. A missing or unknown `scheduleType` is invalid, never read as weekly. When the type changes, the keys of the other type are removed, so no stale count or day survives; unrelated entries and the theme are kept.
+- Any other version is unknown. Version 1 applications (0.1.0) reject version 2 files as an unknown schema, so they never misinterpret a single-day schedule; downgrading after saving a version 2 file is not supported (the old version starts without a cycle and does not overwrite the file unless `Generate` or `Reset` is used).
 
 - On first startup, create the directory and file with initial values if they do not exist. If this is not possible, report it in English and allow the neutral view to open; the application can retry on generation or reset.
-- Read and validate the schema version, counts, and reference at startup. If the file is unreadable, corrupt, contains invalid values, or has an unknown version, display a warning in English and open the initial state without silently overwriting the file. An explicit `Generate` or `Reset` may replace it.
+- Read and validate the schema version, schedule type, counts or on-site day, and reference at startup. If the file is unreadable, corrupt, contains invalid values, or has an unknown version, display a warning in English and open the initial state without silently overwriting the file. An explicit `Generate` or `Reset` may replace it.
 - Save immediately after validating `Generate` and when executing `Reset`, before confirming the new state in memory, and after applying a theme change (RF-10). Do not save pending edits, hover, or navigation. Do not rely on normal window closure.
 - Write to a temporary file in the same directory and replace the file using `Files.move` with `ATOMIC_MOVE` and `REPLACE_EXISTING` when supported by the system; provide a fallback using `REPLACE_EXISTING` and clean up temporary files. Do not truncate the valid file directly. Report write errors.
 - Load the last cycle and theme on startup and display the current month; do not yet persist the visited month, window size or position, or other preferences.
@@ -167,7 +196,7 @@ Requirement added after the MVP at the user's explicit request.
 
 Requirement added after the MVP at the user's explicit request.
 
-- Save the theme in the RF-08 file as an optional `theme` property, with stable values `LIGHT` and `DARK` (independent of menu labels). Keep `schemaVersion=1`: the property does not change the meaning of the others.
+- Save the theme in the RF-08 file as an optional `theme` property, with stable values `LIGHT` and `DARK` (independent of menu labels). The property does not change the meaning of the others, so it did not require a new schema version, and a theme-only save keeps the schema version of the file (1 or 2, RF-08).
 - Save immediately after a successfully installed theme change, without `Generate` or closing the application. Do not save a theme whose installation failed. Selecting the active, already saved theme does not reinstall or write anything; if its previous save failed, retry without reinstalling it.
 - At startup, read configuration once, off the EDT and before creating the window; install the saved theme before constructing any component, without visibly transitioning through `Light`. If the saved theme cannot be installed, use `Light` without modifying the preference; if that fails too, apply the existing initialization error handling.
 - `Light` is the default: first startup, file without `theme` (older versions, which remain valid and are not rewritten for that reason alone; the property is added on the next save), invalid value (log a warning and do not modify the file; a valid cycle is still restored), and an unreadable, corrupt, or unknown-schema file.
@@ -175,6 +204,17 @@ Requirement added after the MVP at the user's explicit request.
 - `Generate` and `Reset` preserve the saved theme (or write `LIGHT` if the file did not have a valid one or is replaced because it is unusable). Saving the theme preserves the rest of the file as it is, including invalid work-cycle values; if the file cannot be preserved (unreadable, corrupt, or unknown schema), theme saving fails without modifying it.
 - If the theme is installed but cannot be saved, retain it for the session, preserve the previous file, and report the error in English in the message area, indicating that the user can retry by selecting it again. The result of an earlier selection that has already been superseded is not reported as if it were the latest selection. Asynchronous responses never change the active theme.
 - All file operations run on a single thread, in order; closing the window allows pending operations to finish. Rapid theme changes or a change during `Generate` or `Reset` do not lose information.
+
+### RF-11. One on-site day every four weeks
+
+Requirement added after the 0.1.0 release at the user's explicit request.
+
+- A second schedule type, selected with `Schedule type`: exactly one chosen working day of the reference week is on-site; the other four working days of that week and every working day of the following three weeks are remote. In the fifth week the same weekday is on-site again, and the cycle repeats indefinitely in both directions. It is a recurring 28-day schedule, not a calendar-month schedule: some months contain two on-site days, and navigation never realigns it.
+- The user chooses the type, selects a calendar row with the existing mouse or keyboard interaction, chooses the weekday in `On-site day` (Monday through Friday), and clicks `Generate`. The week and the day can be chosen in either order; `Generate` requires both. No day is assumed when the type is first selected. Selecting another row keeps the chosen day and recomputes its pending date, which the status hint shows (for example `Press Generate to apply: on-site on Wednesday, Dec 2, 2026, then every four weeks.`). Saturday and Sunday can still be clicked to select the row but cannot be on-site days. No date text field is added.
+- The recurrence interval is fixed: no week counts or frequency can be edited for this type. Multiple on-site weekdays, user-defined daily schedules, and exceptions are out of scope.
+- The pending type, row, day, and counts change nothing until a successful `Generate` (RF-03); the active summary then reads `Active: <Weekday> every 4 weeks`, with the reference date and a full explanation in its tooltip and accessible description. The weekly summary (`Active: 3 remote + 1 on-site`) is unchanged.
+- Switching types preserves the selected row and the in-session drafts of each type; invalid text in the hidden week counts does not block a single-day `Generate`.
+- Restart restores the type, reference, and on-site day (RF-01, RF-08); `Reset` returns to the weekly cycle (RF-07), and restarting after it does not recover the single-day schedule.
 
 ## 5. Business rules and algorithm
 
@@ -186,7 +226,7 @@ Requirement added after the MVP at the user's explicit request.
 4. It is not affected by holidays, month or year transitions, or leap years.
 5. Do not generate or store a history of dates. The domain can classify any day by its week, but the UI does not paint work-mode colors on weekends.
 
-Changing from 3×1 to 2×2 replaces the global pattern; no configuration history is retained and actual historical changes are not reproduced.
+Changing from 3×1 to 2×2, or between schedule types, replaces the global pattern; no configuration history is retained and actual historical changes are not reproduced.
 
 ### 5.2. Algorithm
 
@@ -207,6 +247,19 @@ return position < onSiteWeeks
 ```
 
 Validate the reference before calculating. `Math.floorMod` is mandatory for weeks before the reference; do not replace it with `%`. Calculation must have constant cost with respect to the distance from the reference. The start date of each row and domain classification must use exactly the same Sunday convention.
+
+For a single-day schedule (RF-11), with `onSiteDay` from Monday to Friday:
+
+```java
+long weeks = ChronoUnit.WEEKS.between(referenceWeekStart, weekStart);
+boolean recurrenceWeek = Math.floorMod(weeks, 4L) == 0;
+
+return recurrenceWeek && date.getDayOfWeek() == onSiteDay
+        ? WorkMode.ON_SITE
+        : WorkMode.REMOTE;
+```
+
+The domain returns `REMOTE` for weekends of a single-day schedule; as with the weekly cycle, the UI shows weekends neutral. Calendar month numbers are never used, the calculation does not iterate from the reference, and no calculated date is persisted.
 
 ### 5.3. Example: 3×1 pattern
 
@@ -242,6 +295,20 @@ Same illustrative reference; selecting a single row starts two consecutive on-si
 | 10/01/2027 | On-site |
 | 17/01/2027 | On-site |
 
+### 5.5. Example: one on-site day every four weeks
+
+Illustrative reference: the week of Sunday, November 29, 2026, with Wednesday as the on-site day.
+
+| Sunday of the row | Mon | Tue | Wed | Thu | Fri |
+| --- | --- | --- | --- | --- | --- |
+| 29/11/2026 | Remote | Remote | On-site (Dec 2) | Remote | Remote |
+| 06/12/2026 | Remote | Remote | Remote | Remote | Remote |
+| 13/12/2026 | Remote | Remote | Remote | Remote | Remote |
+| 20/12/2026 | Remote | Remote | Remote | Remote | Remote |
+| 27/12/2026 | Remote | Remote | On-site (Dec 30) | Remote | Remote |
+
+The next on-site dates are 2027-01-27 and 2027-02-24; the preceding one is 2026-11-04. December 2026 contains two on-site dates by design. Each 28-day cycle has exactly 1 on-site and 19 remote working days. Any other working weekday follows the same rule; for example, Thursday from the week of Sunday 2024-02-25 is on-site on the leap day 2024-02-29 and again on 2024-03-28.
+
 ## 6. User interface design
 
 ### 6.1. Layout sketch
@@ -249,8 +316,8 @@ Same illustrative reference; selecting a single row starts two consecutive on-si
 ```text
 +-----------------------------------------------------------------------+
 | Hybrid Work Calendar                                                  |
-| Remote weeks [ 3 ]   On-site weeks [ 1 ]     [Generate] [Reset]       |
-| First on-site week: Jan 10 – Jan 16, 2027                                  |
+| Schedule type [Weekly cycle v]  Remote weeks [3]  On-site weeks [1]   |
+| First on-site week: Jan 10 – Jan 16, 2027        [Reset] [Generate]   |
 +-----------------------------------------------------------------------+
 | [<]                       January 2027                    [>] [Today] |
 +---------+---------+---------+---------+---------+---------+-----------+
@@ -268,14 +335,14 @@ Same illustrative reference; selecting a single row starts two consecutive on-si
 +-----------------------------------------------------------------------+
 ```
 
-This is a conceptual sketch, not a screenshot or an exact layout contract. The current UI has a native title bar, View → Appearance menu, wrapping input fields, an active-cycle summary above the action buttons, a status area below the fields, a month toolbar, and a footer legend. Parentheses indicate non-working days in this sketch, not a mandatory format. The selected row has a persistent highlight; another row may have a hover highlight. The grid expands in both dimensions.
+This is a conceptual sketch, not a screenshot or an exact layout contract. With `One on-site day every 4 weeks`, `On-site day [Wednesday v]` replaces the two week counts and the row caption reads `Reference week`. The current UI has a native title bar, View → Appearance menu, wrapping input fields, an active-cycle summary above the action buttons, a status area below the fields, a month toolbar, and a footer legend. Parentheses indicate non-working days in this sketch, not a mandatory format. The selected row has a persistent highlight; another row may have a hover highlight. The grid expands in both dimensions.
 
 ### 6.2. Components and layouts
 
 | Element | Component or strategy |
 | --- | --- |
 | Main window | `JFrame` with `BorderLayout`. |
-| Configuration area | `JPanel` using `BorderLayout` and a custom `WrapLayout` for input fields. |
+| Configuration area | `JPanel` using `BorderLayout` and a custom `WrapLayout` for input fields; the schedule type and on-site day are standard non-editable `JComboBox` controls, and the fields of the other type are hidden. |
 | Navigation | `JPanel` with `GridBagLayout`, nested panels, arrow buttons, month label, and `Today`. |
 | Day headers | Separate panel with `GridLayout(1, 7)`. |
 | Date grid | `JPanel` with `GridLayout(6, 7, 4, 4)`. |
@@ -283,7 +350,7 @@ This is a conceptual sketch, not a screenshot or an exact layout contract. The c
 | Legend and status | Footer with labels and color swatches; status text area below configuration fields. |
 | Validation | Status area for input and persistence messages; dialogs for appearance installation failures. |
 
-Use layout managers rather than absolute positioning. As a proposal, start with a preferred size of approximately 1000×720 pixels and a minimum that prevents controls from being hidden; exact sizes can be adjusted during visual testing. The implementation uses 1000×760 as the initial size and 720×560 as the minimum, scaled by FlatLaf and constrained to the screen; as of RF-09, the minimum includes the menu bar height (720×585 at 100%) so that the calendar retains space for its six weeks.
+Use layout managers rather than absolute positioning. As a proposal, start with a preferred size of approximately 1000×720 pixels and a minimum that prevents controls from being hidden; exact sizes can be adjusted during visual testing. The implementation uses 1000×760 as the initial size and 940×560 as the minimum, scaled by FlatLaf and constrained to the screen; as of RF-09, the minimum includes the menu bar height (940×585 at 100%) so that the calendar retains space for its six weeks. The minimum width was 720 until RF-11: it grew so that the schedule type selector, the week counts or on-site day, and the selected week stay on one row next to the actions; wrapping them onto a second row would leave the six weeks too little height. Narrower content (larger fonts or a constrained screen) still wraps without overlapping.
 
 ### 6.3. Calendar date generation
 
@@ -301,7 +368,7 @@ for (int index = 0; index < 42; index++) {
 }
 ```
 
-The cell must determine whether it belongs to the visible month by comparing `YearMonth.from(date)` with `visibleMonth`. Identify each row by its Sunday (`firstVisibleDay.plusWeeks(index / 7)`). For working days, if a cycle is active, consult `WorkSchedule`; for weekends, apply the neutral style. Keep row listeners active on child labels as well. When rebuilding components, call `revalidate()` and `repaint()` as appropriate.
+The cell must determine whether it belongs to the visible month by comparing `YearMonth.from(date)` with `visibleMonth`. Identify each row by its Sunday (`firstVisibleDay.plusWeeks(index / 7)`). For working days, if a cycle is active, consult `WorkSchedule` for each date (of either schedule type); for weekends, apply the neutral style. Keep row listeners active on child labels as well. When rebuilding components, call `revalidate()` and `repaint()` as appropriate.
 
 ## 7. Technical architecture
 
@@ -368,6 +435,7 @@ hybrid-work-calendar/
     │       └── com/github/lrsegura/hybridworkcalendar/
     │           ├── Main.java
     │           ├── domain/
+    │           │   ├── ScheduleType.java
     │           │   ├── WorkMode.java
     │           │   ├── WorkSchedule.java
     │           │   └── CalendarMonth.java
@@ -433,16 +501,17 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | --- | --- |
 | `Main` | Entry point; read configuration off the EDT and, on the EDT, install the saved theme and create the window. |
 | `WorkMode` | Enum with `REMOTE` and `ON_SITE`. |
-| `WorkSchedule` | Immutable model of the active configuration, invariant validation, and work-mode calculation by date. Does not depend on Swing. |
+| `ScheduleType` | Enum with `WEEKLY` and `SINGLE_DAY_EVERY_FOUR_WEEKS`; its names are persisted (RF-08). |
+| `WorkSchedule` | Immutable model of the active configuration of either type, invariant validation, and work-mode calculation by date. Does not depend on Swing. |
 | `CalendarMonth` | Dates of the visible month: 42 consecutive dates, rows identified by their Sunday, days of the month and adjacent days. Does not depend on Swing or know about work modes. |
 | `Appearance` | Installation of the saved theme at startup (with `Light` as a fallback) and runtime theme switching with validation and recovery; registers resources from `ui/theme`. Does not read or write files. |
 | `ApplicationTheme` | Enum with `LIGHT` and `DARK`, their display name, FlatLaf look and feel, and `ThemePreference`. |
 | `ApplicationIcons` | Loads the application icon from PNGs in `ui/icons` in all sizes, skipping missing or unreadable files with a warning. Does not generate or transform images. |
 | `MainFrame` | Main window (title, icon, size, closing behavior, and menu bar); contains `MainPanel` and connects the menu to `Appearance` and theme saving. |
 | `MainMenuBar` | `View → Appearance → Light/Dark` menu bar, synchronized with the installed theme. |
-| `MainPanel` | Window content: controls, input validation, coordination of pending, active, and persisted states (cycle and theme), and navigation. Separated from `MainFrame` so this coordination can be tested without a graphical environment. |
+| `MainPanel` | Window content: controls (shown according to the schedule type), input validation, construction of the candidate schedule, coordination of pending, active, and persisted states (cycle and theme), and navigation. Separated from `MainFrame` so this coordination can be tested without a graphical environment. |
 | `CalendarPanel` | Display 42 cells, manage row hover and selection, and notify the chosen reference without duplicating the work-cycle algorithm. |
-| `ApplicationConfigStore` | Read, validate, and save the cycle and theme using a properties file; solely responsible for writing it; injectable path. Does not depend on Swing. |
+| `ApplicationConfigStore` | Read (schema versions 1 and 2), validate, and save the cycle of either type and the theme using a properties file; solely responsible for writing it; injectable path. Does not depend on Swing. |
 | `ConfigLoadResult` | Immutable load result: file created, no cycle, cycle restored, invalid or inaccessible file, with the corresponding warning, and the saved theme with its possible warning. |
 | `ThemePreference` | `LIGHT`/`DARK` enum for the saved theme, without Swing or FlatLaf dependencies. |
 
@@ -458,20 +527,39 @@ public enum WorkMode {
 ```
 
 ```java
+public enum ScheduleType {
+    WEEKLY,
+    SINGLE_DAY_EVERY_FOUR_WEEKS
+}
+```
+
+```java
 public final class WorkSchedule {
     public WorkSchedule(LocalDate referenceWeekStart,
                         int remoteWeeks,
                         int onSiteWeeks) {
-        // Validate invariants and store immutable parameters.
+        // Weekly cycle: validate invariants and store immutable parameters.
+    }
+
+    public static WorkSchedule singleDayEveryFourWeeks(LocalDate referenceWeekStart,
+                                                       DayOfWeek onSiteDay) {
+        // Single-day schedule (RF-11).
     }
 
     public WorkMode getWorkMode(LocalDate date) {
-        // Calculate the position of the week within the cycle.
+        // Classify the date according to the schedule type.
     }
+
+    public ScheduleType getType() { ... }
+    public int getRemoteWeeks() { ... }  // weekly only
+    public int getOnSiteWeeks() { ... }  // weekly only
+    public DayOfWeek getOnSiteDay() { ... }  // single-day only
 }
 ```
 
-`WorkSchedule` must reject null references, reference dates that are not Sundays, and counts outside the valid range. Query dates cannot be null. Use appropriate standard exceptions and clear messages. The UI must handle expected input errors without displaying a stack trace to the user.
+Each type stores only its own parameters. The getters of one type throw `IllegalStateException` for the other, so that no consumer mistakes a single-day schedule for a weekly one; consumers check `getType()` first. Equality and `hashCode` include the type and its parameters: two single-day schedules with different weekdays are not equal.
+
+`WorkSchedule` must reject null references, reference dates that are not Sundays, counts outside the valid range, and, for a single-day schedule, a null on-site day or Saturday or Sunday. Query dates cannot be null. Use appropriate standard exceptions and clear messages. The UI must handle expected input errors without displaying a stack trace to the user.
 
 ### 7.4. State and data flow
 
@@ -486,10 +574,10 @@ Main -- saved theme --> Appearance (before creating the window)
 Main -- loaded configuration --> MainFrame / MainPanel
 ```
 
-- Separate pending state (spinners, `selectedWeekStart`), active state (`WorkSchedule`), presentation state (`visibleMonth`, `hoveredWeekStart`), and persisted state (last valid cycle).
+- Separate pending state (schedule type, spinners, on-site day, `selectedWeekStart`), active state (`WorkSchedule`), presentation state (`visibleMonth`, `hoveredWeekStart`), and persisted state (last valid cycle).
 - The active cycle may be absent; do not add a third enum mode solely to represent missing configuration or weekends.
 - Rendering does not modify the cycle or write files. Do not use mutable global variables or singletons.
-- After loading configuration, restore selection and spinners from the active cycle. Keep the current month as the initial view.
+- After loading configuration, restore the schedule type, selection, and spinners or on-site day from the active cycle. Programmatic restoration and reset do not show pending hints or trigger `Generate`. Keep the current month as the initial view.
 
 ### 7.5. Event Dispatch Thread (EDT)
 
@@ -550,6 +638,10 @@ Use fixed dates. Reference: Sunday, December 13, 2026, unless otherwise specifie
 | T14 | 1×1 and 52×52 patterns | Correct boundaries. |
 | T15 | Date shifted by one full cycle in both directions | Same work mode. |
 | T16 | Dates several years away | Correct direct calculation. |
+| T32 | Single-day worked example (section 5.5) for every working day of five weeks | Only Wednesday 02/12 and 30/12/2026 ON_SITE. |
+| T33 | Single-day for each weekday Monday–Friday, cycles −5 to +5 | First week 1 on-site and 4 remote working days; next three weeks 5 remote each. |
+| T34 | Single-day, week offsets −4 to +5, 28-day shift in both directions, dates decades away, leap day | Recurrence weeks at multiples of 4; same mode after ±28 days; Thursday 29/02/2024 and 28/03/2024 ON_SITE. |
+| T35 | Single-day with null or non-Sunday reference, null, Saturday, or Sunday day; equality | Rejected; type and weekday distinguish schedules; weekly getters throw for single-day and vice versa. |
 
 ### 9.2. Calendar and selection tests
 
@@ -564,6 +656,8 @@ Use fixed dates. Reference: Sunday, December 13, 2026, unless otherwise specifie
 | T23 | Select a row spanning a month/year boundary and navigate | Stable identity; highlight on return, range visible even outside the month. |
 | T24 | Edit spinners or select another row without Generate | Active cycle and file unchanged. |
 | T25 | Generate 2×2 by selecting one row | Two on-site weeks, then two remote weeks. |
+| T36 | Choose the single-day type, a row, and a day in either order; Generate | Only the chosen weekday of recurrence weeks on-site, neutral weekends; consistent in adjacent-month cells and after navigation. |
+| T37 | Pending type, day, row, or count changes after a single-day Generate; invalid hidden spinner text | Active schedule and colors unchanged; hidden counts do not block single-day Generate. |
 
 ### 9.3. Persistence tests
 
@@ -577,6 +671,9 @@ Use temporary directories (JUnit `@TempDir`), never the actual home directory.
 | T29 | Reset and restart | 3×1 without reference or cycle. |
 | T30 | Write error during generation/reset | Visible error, previous cycle preserved; no false success. |
 | T31 | Selection and navigation without applying | File unchanged. |
+| T38 | Version 1 files (weekly, no cycle, without theme) | Loaded unchanged and not rewritten; a theme save keeps version 1; `Generate` or `Reset` migrates to version 2. |
+| T39 | Version 2 round trips, type switches, invalid type, day, or reference | Both types and no cycle restored; no stale keys of the other type; invalid entries reported without rewriting, valid theme kept. |
+| T40 | Restart after a single-day Generate or Reset; write error and edits during a save | Type, day, and reference restored, or no cycle; previous state kept on failure; edits made while saving stay pending and are not saved. |
 
 ### 9.4. Manual UI verification
 
@@ -584,6 +681,7 @@ Use temporary directories (JUnit `@TempDir`), never the actual home directory.
 - Row hover from any day, including weekends and child components; selection maintained after moving the cursor; distinguish hover from selection.
 - Verify neutral Saturday/Sunday even when selected; check legend, today's indicator, contrast, and keyboard navigation.
 - Generate 3×1 and 2×2, compare examples, navigate in both directions, and verify shared weeks.
+- Single-day schedule (RF-11): switch types, select a row and Wednesday, confirm that pending changes keep the old colors until `Generate` succeeds, navigate at least two months in both directions to verify the 28-day recurrence, switch back to weekly and again to single-day, both themes, minimum size, keyboard operation, restart, and `Reset`.
 - Test invalid spinners, generation without selection, and file errors; verify that they do not change the previous cycle.
 - Resize/maximize; test `Today`, `Reset`, and restart after generating and after resetting.
 - Themes (RF-09): start in `Light`; switch to `Dark` and back several times; menu checkmarks; switch while viewing another month, with pending settings and a visible error; today and selected week overlapping; colors and legend; menus, tooltips, dialogs, and focus; initial, minimum, and maximized sizes; 100%, 125%, 150%, and 200% scales when available; `Generate` and `Reset` in both themes; execution from the JAR.
@@ -596,7 +694,7 @@ Run the full automated Maven suite in CI/headless environments, including headle
 - Switch themes and return to `Light` with light-theme values; selecting an active, already saved theme is a no-op; selecting an active theme whose save failed retries persistence; repeated changes are stable.
 - Contrast calculated with colors loaded from each theme according to RNF-09.
 - Cells, today's borders, day names, legend, arrows, cycle indicator, and messages adopt the new theme; geometry of all components is identical in both themes.
-- Preserve cycle, selection, month, focused week, spinners (including uncommitted text), message and severity, ongoing operations, and buttons; no cycle changes or duplicate listeners. As of RF-10, only the theme preference is written. `Reset` does not change the theme. An operation that finishes after a change uses the active theme.
+- Preserve cycle (of either type), selection, month, focused week, schedule type, on-site day, spinners (including uncommitted text), message and severity, ongoing operations, and buttons; no cycle changes or duplicate listeners. As of RF-10, only the theme preference is written. `Reset` does not change the theme. An operation that finishes after a change uses the active theme.
 - A simulated installation failure restores the previous theme, its menu option, and state.
 
 ## 10. MVP acceptance criteria
@@ -612,6 +710,15 @@ Run the full automated Maven suite in CI/headless environments, including headle
 - [x] Reset clears the cycle, selection, and reference in the file; restarting does not revive the cycle.
 - [x] Invalid inputs and write errors preserve the previous active configuration.
 - [x] Relevant automated tests pass; visual verifications are reported; README documents usage, execution, and local file.
+
+Acceptance criteria for RF-11 (post-MVP, version 0.2.0 development; see 11.17):
+
+- [x] The weekly cycle remains the default and its behavior, tests, and file format meaning are unchanged.
+- [x] One on-site day every four weeks repeats exactly every 28 days in both directions, for all five working weekdays.
+- [x] Type, reference week, and weekday can be configured; only a successful `Generate` applies them.
+- [x] The calendar shows mixed remote and on-site days with neutral weekends in both themes.
+- [x] Version 1 files load without losing saved cycles or themes; version 2 restores either type.
+- [x] `Generate`, `Reset`, and theme persistence keep their safety and error semantics.
 
 ## 11. Incremental development plan
 
@@ -900,6 +1007,27 @@ A phase is considered closed when its deliverables and criteria are satisfied an
 - [x] README and AGENTS.md: development build files (`0.2.0-SNAPSHOT`, `0.2.0~SNAPSHOT`) and release procedure examples for the next version; download instructions continue to describe the published version 0.1.0.
 
 The contents of version 0.2.0 are not defined: any new functionality requires an explicit user request (section 12).
+
+### 11.17. Post-0.1.0 iteration — One on-site day every four weeks
+
+**Objective:** add the single-day schedule type (RF-11) while preserving the configurable weekly cycle, existing configurations, and all other behavior. No version change, release, or packaging change.
+
+**Decisions:**
+
+- Domain: `ScheduleType` enum; `WorkSchedule` keeps the weekly constructor and adds `singleDayEveryFourWeeks`; type-specific getters throw for the other type. No strategy hierarchy for two variants.
+- Persistence: schema version 2 with `scheduleType` and `onSiteDay`; version 1 remains readable and is migrated only by an explicit `Generate` or `Reset` (RF-08).
+- UI: `Schedule type` and `On-site day` combo boxes in the existing settings section; the fields of the other type are hidden. The single-day label is `One on-site day every 4 weeks`, shorter than the proposed `… every four weeks`, for the layout; the tooltip gives the full explanation.
+- Minimum window width 940 (previously 720) so that the settings stay on one row at the minimum size (section 6.2).
+
+**Tasks:**
+
+- [x] Domain type, construction, 28-day classification, equality, and tests (T32–T35), with weekly regressions unchanged.
+- [x] Configuration store: version 1 and 2 reading, mode-specific validation and saving, migration, stale-key removal, theme preservation, and tests (T38, T39).
+- [x] UI: selectors, conditional controls, validation, pending hints, summaries, restoration, `Reset`, layout at the minimum size, and tests (T36, T37, T40, layout and theme tests).
+- [x] Documentation: this specification, `AGENTS.md`, `README.md`, and `CHANGELOG.md`.
+- [ ] Manual graphical verification (section 9.4) in a desktop session.
+
+**Out of scope:** multiple on-site weekdays, configurable recurrence intervals for this type, user-defined daily schedules, holidays and exceptions, schedule history, annual view, exports, notifications, new themes, and packaging or release changes.
 
 ## 12. Possible future enhancements (not committed)
 

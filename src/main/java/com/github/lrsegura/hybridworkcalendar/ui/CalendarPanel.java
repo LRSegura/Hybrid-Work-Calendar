@@ -156,7 +156,7 @@ public final class CalendarPanel extends JPanel {
     }
 
     private WorkMode workModeOf(LocalDate date) {
-        // The domain classifies every day by its week; weekends simply carry no work color.
+        // The domain classifies every date, weekends included; weekends simply carry no work color.
         if (workSchedule == null || CalendarMonth.isWeekend(date)) {
             return null;
         }
