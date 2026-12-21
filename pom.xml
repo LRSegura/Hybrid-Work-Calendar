@@ -11,7 +11,7 @@
   <name>Hybrid Work Calendar</name>
   <description>
     Java Swing desktop application for visualizing recurring hybrid work schedules
-    (remote and on-site weeks) on a monthly calendar.
+    (remote and on-site weeks, or one on-site day every four weeks) on a monthly calendar.
   </description>
   <url>https://github.com/LRSegura/Hybrid-Work-Calendar</url>
   <inceptionYear>2026</inceptionYear>

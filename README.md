@@ -14,11 +14,16 @@
      src="https://github.com/LRSegura/Hybrid-Work-Calendar/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
 </p>
 
-Hybrid Work Calendar shows a large monthly calendar in which every working week is marked as
-**remote** or **on-site**, following a repeating cycle such as one on-site week followed by three
-remote weeks. You choose how many weeks of each kind the cycle has and which calendar week starts
-the on-site block; the application then classifies any past or future week. It runs entirely
-offline and keeps only the last applied cycle and the chosen theme in a small local file.
+Hybrid Work Calendar shows a large monthly calendar in which every working day is marked as
+**remote** or **on-site**, following one of two repeating schedules:
+
+- a **weekly cycle**, such as one on-site week followed by three remote weeks: you choose how many
+  weeks of each kind the cycle has and which calendar week starts the on-site block;
+- **one on-site day every 4 weeks**: you choose a week and one of its working days, which is
+  on-site again every 28 days, while every other working day is remote.
+
+The application then classifies any past or future date. It runs entirely offline and keeps only
+the last applied schedule and the chosen theme in a small local file.
 
 It is not an appointment, attendance or HR tool: there are no holidays, vacations, exceptions,
 accounts or synchronization.
@@ -148,10 +153,10 @@ do not report it, start the application with `-Dflatlaf.uiScale`:
 java -Dflatlaf.uiScale=1.5 -jar target/hybrid-work-calendar-0.2.0-SNAPSHOT.jar
 ```
 
-Window sizes grow with the scale factor (the initial size is 1000×760 and the minimum 720×560 plus
-the height of the menu bar, 720×585, at 100%), but never beyond the usable screen area. The menu
+Window sizes grow with the scale factor (the initial size is 1000×760 and the minimum 1000×560 plus
+the height of the menu bar, 1000×585, at 100%), but never beyond the usable screen area. The menu
 bar is added to the minimum height so that the calendar keeps the room it needs to show the work
-mode in all six weeks.
+mode in all six weeks, and the minimum width keeps the schedule settings on one row.
 
 ## Native packaging
 
@@ -460,8 +465,10 @@ it with a new patch version.
 
 ## Usage
 
-1. Set **Remote weeks** and **On-site weeks** (whole numbers from 1 to 52). Without a saved
-   cycle, the defaults are 3 remote weeks and 1 on-site week (3×1).
+1. Leave **Schedule type** on **Weekly cycle** (the default) and set **Remote weeks** and
+   **On-site weeks** (whole numbers from 1 to 52). Without a saved cycle, the defaults are 3
+   remote weeks and 1 on-site week (3×1). For a single on-site day every four weeks, see
+   [One on-site day every 4 weeks](#one-on-site-day-every-4-weeks).
 2. Select the first on-site week: click any day of a row, weekends included, or move between rows
    with the Up/Down arrow keys and press Enter or Space. The whole week (Sunday to Saturday) is
    selected and its range is shown in the **First on-site week** field, for example
@@ -469,22 +476,44 @@ it with a new patch version.
 3. Press **Generate**. The cycle is saved and then applied: Monday to Friday are colored and
    labeled `Remote` (green) or `On-site` (orange), in past and future months alike. Saturday and
    Sunday always stay neutral gray.
-4. Changing the spinners or the selected week has no effect, and is not saved, until you press
-   **Generate** again. Generating again replaces the cycle for every date.
+4. Changing the schedule type, the spinners, the on-site day or the selected week has no effect,
+   and is not saved, until you press **Generate** again. Generating again replaces the cycle for
+   every date.
 5. Use the arrow buttons on either side of the month to change month and **Today** to return to
    the current month. Navigation keeps the selection and is never saved.
-6. **Reset** saves the state without a cycle, then removes the cycle and the selection, restores
-   3×1 and returns to the current month.
+6. **Reset** saves the state without a cycle, then removes the cycle and the selection, returns
+   to the weekly cycle with 3×1, clears the on-site day and returns to the current month.
 
 The applied cycle is summarized above **Reset** and **Generate**, for example
 `Active: 3 remote + 1 on-site` (its tooltip names the first on-site week), separately from the
 pending values in the fields. Messages appear below the fields.
 
-The next time the application starts, it restores the last generated cycle (spinners, selected
-week and colors) and shows the current month, without pressing **Generate**.
+The next time the application starts, it restores the last generated cycle (schedule type,
+spinners or on-site day, selected week and colors) and shows the current month, without pressing
+**Generate**.
 
 The legend explains the colors; today has a red border and the selected week a blue one. Every
 day also has a tooltip describing its date and work mode.
+
+### One on-site day every 4 weeks
+
+1. Choose **One on-site day every 4 weeks** in **Schedule type**. The week counts are replaced by
+   **On-site day**, and the row field is called **Reference week**. No day is chosen for you.
+2. Select a week in the calendar, as for the weekly cycle, and choose its on-site day, Monday to
+   Friday, in **On-site day**. Either can come first; Saturday and Sunday can still be clicked to
+   select the row, but cannot be on-site days. The message below the fields names the date that
+   will be on-site, for example `Press Generate to apply: on-site on Wednesday, Dec 2, 2026, then
+   every four weeks.` Selecting another row keeps the chosen day.
+3. Press **Generate**. That day is `On-site`; the other four working days of its week and every
+   working day of the next three weeks are `Remote`; and the same weekday is on-site again in the
+   fifth week, before and after the reference alike. The summary reads, for example,
+   `Active: Wednesday every 4 weeks`.
+
+This is a recurring **28-day** schedule, not a monthly one: the on-site day comes back every four
+weeks, so some months have two on-site days and others one, and changing month never moves it.
+Switching between the two types keeps the selected row and what you entered for each type during
+the session; only the visible type is checked and applied by **Generate**, so an invalid value
+left in the hidden week counts does not prevent a single-day **Generate**.
 
 ### Themes
 
@@ -547,9 +576,22 @@ on-site block, so the selected row is the first on-site week. The dates below ar
 A week that spans two months or years, such as Dec 27, 2026 – Jan 2, 2027, keeps the same mode
 in both months.
 
+**One on-site day every 4 weeks**, with the week of Sunday, Nov 29, 2026 and Wednesday:
+
+| Week starting | Mon | Tue | Wed | Thu | Fri |
+| --- | --- | --- | --- | --- | --- |
+| **Sun, Nov 29, 2026** (selected) | Remote | Remote | **On-site** (Dec 2) | Remote | Remote |
+| Sun, Dec 6, 2026 | Remote | Remote | Remote | Remote | Remote |
+| Sun, Dec 13, 2026 | Remote | Remote | Remote | Remote | Remote |
+| Sun, Dec 20, 2026 | Remote | Remote | Remote | Remote | Remote |
+| Sun, Dec 27, 2026 | Remote | Remote | On-site (Dec 30) | Remote | Remote |
+
+The next on-site days are Jan 27 and Feb 24, 2027, and the previous one was Nov 4, 2026; December
+2026 has two of them.
+
 ## Configuration file
 
-The last applied cycle and the chosen theme are stored locally in a Java properties file:
+The last applied schedule and the chosen theme are stored locally in a Java properties file:
 
 | System | Location |
 | --- | --- |
@@ -559,25 +601,49 @@ The last applied cycle and the chosen theme are stored locally in a Java propert
 The location is derived from the Java `user.home` property. No other data is stored (no window
 size, visited month, history or personal data), and nothing is sent over the network.
 
-With an active cycle and the Dark theme:
+With an active weekly cycle and the Dark theme:
 
 ```properties
-schemaVersion=1
+schemaVersion=2
+scheduleType=WEEKLY
 remoteWeeks=3
 onSiteWeeks=1
 referenceWeekStart=2026-12-13
 theme=DARK
 ```
 
-- `remoteWeeks` and `onSiteWeeks` are whole numbers from 1 to 52.
-- `referenceWeekStart` is the Sunday of the first on-site week, as an ISO-8601 date
-  (`yyyy-MM-dd`). Empty means that no cycle is active.
+With one on-site day every four weeks:
+
+```properties
+schemaVersion=2
+scheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS
+referenceWeekStart=2026-11-29
+onSiteDay=WEDNESDAY
+theme=DARK
+```
+
+- `scheduleType` is `WEEKLY` or `SINGLE_DAY_EVERY_FOUR_WEEKS`. Each type has only its own entries:
+  saving one type removes the entries of the other.
+- `remoteWeeks` and `onSiteWeeks` (weekly cycle) are whole numbers from 1 to 52.
+- `onSiteDay` (single-day schedule) is `MONDAY`, `TUESDAY`, `WEDNESDAY`, `THURSDAY` or `FRIDAY`.
+- `referenceWeekStart` is the Sunday of the first on-site week, or of the week of the on-site day,
+  as an ISO-8601 date (`yyyy-MM-dd`). Empty, in a weekly entry, means that no cycle is active; a
+  single-day schedule always has one.
 - `theme` is `LIGHT` or `DARK`, exactly as written here. It is optional: a file without it, such as
   one written by an earlier version, is valid and uses Light; it is not rewritten for that reason,
-  and gets the property on its next save. `schemaVersion` stays `1`.
-- On first start, the directory and the file are created with `remoteWeeks=3`, `onSiteWeeks=1`,
-  an empty `referenceWeekStart` and `theme=LIGHT`. **Reset** writes the same cycle values and keeps
-  the saved theme, so after **Reset** in Dark the file holds `referenceWeekStart=` and `theme=DARK`.
+  and gets the property on its next save.
+- On first start, the directory and the file are created with `schemaVersion=2`,
+  `scheduleType=WEEKLY`, `remoteWeeks=3`, `onSiteWeeks=1`, an empty `referenceWeekStart` and
+  `theme=LIGHT`. **Reset** writes the same cycle values and keeps the saved theme, so after
+  **Reset** in Dark the file holds `referenceWeekStart=` and `theme=DARK`, whichever type was active.
+
+**Files of version 0.1.0** have `schemaVersion=1` and no `scheduleType`; they always hold a weekly
+cycle. They keep working without any change: the saved cycle and theme are restored, and the file
+is not rewritten at startup. Choosing a theme keeps it in version 1; the next **Generate** or
+**Reset** converts it to version 2, keeping the theme. Version 0.1.0 does not understand version 2
+files: if you go back to it after saving with a newer version, it reports an unknown
+`schemaVersion` and starts without a cycle, leaving the file unchanged until you press
+**Generate** or **Reset** there.
 
 The file is written by **Generate**, **Reset** and a theme change, immediately, and never when the
 application closes. **Generate** and **Reset** save before the new state is shown. Every save reads
@@ -592,9 +658,10 @@ progress.
 
 ### Errors and recovery
 
-- If the file is unreadable, malformed, has an unknown `schemaVersion`, out-of-range week counts,
-  or a `referenceWeekStart` that is not a valid Sunday, the application shows a warning and starts
-  without a cycle. The file is **not** modified; fix it by hand, or press **Generate** or **Reset**
+- If the file is unreadable, malformed, has an unknown `schemaVersion`, a missing or unknown
+  `scheduleType`, out-of-range week counts, an `onSiteDay` that is not a working day (or missing
+  for a single-day schedule), or a `referenceWeekStart` that is not a valid Sunday, the
+  application shows a warning and starts without a cycle. The file is **not** modified; fix it by hand, or press **Generate** or **Reset**
   to replace it. A valid `theme` is still restored if only the cycle values are invalid; if the
   file cannot be read at all or has an unknown `schemaVersion`, the application starts with Light.
 - An invalid `theme` (for example `theme=UNKNOWN`) starts the application with Light and logs a
@@ -635,7 +702,7 @@ packaging/linux/
 
 src/main/java/com/github/lrsegura/hybridworkcalendar/
 ├── Main.java    Entry point; loads configuration off the EDT, then installs the theme and opens the window on the EDT
-├── domain/      Cycle calculation and month dates, without Swing or file I/O
+├── domain/      Schedule types, date classification and month dates, without Swing or file I/O
 ├── config/      The configuration file (ApplicationConfigStore) and the saved theme
 │                (ThemePreference), without Swing
 └── ui/          Swing window, calendar grid, controls and the FlatLaf appearance

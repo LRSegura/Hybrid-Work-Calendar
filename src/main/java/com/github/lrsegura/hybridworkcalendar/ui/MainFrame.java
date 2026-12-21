@@ -34,7 +34,13 @@ public final class MainFrame extends JFrame {
     private static final String TITLE = "Hybrid Work Calendar";
     /** Sizes in unscaled pixels: they grow with the FlatLaf scale factor, like the content. */
     private static final Dimension INITIAL_SIZE = new Dimension(1000, 760);
-    private static final Dimension MINIMUM_SIZE = new Dimension(720, 560);
+    /**
+     * The width keeps the cycle settings of either schedule type (the type selector, then the week
+     * counts or the on-site day, and the selected week) on one row next to the actions and the
+     * longest active summary, with room for wider fonts such as DejaVu Sans; the height keeps all
+     * six weeks legible.
+     */
+    private static final Dimension MINIMUM_SIZE = new Dimension(1000, 560);
 
     /**
      * Creates the window with the system clock. The theme saved in the configuration must be

@@ -10,7 +10,7 @@ import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
  * independently: an invalid cycle does not discard a valid theme, nor the other way round.
  *
  * @param status       what was found for the cycle
- * @param schedule     the restored cycle; present only for {@link Status#RESTORED}
+ * @param schedule     the restored schedule, weekly or single-day; present only for {@link Status#RESTORED}
  * @param warning      English explanation; present only for {@link Status#INVALID} and {@link Status#UNAVAILABLE}
  * @param theme        the theme the file holds; a file without {@code theme} holds {@link ThemePreference#LIGHT}.
  *                     Empty when the file could not be read or created, has an unknown schema, or holds a
@@ -26,7 +26,7 @@ public record ConfigLoadResult(Status status, Optional<WorkSchedule> schedule, O
         CREATED,
         /** The file is valid and holds no cycle. */
         NO_CYCLE,
-        /** The file is valid and holds a cycle. */
+        /** The file is valid and holds a schedule of either type. */
         RESTORED,
         /** The file exists but its cycle cannot be used; it was left unchanged. */
         INVALID,

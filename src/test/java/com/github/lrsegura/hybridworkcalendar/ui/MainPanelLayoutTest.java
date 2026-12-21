@@ -17,6 +17,7 @@ import java.awt.Insets;
 import java.awt.Rectangle;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -45,6 +46,8 @@ import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.util.UIScale;
 
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
+import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 
 /**
  * Layout of the main panel with the application appearance: control sizes, the month toolbar,
@@ -56,7 +59,11 @@ class MainPanelLayoutTest {
 
     /** Friday, December 11, 2026, at noon UTC. */
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-11T12:00:00Z"), ZoneOffset.UTC);
-    private static final List<String> CAPTIONS = List.of("Remote weeks", "On-site weeks", "First on-site week");
+    private static final List<String> CAPTIONS =
+            List.of("Schedule type", "Remote weeks", "On-site weeks", "First on-site week");
+    private static final List<String> SINGLE_DAY_CAPTIONS = List.of("Schedule type", "On-site day", "Reference week");
+    /** The window minimum width (MainFrame), at 100%. */
+    private static final int MINIMUM_WIDTH = 1000;
 
     @TempDir
     Path temporaryDirectory;
@@ -94,8 +101,9 @@ class MainPanelLayoutTest {
             int expected = UIScale.scale(CalendarStyle.size(CalendarStyle.CONTROL_MINIMUM_HEIGHT))
                     + 2 * UIScale.scale(UIManager.getInt("Component.focusWidth"));
             JComponent selectedWeekField = (JComponent) captionedControl("First on-site week");
-            List<JComponent> controls = List.of(panel.getRemoteWeeksSpinner(), panel.getOnSiteWeeksSpinner(),
-                    selectedWeekField, panel.getResetButton(), panel.getGenerateButton(), panel.getTodayButton(),
+            List<JComponent> controls = List.of(panel.getScheduleTypeComboBox(), panel.getRemoteWeeksSpinner(),
+                    panel.getOnSiteWeeksSpinner(), panel.getOnSiteDayComboBox(), selectedWeekField,
+                    panel.getResetButton(), panel.getGenerateButton(), panel.getTodayButton(),
                     panel.getPreviousMonthButton(), panel.getNextMonthButton());
             for (JComponent control : controls) {
                 assertEquals(expected, control.getPreferredSize().height, control::toString);
@@ -165,17 +173,71 @@ class MainPanelLayoutTest {
     }
 
     @Test
-    @DisplayName("The settings fit on one row at the minimum width and wrap without overlapping when narrower")
+    @DisplayName("The weekly settings fit on one row at the minimum width and wrap without overlapping when narrower")
     void settingsWrap() {
+        assertSettingsWrap(CAPTIONS);
+    }
+
+    @Test
+    @DisplayName("The single-day settings fit on one row at the minimum width and wrap without overlapping when narrower")
+    void singleDaySettingsWrap() {
+        onEdt(() -> panel.getScheduleTypeComboBox().setSelectedItem(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS));
+        assertSettingsWrap(SINGLE_DAY_CAPTIONS);
+    }
+
+    @Test
+    @DisplayName("With the longer single-day summary active, the weekly settings still fit on one row")
+    void weeklySettingsFitWithSingleDaySummary() {
+        onEdt(() -> {
+            panel.getScheduleTypeComboBox().setSelectedItem(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
+            panel.getOnSiteDayComboBox().setSelectedItem(DayOfWeek.WEDNESDAY);
+            CalendarPanel calendar = panel.getCalendarPanel();
+            calendar.moveFocus(-CalendarMonth.WEEK_COUNT);
+            calendar.selectFocusedWeek();
+            panel.getGenerateButton().doClick(0);
+        });
+        waitOnEdtUntil(() -> panel.getActiveSchedule() != null && !panel.isBusy(), "the schedule is saved");
+        assertEquals(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS, onEdt(panel::getActiveSchedule).getType());
+        assertOnOneRow(SINGLE_DAY_CAPTIONS);
+        onEdt(() -> panel.getScheduleTypeComboBox().setSelectedItem(ScheduleType.WEEKLY));
+        assertOnOneRow(CAPTIONS);
+    }
+
+    @Test
+    @DisplayName("With the longest weekly summary active, the settings of either type still fit on one row")
+    void settingsFitWithLongestWeeklySummary() {
+        onEdt(() -> {
+            panel.getRemoteWeeksSpinner().setValue(52);
+            panel.getOnSiteWeeksSpinner().setValue(52);
+            CalendarPanel calendar = panel.getCalendarPanel();
+            calendar.moveFocus(-CalendarMonth.WEEK_COUNT);
+            calendar.selectFocusedWeek();
+            panel.getGenerateButton().doClick(0);
+        });
+        waitOnEdtUntil(() -> panel.getActiveSchedule() != null && !panel.isBusy(), "the cycle is saved");
+        assertEquals("Active: 52 remote + 52 on-site", onEdt(panel::getActiveCycleSummaryText));
+        assertOnOneRow(CAPTIONS);
+        onEdt(() -> panel.getScheduleTypeComboBox().setSelectedItem(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS));
+        assertOnOneRow(SINGLE_DAY_CAPTIONS);
+    }
+
+    private void assertOnOneRow(List<String> captions) {
         List<Rectangle> wide = onEdt(() -> {
-            layOut(panel, 720, 560);
-            return CAPTIONS.stream().map(caption -> boundsInPanel(captionedControl(caption).getParent())).toList();
+            layOut(panel, MINIMUM_WIDTH, 560);
+            return captions.stream().map(caption -> boundsInPanel(captionedControl(caption).getParent())).toList();
         });
         assertTrue(wide.stream().allMatch(bounds -> bounds.y == wide.getFirst().y), wide::toString);
+        // Nothing is pushed past the actions: the last field ends before Reset starts.
+        Rectangle reset = onEdt(() -> boundsInPanel(panel.getResetButton()));
+        assertTrue(wide.getLast().x + wide.getLast().width <= reset.x, wide.getLast() + " overlaps " + reset);
+    }
+
+    private void assertSettingsWrap(List<String> captions) {
+        assertOnOneRow(captions);
 
         List<Rectangle> narrow = onEdt(() -> {
             layOut(panel, 420, 560);
-            return CAPTIONS.stream().map(caption -> boundsInPanel(captionedControl(caption).getParent())).toList();
+            return captions.stream().map(caption -> boundsInPanel(captionedControl(caption).getParent())).toList();
         });
         assertNotEquals(narrow.getFirst().y, narrow.getLast().y, "the fields use more than one row");
         for (int first = 0; first < narrow.size(); first++) {
@@ -184,7 +246,7 @@ class MainPanelLayoutTest {
             }
         }
         // The section grows with its rows: the last field stays inside it.
-        Rectangle section = onEdt(() -> boundsInPanel(sectionOf(captionedControl("First on-site week"))));
+        Rectangle section = onEdt(() -> boundsInPanel(sectionOf(captionedControl(captions.getLast()))));
         assertTrue(section.contains(narrow.getLast()), section + " does not contain " + narrow.getLast());
     }
 
@@ -192,7 +254,7 @@ class MainPanelLayoutTest {
     @DisplayName("At the minimum size, all six weeks show both the day number and the work mode")
     void cellsFitAtMinimumSize() {
         onEdt(() -> {
-            layOut(panel, 720, 560 - 37); // the window minimum, without a typical title bar
+            layOut(panel, MINIMUM_WIDTH, 560 - 37); // the window minimum, without a typical title bar
             for (DayCell cell : panel.getCalendarPanel().getCells()) {
                 Insets insets = cell.getInsets();
                 int needed = insets.top + cell.getDayLabel().getPreferredSize().height
@@ -203,7 +265,7 @@ class MainPanelLayoutTest {
     }
 
     @ParameterizedTest(name = "{0}x{1}")
-    @CsvSource({"1000, 698", "720, 523", "1853, 986"})
+    @CsvSource({"1000, 698", "1000, 523", "1853, 986"})
     @DisplayName("Both themes share the same layout: every component keeps its bounds and padding across theme changes")
     void themesShareTheLayout(int width, int height) {
         List<String> light = onEdt(() -> geometry(width, height));
@@ -214,6 +276,13 @@ class MainPanelLayoutTest {
         assertAll(
                 () -> assertEquals(light, dark, "Dark differs from Light"),
                 () -> assertEquals(light, lightAgain, "Light differs after a round trip"));
+    }
+
+    @Test
+    @DisplayName("In single-day mode both themes share the same layout")
+    void singleDayThemesShareTheLayout() {
+        onEdt(() -> panel.getScheduleTypeComboBox().setSelectedItem(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS));
+        themesShareTheLayout(MINIMUM_WIDTH, 523);
     }
 
     @Test
@@ -261,7 +330,10 @@ class MainPanelLayoutTest {
             Insets insets = child instanceof JComponent component ? component.getInsets() : new Insets(0, 0, 0, 0);
             geometry.add(childPath + " " + bounds.x + "," + bounds.y + " " + bounds.width + "x" + bounds.height
                     + " insets " + insets.top + "," + insets.left + "," + insets.bottom + "," + insets.right);
-            if (child instanceof Container childContainer && !(child instanceof javax.swing.JSpinner)) {
+            // The internals of spinners and combo boxes belong to the look and feel: a theme change
+            // recreates them (the arrow button of a combo box gets other insets, not other bounds).
+            if (child instanceof Container childContainer && !(child instanceof javax.swing.JSpinner)
+                    && !(child instanceof javax.swing.JComboBox)) {
                 collectGeometry(childContainer, childPath, geometry);
             }
         }

@@ -2,6 +2,7 @@ package com.github.lrsegura.hybridworkcalendar.ui;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.FontMetrics;
@@ -10,26 +11,34 @@ import java.awt.GridBagLayout;
 import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.Month;
 import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
+import java.time.format.TextStyle;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JFormattedTextField;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
 import javax.swing.JTextArea;
@@ -44,6 +53,7 @@ import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult;
 import com.github.lrsegura.hybridworkcalendar.config.ThemePreference;
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.ui.ChevronIcon.Direction;
@@ -53,14 +63,18 @@ import com.github.lrsegura.hybridworkcalendar.ui.ChevronIcon.Direction;
  * It coordinates four separate kinds of state:
  *
  * <ul>
- *     <li>pending: the spinner values and the selected week, which change nothing by themselves;</li>
+ *     <li>pending: the schedule type, the spinner values, the on-site day and the selected week,
+ *     which change nothing by themselves;</li>
  *     <li>active: the {@link WorkSchedule} applied by the last successful Generate, if any;</li>
  *     <li>persisted: the configuration file, written only by Generate and Reset;</li>
  *     <li>presentation: the visible month (the hover is owned by the calendar panel).</li>
  * </ul>
  *
  * <p>The cycle settings section shows the pending controls and, in its header, the active cycle,
- * so the two are never confused. Month navigation lives in a separate toolbar.
+ * so the two are never confused. Only the controls of the chosen schedule type are shown: the
+ * week counts for a weekly cycle, the on-site day for a single-day schedule. The hidden controls
+ * keep their in-session values, which are neither validated nor saved. Month navigation lives in
+ * a separate toolbar.
  *
  * <p>File operations run on the given executor, outside the Event Dispatch Thread, one at a time:
  * Generate and Reset are disabled while one is in progress. A new state becomes active only after
@@ -76,10 +90,27 @@ final class MainPanel extends JPanel {
     private static final Pattern WHOLE_NUMBER = Pattern.compile("\\d{1,9}");
     private static final String GENERATE_TOOLTIP = "Apply the cycle, starting with the selected week as the first on-site week";
     private static final String GENERATE_DISABLED_TOOLTIP = "Select the first on-site week in the calendar first";
+    private static final String SINGLE_DAY_GENERATE_TOOLTIP = "Apply the schedule: the chosen day of the selected week "
+            + "is on-site, and again every four weeks";
+    private static final String SINGLE_DAY_NO_WEEK_TOOLTIP = "Select the week of the on-site day in the calendar first";
+    private static final String SINGLE_DAY_NO_DAY_TOOLTIP = "Choose the on-site day first";
     private static final String SELECTED_WEEK_TOOLTIP = "Click any day of a week, or use the arrow keys and Enter, "
             + "to choose the first on-site week.";
+    private static final String SINGLE_DAY_SELECTED_WEEK_TOOLTIP = "Click any day of a week, or use the arrow keys "
+            + "and Enter, to choose the week of the on-site day.";
     private static final String NO_SELECTED_WEEK_TEXT = "Click a week in the calendar";
     private static final String NO_ACTIVE_CYCLE_TEXT = "No active cycle";
+    private static final String WEEKLY_WEEK_CAPTION = "First on-site week";
+    private static final String SINGLE_DAY_WEEK_CAPTION = "Reference week";
+    private static final String NO_ON_SITE_DAY_TEXT = "Choose a day";
+    private static final String SINGLE_DAY_DESCRIPTION = "One on-site day every four weeks: the chosen day of the "
+            + "selected week is on-site, every other working day is remote, and the same day is on-site again "
+            + "every 28 days.";
+
+    /** Working days that a single-day schedule can be on-site, in calendar order. */
+    private static final DayOfWeek[] WORKING_DAYS = {
+            DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY};
+    private static final DateTimeFormatter FULL_DATE = DateTimeFormatter.ofPattern("EEEE, MMM d, uuuu", Locale.ENGLISH);
 
     // Spacing in unscaled pixels: CalendarStyle.padding and CalendarStyle.scale scale it for the
     // display. Control heights come from the theme (controlMinimumHeight).
@@ -95,8 +126,12 @@ final class MainPanel extends JPanel {
     private final ApplicationConfigStore configStore;
     private final Executor ioExecutor;
     private final CalendarPanel calendarPanel = new CalendarPanel();
+    private final JComboBox<ScheduleType> scheduleTypeComboBox =
+            new ChoiceComboBox<>(ScheduleType.values(), MainPanel::scheduleTypeLabel, null);
     private final JSpinner remoteWeeksSpinner = createWeeksSpinner(WorkSchedule.DEFAULT_REMOTE_WEEKS);
     private final JSpinner onSiteWeeksSpinner = createWeeksSpinner(WorkSchedule.DEFAULT_ON_SITE_WEEKS);
+    private final JComboBox<DayOfWeek> onSiteDayComboBox =
+            new ChoiceComboBox<>(WORKING_DAYS, MainPanel::dayName, NO_ON_SITE_DAY_TEXT);
     private final JButton generateButton = new JButton("Generate");
     private final JButton resetButton = new JButton("Reset");
     private final JLabel selectedWeekLabel = new JLabel();
@@ -107,6 +142,12 @@ final class MainPanel extends JPanel {
     private final JLabel activeCycleLabel = new JLabel();
     private final JTextArea statusArea = createStatusArea();
     private final Map<LegendItem, JLabel> legendEntries = new EnumMap<>(LegendItem.class);
+
+    // Fields shown for one schedule type only, and the caption that names the selected week.
+    private JPanel remoteWeeksField;
+    private JPanel onSiteWeeksField;
+    private JPanel onSiteDayField;
+    private JLabel selectedWeekCaption;
 
     // Sizes measured from the theme fonts and controls; they are measured again after a theme change.
     private JPanel selectedWeekField;
@@ -120,6 +161,10 @@ final class MainPanel extends JPanel {
     private WorkSchedule activeSchedule;
     /** True while Generate or Reset is saving; no other one may start meanwhile. */
     private boolean busy;
+    /** True while restoring or resetting the controls, whose change events then show no pending hint. */
+    private boolean settingControls;
+    /** True while the status area shows a pending hint, which is cleared once nothing is pending. */
+    private boolean pendingHintShown;
     /**
      * Theme the configuration file holds once the queued file operations complete, or null when
      * that is not known (the file could not be read, holds an invalid theme or a save failed).
@@ -160,8 +205,13 @@ final class MainPanel extends JPanel {
         updateMeasuredSizes();
 
         calendarPanel.setWeekSelectionListener(this::onWeekSelected);
-        remoteWeeksSpinner.addChangeListener(event -> showPendingHint());
-        onSiteWeeksSpinner.addChangeListener(event -> showPendingHint());
+        remoteWeeksSpinner.addChangeListener(event -> onPendingControlChanged());
+        onSiteWeeksSpinner.addChangeListener(event -> onPendingControlChanged());
+        scheduleTypeComboBox.addActionListener(event -> {
+            showScheduleTypeControls();
+            onPendingControlChanged();
+        });
+        onSiteDayComboBox.addActionListener(event -> onPendingControlChanged());
         generateButton.addActionListener(event -> generate());
         resetButton.addActionListener(event -> reset());
 
@@ -243,8 +293,16 @@ final class MainPanel extends JPanel {
         switch (result.status()) {
             case RESTORED -> {
                 WorkSchedule restored = result.schedule().orElseThrow();
-                resetSpinner(remoteWeeksSpinner, restored.getRemoteWeeks());
-                resetSpinner(onSiteWeeksSpinner, restored.getOnSiteWeeks());
+                setControls(() -> {
+                    scheduleTypeComboBox.setSelectedItem(restored.getType());
+                    switch (restored.getType()) {
+                        case WEEKLY -> {
+                            resetSpinner(remoteWeeksSpinner, restored.getRemoteWeeks());
+                            resetSpinner(onSiteWeeksSpinner, restored.getOnSiteWeeks());
+                        }
+                        case SINGLE_DAY_EVERY_FOUR_WEEKS -> onSiteDayComboBox.setSelectedItem(restored.getOnSiteDay());
+                    }
+                });
                 selectedWeekStart = restored.getReferenceWeekStart();
                 calendarPanel.setSelectedWeekStart(selectedWeekStart);
                 activate(restored);
@@ -259,31 +317,66 @@ final class MainPanel extends JPanel {
         if (busy) {
             return;
         }
-        Integer remoteWeeks = readWeeks(remoteWeeksSpinner, "Remote weeks");
-        if (remoteWeeks == null) {
-            return;
-        }
-        Integer onSiteWeeks = readWeeks(onSiteWeeksSpinner, "On-site weeks");
-        if (onSiteWeeks == null) {
-            return;
-        }
-        if (selectedWeekStart == null) {
-            showError("Select the first on-site week in the calendar before generating.");
-            return;
-        }
-        WorkSchedule candidate;
-        try {
-            candidate = new WorkSchedule(selectedWeekStart, remoteWeeks, onSiteWeeks);
-        } catch (IllegalArgumentException exception) {
-            showError(exception.getMessage());
+        // The candidate is captured here, complete and immutable: edits made while it is being
+        // saved stay pending and are neither applied nor saved with it.
+        WorkSchedule candidate = switch (selectedScheduleType()) {
+            case WEEKLY -> weeklyCandidate();
+            case SINGLE_DAY_EVERY_FOUR_WEEKS -> singleDayCandidate();
+        };
+        if (candidate == null) {
             return;
         }
         runInBackground(true, () -> configStore.saveSchedule(candidate), savedTheme -> {
             themeKeptBySave(savedTheme);
             activate(candidate);
-            showInfo("Calendar generated and saved.");
+            showInfo(pendingDiffersFromActive()
+                    ? "Calendar generated and saved. Settings changed while saving are not applied yet: "
+                            + "press Generate to apply them."
+                    : "Calendar generated and saved.");
         }, failure -> showError("Could not save the cycle (" + ApplicationConfigStore.describe(failure)
                 + "). The previous cycle is still active."));
+    }
+
+    /** Reads the weekly controls; only they are validated, the hidden on-site day is ignored. */
+    private WorkSchedule weeklyCandidate() {
+        Integer remoteWeeks = readWeeks(remoteWeeksSpinner, "Remote weeks");
+        if (remoteWeeks == null) {
+            return null;
+        }
+        Integer onSiteWeeks = readWeeks(onSiteWeeksSpinner, "On-site weeks");
+        if (onSiteWeeks == null) {
+            return null;
+        }
+        if (selectedWeekStart == null) {
+            showError("Select the first on-site week in the calendar before generating.");
+            return null;
+        }
+        try {
+            return new WorkSchedule(selectedWeekStart, remoteWeeks, onSiteWeeks);
+        } catch (IllegalArgumentException exception) {
+            showError(exception.getMessage());
+            return null;
+        }
+    }
+
+    /** Reads the single-day controls; the hidden week counts are ignored, even when invalid. */
+    private WorkSchedule singleDayCandidate() {
+        DayOfWeek onSiteDay = selectedOnSiteDay();
+        if (selectedWeekStart == null) {
+            showError("Select the week of the on-site day in the calendar before generating.");
+            return null;
+        }
+        if (onSiteDay == null) {
+            showError("Choose the on-site day before generating.");
+            onSiteDayComboBox.requestFocusInWindow();
+            return null;
+        }
+        try {
+            return WorkSchedule.singleDayEveryFourWeeks(selectedWeekStart, onSiteDay);
+        } catch (IllegalArgumentException exception) {
+            showError(exception.getMessage());
+            return null;
+        }
     }
 
     private void activate(WorkSchedule schedule) {
@@ -308,8 +401,12 @@ final class MainPanel extends JPanel {
         selectedWeekStart = null;
         calendarPanel.setWorkSchedule(null);
         calendarPanel.setSelectedWeekStart(null);
-        resetSpinner(remoteWeeksSpinner, WorkSchedule.DEFAULT_REMOTE_WEEKS);
-        resetSpinner(onSiteWeeksSpinner, WorkSchedule.DEFAULT_ON_SITE_WEEKS);
+        setControls(() -> {
+            scheduleTypeComboBox.setSelectedItem(ScheduleType.WEEKLY);
+            onSiteDayComboBox.setSelectedIndex(-1);
+            resetSpinner(remoteWeeksSpinner, WorkSchedule.DEFAULT_REMOTE_WEEKS);
+            resetSpinner(onSiteWeeksSpinner, WorkSchedule.DEFAULT_ON_SITE_WEEKS);
+        });
         showMonth(currentMonth());
         updateLabels();
         showInfo(" ");
@@ -319,6 +416,52 @@ final class MainPanel extends JPanel {
         selectedWeekStart = weekStart;
         updateLabels();
         showPendingHint();
+    }
+
+    /** A pending control was changed: by the user, or by a restore or reset (no hint then). */
+    private void onPendingControlChanged() {
+        updateLabels();
+        if (!settingControls) {
+            showPendingHint();
+        }
+    }
+
+    /** Changes controls programmatically, without showing a pending hint for each change. */
+    private void setControls(Runnable change) {
+        settingControls = true;
+        try {
+            change.run();
+        } finally {
+            settingControls = false;
+        }
+        showScheduleTypeControls();
+    }
+
+    /** Shows the fields of the selected schedule type and hides those of the other one. */
+    private void showScheduleTypeControls() {
+        boolean weekly = selectedScheduleType() == ScheduleType.WEEKLY;
+        remoteWeeksField.setVisible(weekly);
+        onSiteWeeksField.setVisible(weekly);
+        onSiteDayField.setVisible(!weekly);
+        selectedWeekCaption.setText(weekly ? WEEKLY_WEEK_CAPTION : SINGLE_DAY_WEEK_CAPTION);
+        String selectedWeekTooltip = weekly ? SELECTED_WEEK_TOOLTIP : SINGLE_DAY_SELECTED_WEEK_TOOLTIP;
+        selectedWeekField.setToolTipText(selectedWeekTooltip);
+        selectedWeekLabel.setToolTipText(selectedWeekTooltip);
+        selectedWeekField.getAccessibleContext().setAccessibleName(weekly
+                ? "Selected week, the first on-site week" : "Selected week, the week of the on-site day");
+        scheduleTypeComboBox.setToolTipText(weekly
+                ? "Weekly cycle: a block of on-site weeks followed by a block of remote weeks"
+                : SINGLE_DAY_DESCRIPTION);
+        revalidate();
+        repaint();
+    }
+
+    private ScheduleType selectedScheduleType() {
+        return (ScheduleType) Objects.requireNonNullElse(scheduleTypeComboBox.getSelectedItem(), ScheduleType.WEEKLY);
+    }
+
+    private DayOfWeek selectedOnSiteDay() {
+        return (DayOfWeek) onSiteDayComboBox.getSelectedItem();
     }
 
     private void showMonth(CalendarMonth month) {
@@ -426,8 +569,7 @@ final class MainPanel extends JPanel {
             activeCycleLabel.setText(NO_ACTIVE_CYCLE_TEXT);
             activeCycleLabel.setIcon(new IndicatorIcon(CalendarStyle.color(CalendarStyle.NO_CYCLE_INDICATOR)));
         } else {
-            activeCycleLabel.setText("Active: " + activeSchedule.getRemoteWeeks() + " remote + "
-                    + activeSchedule.getOnSiteWeeks() + " on-site");
+            activeCycleLabel.setText("Active: " + summarize(activeSchedule));
             activeCycleLabel.setIcon(new IndicatorIcon(CalendarStyle.color(CalendarStyle.ACTIVE_CYCLE_INDICATOR)));
         }
         // The short summary is completed by a full sentence, with the first on-site week, for
@@ -436,26 +578,72 @@ final class MainPanel extends JPanel {
         activeCycleLabel.setToolTipText(activeCycleDescription);
         activeCycleLabel.getAccessibleContext().setAccessibleDescription(activeCycleDescription);
 
-        generateButton.setEnabled(selectedWeekStart != null && !busy);
-        generateButton.setToolTipText(selectedWeekStart == null ? GENERATE_DISABLED_TOOLTIP : GENERATE_TOOLTIP);
+        String missing = missingGenerateInputTooltip();
+        generateButton.setEnabled(missing == null && !busy);
+        generateButton.setToolTipText(missing != null ? missing
+                : selectedScheduleType() == ScheduleType.WEEKLY ? GENERATE_TOOLTIP : SINGLE_DAY_GENERATE_TOOLTIP);
         resetButton.setEnabled(!busy);
+    }
+
+    /** Why Generate cannot apply the pending settings yet, or null when nothing is missing. */
+    private String missingGenerateInputTooltip() {
+        return switch (selectedScheduleType()) {
+            case WEEKLY -> selectedWeekStart == null ? GENERATE_DISABLED_TOOLTIP : null;
+            case SINGLE_DAY_EVERY_FOUR_WEEKS -> selectedWeekStart == null ? SINGLE_DAY_NO_WEEK_TOOLTIP
+                    : selectedOnSiteDay() == null ? SINGLE_DAY_NO_DAY_TOOLTIP : null;
+        };
     }
 
     private String activeCycleDescription() {
         return "Active cycle: " + (activeSchedule == null ? "None" : describe(activeSchedule));
     }
 
+    /**
+     * Tells what Generate would apply, or what it still needs, while the pending settings differ
+     * from the active schedule. A hint shown before is cleared once they match it again.
+     */
     private void showPendingHint() {
+        String hint = pendingHint();
+        if (hint != null) {
+            showInfo(hint);
+            pendingHintShown = true;
+        } else if (pendingHintShown) {
+            showInfo(" ");
+        }
+    }
+
+    private String pendingHint() {
+        if (selectedScheduleType() == ScheduleType.WEEKLY) {
+            return selectedWeekStart != null && pendingDiffersFromActive() ? "Press Generate to apply the cycle." : null;
+        }
+        DayOfWeek onSiteDay = selectedOnSiteDay();
         if (selectedWeekStart == null) {
-            return;
+            return onSiteDay == null ? "Choose the on-site day and select its week in the calendar."
+                    : "Select the week of the on-site day in the calendar.";
         }
-        boolean pendingDiffers = activeSchedule == null
-                || !selectedWeekStart.equals(activeSchedule.getReferenceWeekStart())
-                || !Objects.equals(remoteWeeksSpinner.getValue(), activeSchedule.getRemoteWeeks())
-                || !Objects.equals(onSiteWeeksSpinner.getValue(), activeSchedule.getOnSiteWeeks());
-        if (pendingDiffers) {
-            showInfo("Press Generate to apply the cycle.");
+        if (onSiteDay == null) {
+            return "Choose the on-site day, then press Generate.";
         }
+        if (!pendingDiffersFromActive()) {
+            return null;
+        }
+        WorkSchedule pending = WorkSchedule.singleDayEveryFourWeeks(selectedWeekStart, onSiteDay);
+        return "Press Generate to apply: on-site on " + pending.getReferenceOnSiteDate().format(FULL_DATE)
+                + ", then every four weeks.";
+    }
+
+    /** True unless the visible pending settings are exactly those of the active schedule. */
+    private boolean pendingDiffersFromActive() {
+        if (activeSchedule == null || selectedWeekStart == null
+                || activeSchedule.getType() != selectedScheduleType()
+                || !selectedWeekStart.equals(activeSchedule.getReferenceWeekStart())) {
+            return true;
+        }
+        return switch (activeSchedule.getType()) {
+            case WEEKLY -> !Objects.equals(remoteWeeksSpinner.getValue(), activeSchedule.getRemoteWeeks())
+                    || !Objects.equals(onSiteWeeksSpinner.getValue(), activeSchedule.getOnSiteWeeks());
+            case SINGLE_DAY_EVERY_FOUR_WEEKS -> selectedOnSiteDay() != activeSchedule.getOnSiteDay();
+        };
     }
 
     private void showInfo(String message) {
@@ -467,6 +655,7 @@ final class MainPanel extends JPanel {
     }
 
     private void showStatus(String message, StatusSeverity severity) {
+        pendingHintShown = false;
         statusSeverity = severity;
         applyStatusColor();
         statusArea.setText(message);
@@ -478,10 +667,38 @@ final class MainPanel extends JPanel {
                 statusSeverity == StatusSeverity.ERROR ? CalendarStyle.STATUS_ERROR_TEXT : CalendarStyle.STATUS_INFO_TEXT));
     }
 
+    /** Full English sentence about a schedule, for tooltips and screen readers. */
     static String describe(WorkSchedule schedule) {
-        return countOf(schedule.getRemoteWeeks(), "remote week") + " + "
-                + countOf(schedule.getOnSiteWeeks(), "on-site week")
-                + ", starting with the week of " + WeekRangeFormat.format(schedule.getReferenceWeekStart());
+        return switch (schedule.getType()) {
+            case WEEKLY -> countOf(schedule.getRemoteWeeks(), "remote week") + " + "
+                    + countOf(schedule.getOnSiteWeeks(), "on-site week")
+                    + ", starting with the week of " + WeekRangeFormat.format(schedule.getReferenceWeekStart());
+            case SINGLE_DAY_EVERY_FOUR_WEEKS -> "one on-site day every four weeks, on " + dayName(schedule.getOnSiteDay())
+                    + ", starting on " + schedule.getReferenceOnSiteDate().format(FULL_DATE)
+                    + " in the week of " + WeekRangeFormat.format(schedule.getReferenceWeekStart())
+                    + "; every other working day is remote";
+        };
+    }
+
+    /** Short summary for the active cycle label, such as {@code 3 remote + 1 on-site}. */
+    static String summarize(WorkSchedule schedule) {
+        return switch (schedule.getType()) {
+            case WEEKLY -> schedule.getRemoteWeeks() + " remote + " + schedule.getOnSiteWeeks() + " on-site";
+            case SINGLE_DAY_EVERY_FOUR_WEEKS -> dayName(schedule.getOnSiteDay()) + " every "
+                    + WorkSchedule.SINGLE_DAY_RECURRENCE_WEEKS + " weeks";
+        };
+    }
+
+    static String scheduleTypeLabel(ScheduleType type) {
+        return switch (type) {
+            case WEEKLY -> "Weekly cycle";
+            // "4 weeks" rather than "four weeks" keeps the settings on one row at the minimum width.
+            case SINGLE_DAY_EVERY_FOUR_WEEKS -> "One on-site day every 4 weeks";
+        };
+    }
+
+    private static String dayName(DayOfWeek day) {
+        return day.getDisplayName(TextStyle.FULL, Locale.ENGLISH);
     }
 
     private static String countOf(int count, String unit) {
@@ -499,6 +716,20 @@ final class MainPanel extends JPanel {
      * size, so the active cycle sits where the captions are, above the actions it results from.
      */
     private JPanel createConfigurationPanel() {
+        JLabel scheduleTypeCaption = fieldCaption("Schedule type");
+        scheduleTypeCaption.setLabelFor(scheduleTypeComboBox);
+        scheduleTypeCaption.setDisplayedMnemonic(KeyEvent.VK_S);
+        scheduleTypeComboBox.getAccessibleContext().setAccessibleName("Schedule type");
+        scheduleTypeComboBox.setSelectedItem(ScheduleType.WEEKLY);
+
+        JLabel onSiteDayCaption = fieldCaption("On-site day");
+        onSiteDayCaption.setLabelFor(onSiteDayComboBox);
+        onSiteDayCaption.setDisplayedMnemonic(KeyEvent.VK_D);
+        onSiteDayComboBox.setToolTipText("Working day that is on-site in the selected week, and again every four weeks");
+        onSiteDayComboBox.getAccessibleContext().setAccessibleName("On-site day");
+        // No day is assumed: the user chooses one.
+        onSiteDayComboBox.setSelectedIndex(-1);
+
         JLabel remoteWeeksCaption = fieldCaption("Remote weeks");
         remoteWeeksCaption.setLabelFor(remoteWeeksSpinner);
         remoteWeeksCaption.setDisplayedMnemonic(KeyEvent.VK_R);
@@ -512,7 +743,7 @@ final class MainPanel extends JPanel {
         textField(onSiteWeeksSpinner).getAccessibleContext().setAccessibleName("On-site weeks");
 
         JComponent selectedWeekField = createSelectedWeekField();
-        JLabel selectedWeekCaption = fieldCaption("First on-site week");
+        selectedWeekCaption = fieldCaption(WEEKLY_WEEK_CAPTION);
         selectedWeekCaption.setLabelFor(selectedWeekLabel);
 
         // FlowLayout puts its vertical gap above the first row and below the last one too; the
@@ -520,8 +751,13 @@ final class MainPanel extends JPanel {
         JPanel fieldsPanel = new JPanel(new WrapLayout(FlowLayout.LEADING, 0, CalendarStyle.scale(FIELD_ROW_GAP)));
         fieldsPanel.setOpaque(false);
         fieldsPanel.setBorder(CalendarStyle.padding(-FIELD_ROW_GAP, 0, -FIELD_ROW_GAP, 0));
-        fieldsPanel.add(labeledField(remoteWeeksCaption, remoteWeeksSpinner));
-        fieldsPanel.add(labeledField(onSiteWeeksCaption, onSiteWeeksSpinner));
+        remoteWeeksField = labeledField(remoteWeeksCaption, remoteWeeksSpinner);
+        onSiteWeeksField = labeledField(onSiteWeeksCaption, onSiteWeeksSpinner);
+        onSiteDayField = labeledField(onSiteDayCaption, onSiteDayComboBox);
+        fieldsPanel.add(labeledField(scheduleTypeCaption, scheduleTypeComboBox));
+        fieldsPanel.add(remoteWeeksField);
+        fieldsPanel.add(onSiteWeeksField);
+        fieldsPanel.add(onSiteDayField);
         fieldsPanel.add(labeledField(selectedWeekCaption, selectedWeekField));
 
         JPanel controlsPanel = new JPanel(new BorderLayout(CalendarStyle.scale(FIELD_GAP), 0));
@@ -533,6 +769,7 @@ final class MainPanel extends JPanel {
         section.setLayout(new BorderLayout(0, CalendarStyle.scale(4)));
         section.add(controlsPanel, BorderLayout.CENTER);
         section.add(statusArea, BorderLayout.SOUTH);
+        showScheduleTypeControls();
         return section;
     }
 
@@ -547,9 +784,6 @@ final class MainPanel extends JPanel {
         selectedWeekField.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_READ_ONLY_FIELD);
         selectedWeekField.setFocusable(false);
         selectedWeekField.add(selectedWeekLabel, BorderLayout.CENTER);
-        selectedWeekField.setToolTipText(SELECTED_WEEK_TOOLTIP);
-        selectedWeekLabel.setToolTipText(SELECTED_WEEK_TOOLTIP);
-        selectedWeekField.getAccessibleContext().setAccessibleName("Selected week, the first on-site week");
 
         selectedWeekFieldFrame = new JPanel(new BorderLayout());
         selectedWeekFieldFrame.setOpaque(false);
@@ -733,9 +967,7 @@ final class MainPanel extends JPanel {
             public Dimension getPreferredSize() {
                 Dimension size = super.getPreferredSize();
                 if (!isPreferredSizeSet()) {
-                    int controlHeight = UIScale.scale(CalendarStyle.size(CalendarStyle.CONTROL_MINIMUM_HEIGHT))
-                            + 2 * UIScale.scale(UIManager.getInt("Component.focusWidth"));
-                    size.height = Math.max(size.height, controlHeight);
+                    size.height = Math.max(size.height, controlHeight());
                 }
                 return size;
             }
@@ -745,6 +977,12 @@ final class MainPanel extends JPanel {
         field.setColumns(3);
         field.setHorizontalAlignment(SwingConstants.LEADING);
         return spinner;
+    }
+
+    /** The common control height, plus the room FlatLaf keeps around a control for its focus ring. */
+    private static int controlHeight() {
+        return UIScale.scale(CalendarStyle.size(CalendarStyle.CONTROL_MINIMUM_HEIGHT))
+                + 2 * UIScale.scale(UIManager.getInt("Component.focusWidth"));
     }
 
     private static JFormattedTextField textField(JSpinner spinner) {
@@ -807,6 +1045,28 @@ final class MainPanel extends JPanel {
 
     JSpinner getOnSiteWeeksSpinner() {
         return onSiteWeeksSpinner;
+    }
+
+    JComboBox<ScheduleType> getScheduleTypeComboBox() {
+        return scheduleTypeComboBox;
+    }
+
+    JComboBox<DayOfWeek> getOnSiteDayComboBox() {
+        return onSiteDayComboBox;
+    }
+
+    /** True if the week count fields are shown, false if the on-site day field is shown instead. */
+    boolean isShowingWeeklyControls() {
+        return remoteWeeksField.isVisible() && onSiteWeeksField.isVisible() && !onSiteDayField.isVisible();
+    }
+
+    /** True if the on-site day field is shown, and the week count fields are hidden. */
+    boolean isShowingSingleDayControls() {
+        return onSiteDayField.isVisible() && !remoteWeeksField.isVisible() && !onSiteWeeksField.isVisible();
+    }
+
+    String getSelectedWeekCaption() {
+        return selectedWeekCaption.getText();
     }
 
     JButton getGenerateButton() {
@@ -904,6 +1164,59 @@ final class MainPanel extends JPanel {
     }
 
     // ---- Nested types ----------------------------------------------------------------------
+
+    /**
+     * A non-editable choice among fixed values, shown by English labels and as tall as the other
+     * controls. With no selection it shows its placeholder, if any, and is wide enough for it.
+     */
+    private static final class ChoiceComboBox<T> extends JComboBox<T> {
+
+        private final transient Function<T, String> labeler;
+        private final String placeholder;
+
+        ChoiceComboBox(T[] values, Function<T, String> labeler, String placeholder) {
+            super(values);
+            this.labeler = labeler;
+            this.placeholder = placeholder;
+            // A renderer that is not a UIResource is kept by theme changes; JComboBox.updateUI
+            // updates its look and feel together with the combo box.
+            setRenderer(new DefaultListCellRenderer() {
+                @Override
+                public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                        boolean isSelected, boolean cellHasFocus) {
+                    return super.getListCellRendererComponent(list, text(value), index, isSelected, cellHasFocus);
+                }
+            });
+        }
+
+        @SuppressWarnings("unchecked")
+        private String text(Object value) {
+            if (value == null) {
+                return placeholder == null ? " " : placeholder;
+            }
+            return labeler.apply((T) value);
+        }
+
+        // Like the spinners, at least as tall as the common control height, whatever font the
+        // system provides; FlatLaf has no minimum height for combo boxes either.
+        @Override
+        public Dimension getPreferredSize() {
+            Dimension size = super.getPreferredSize();
+            if (!isPreferredSizeSet()) {
+                size.height = Math.max(size.height, controlHeight());
+                if (placeholder != null) {
+                    // The display size is measured from the items only, not from the placeholder.
+                    FontMetrics metrics = getFontMetrics(getFont());
+                    int widestItem = 0;
+                    for (int index = 0; index < getItemCount(); index++) {
+                        widestItem = Math.max(widestItem, metrics.stringWidth(text(getItemAt(index))));
+                    }
+                    size.width += Math.max(0, metrics.stringWidth(placeholder) - widestItem);
+                }
+            }
+            return size;
+        }
+    }
 
     /** Kind of a status message: an error stays an error when the theme changes. */
     enum StatusSeverity {

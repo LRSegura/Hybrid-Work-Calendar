@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 
@@ -52,7 +54,7 @@ class MainPanelPersistenceTest {
     private static final LocalDate WEEK_OF_DECEMBER_13 = LocalDate.of(2026, 12, 13);
     private static final LocalDate WEEK_OF_DECEMBER_6 = LocalDate.of(2026, 12, 6);
     private static final String NO_CYCLE_CONTENT =
-            "schemaVersion=1\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\ntheme=LIGHT\n";
+            "schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\ntheme=LIGHT\n";
 
     @TempDir
     Path temporaryDirectory;
@@ -130,8 +132,146 @@ class MainPanelPersistenceTest {
                 () -> assertEquals("Jan 5 – Jan 11, 2025", onEdt(panel::getSelectedWeekText)),
                 () -> assertEquals(YearMonth.of(2026, 12), onEdt(panel::getVisibleMonth).getYearMonth()),
                 () -> assertEquals("Restored the saved cycle.", onEdt(panel::getStatusText)),
-                () -> assertTrue(onEdt(() -> panel.getGenerateButton().isEnabled())));
+                () -> assertTrue(onEdt(() -> panel.getGenerateButton().isEnabled())),
+                () -> assertEquals(ScheduleType.WEEKLY, onEdt(() -> panel.getScheduleTypeComboBox().getSelectedItem())),
+                () -> assertTrue(onEdt(panel::isShowingWeeklyControls)),
+                () -> assertEquals("schemaVersion=1\nremoteWeeks=2\nonSiteWeeks=2\nreferenceWeekStart=2025-01-05\n",
+                        Files.readString(configFile()), "a version 1 file is not rewritten at startup"));
         assertCellsMatch(panel, expected);
+    }
+
+    @Test
+    @DisplayName("A saved single-day schedule is restored at startup with its type, day and week")
+    void restoresSingleDaySchedule() throws IOException {
+        String content = "schemaVersion=2\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\nreferenceWeekStart=2025-01-05\n"
+                + "onSiteDay=THURSDAY\ntheme=LIGHT\n";
+        writeConfig(content);
+
+        MainPanel panel = start();
+
+        WorkSchedule expected = WorkSchedule.singleDayEveryFourWeeks(LocalDate.of(2025, 1, 5), DayOfWeek.THURSDAY);
+        assertAll(
+                () -> assertEquals(expected, onEdt(panel::getActiveSchedule)),
+                () -> assertEquals(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS,
+                        onEdt(() -> panel.getScheduleTypeComboBox().getSelectedItem())),
+                () -> assertEquals(DayOfWeek.THURSDAY, onEdt(() -> panel.getOnSiteDayComboBox().getSelectedItem())),
+                () -> assertTrue(onEdt(panel::isShowingSingleDayControls)),
+                () -> assertEquals(LocalDate.of(2025, 1, 5), onEdt(() -> panel.getCalendarPanel().getSelectedWeekStart())),
+                () -> assertEquals(3, onEdt(() -> panel.getRemoteWeeksSpinner().getValue()), "weekly drafts stay initial"),
+                () -> assertEquals(YearMonth.of(2026, 12), onEdt(panel::getVisibleMonth).getYearMonth()),
+                () -> assertEquals("Restored the saved cycle.", onEdt(panel::getStatusText)),
+                () -> assertEquals("Active: Thursday every 4 weeks", onEdt(panel::getActiveCycleSummaryText)),
+                () -> assertTrue(onEdt(() -> panel.getGenerateButton().isEnabled())),
+                () -> assertEquals(content, Files.readString(configFile())));
+        assertCellsMatch(panel, expected);
+    }
+
+    @Test
+    @DisplayName("A generated single-day schedule is saved and restored by the next start")
+    void generatedSingleDaySurvivesRestart() throws IOException {
+        MainPanel first = start();
+        generateSingleDay(first, WEEK_OF_DECEMBER_13, DayOfWeek.WEDNESDAY);
+
+        assertEquals("schemaVersion=2\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\nreferenceWeekStart=2026-12-13\n"
+                + "onSiteDay=WEDNESDAY\ntheme=LIGHT\n", Files.readString(configFile()));
+
+        MainPanel second = start();
+        WorkSchedule expected = WorkSchedule.singleDayEveryFourWeeks(WEEK_OF_DECEMBER_13, DayOfWeek.WEDNESDAY);
+        assertAll(
+                () -> assertEquals(expected, onEdt(second::getActiveSchedule)),
+                () -> assertEquals(DayOfWeek.WEDNESDAY, onEdt(() -> second.getOnSiteDayComboBox().getSelectedItem())));
+        assertCellsMatch(second, expected);
+    }
+
+    @Test
+    @DisplayName("Generate migrates a version 1 file; a weekly schedule after a single-day one leaves no stale day")
+    void generateMigratesAndSwitchesTypes() throws IOException {
+        writeConfig("schemaVersion=1\nremoteWeeks=2\nonSiteWeeks=2\nreferenceWeekStart=2026-12-13\ntheme=DARK\n");
+        MainPanel panel = start();
+        generateSingleDay(panel, WEEK_OF_DECEMBER_6, DayOfWeek.FRIDAY);
+        assertEquals("schemaVersion=2\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\nreferenceWeekStart=2026-12-06\n"
+                + "onSiteDay=FRIDAY\ntheme=DARK\n", Files.readString(configFile()));
+
+        onEdt(() -> panel.getScheduleTypeComboBox().setSelectedItem(ScheduleType.WEEKLY));
+        generate(panel);
+        assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=2\nonSiteWeeks=2\n"
+                + "referenceWeekStart=2026-12-06\ntheme=DARK\n", Files.readString(configFile()));
+    }
+
+    @Test
+    @DisplayName("Reset after a single-day schedule is saved, and the next start does not bring it back")
+    void singleDayResetSurvivesRestart() throws IOException {
+        MainPanel first = start();
+        generateSingleDay(first, WEEK_OF_DECEMBER_13, DayOfWeek.MONDAY);
+        reset(first);
+        assertEquals(NO_CYCLE_CONTENT, Files.readString(configFile()));
+
+        MainPanel second = start();
+        assertAll(
+                () -> assertNull(onEdt(second::getActiveSchedule)),
+                () -> assertEquals(ScheduleType.WEEKLY, onEdt(() -> second.getScheduleTypeComboBox().getSelectedItem())),
+                () -> assertNull(onEdt(() -> second.getOnSiteDayComboBox().getSelectedItem())));
+        assertCellsMatch(second, null);
+    }
+
+    @Test
+    @DisplayName("An invalid single-day file shows a warning, opens neutral in the weekly cycle and is not overwritten")
+    void invalidSingleDayFileIsKept() throws IOException {
+        String content = "schemaVersion=2\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\nreferenceWeekStart=2026-12-13\n"
+                + "onSiteDay=SATURDAY\n";
+        writeConfig(content);
+        MainPanel panel = start();
+        assertAll(
+                () -> assertTrue(onEdt(panel::getStatusText).contains("'onSiteDay' must be a working day"),
+                        () -> onEdt(panel::getStatusText)),
+                () -> assertNull(onEdt(panel::getActiveSchedule)),
+                () -> assertEquals(ScheduleType.WEEKLY, onEdt(() -> panel.getScheduleTypeComboBox().getSelectedItem())),
+                () -> assertEquals(content, Files.readString(configFile())));
+        assertCellsMatch(panel, null);
+    }
+
+    @Test
+    @DisplayName("A failed single-day save keeps the previous weekly cycle; a failed reset keeps the single-day one")
+    void singleDayWriteErrorsKeepPreviousState() throws IOException {
+        MainPanel panel = start();
+        selectWeek(panel, WEEK_OF_DECEMBER_13);
+        generate(panel);
+        WorkSchedule weekly = onEdt(panel::getActiveSchedule);
+
+        blockWrites();
+        generateSingleDay(panel, WEEK_OF_DECEMBER_6, DayOfWeek.TUESDAY);
+        assertAll(
+                () -> assertTrue(onEdt(panel::getStatusText).startsWith("Could not save the cycle (")),
+                () -> assertEquals(weekly, onEdt(panel::getActiveSchedule)),
+                () -> assertEquals("Active: 3 remote + 1 on-site", onEdt(panel::getActiveCycleSummaryText)));
+        assertCellsMatch(panel, weekly);
+
+        unblockWrites();
+        generate(panel);
+        WorkSchedule singleDay = WorkSchedule.singleDayEveryFourWeeks(WEEK_OF_DECEMBER_6, DayOfWeek.TUESDAY);
+        assertEquals(singleDay, onEdt(panel::getActiveSchedule));
+
+        blockWrites();
+        reset(panel);
+        assertAll(
+                () -> assertTrue(onEdt(panel::getStatusText).startsWith("Could not reset the saved configuration (")),
+                () -> assertEquals(singleDay, onEdt(panel::getActiveSchedule)),
+                () -> assertEquals(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS,
+                        onEdt(() -> panel.getScheduleTypeComboBox().getSelectedItem())),
+                () -> assertEquals(DayOfWeek.TUESDAY, onEdt(() -> panel.getOnSiteDayComboBox().getSelectedItem())));
+        assertCellsMatch(panel, singleDay);
+    }
+
+    @Test
+    @DisplayName("A first single-day Generate that fails to save leaves the calendar neutral")
+    void firstFailedSingleDayGenerateStaysNeutral() throws IOException {
+        MainPanel panel = start();
+        blockWrites();
+        generateSingleDay(panel, WEEK_OF_DECEMBER_13, DayOfWeek.WEDNESDAY);
+        assertAll(
+                () -> assertTrue(onEdt(panel::getStatusText).startsWith("Could not save the cycle (")),
+                () -> assertNull(onEdt(panel::getActiveSchedule)));
+        assertCellsMatch(panel, null);
     }
 
     @Test
@@ -142,8 +282,8 @@ class MainPanelPersistenceTest {
         setSpinners(first, 2, 2);
         generate(first);
 
-        assertEquals("schemaVersion=1\nremoteWeeks=2\nonSiteWeeks=2\nreferenceWeekStart=2026-12-13\ntheme=LIGHT\n",
-                Files.readString(configFile()));
+        assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=2\nonSiteWeeks=2\n"
+                + "referenceWeekStart=2026-12-13\ntheme=LIGHT\n", Files.readString(configFile()));
 
         MainPanel second = start();
         assertAll(
@@ -173,18 +313,18 @@ class MainPanelPersistenceTest {
         // An explicit Generate may replace the invalid file.
         selectWeek(panel, WEEK_OF_DECEMBER_13);
         generate(panel);
-        assertEquals("schemaVersion=1\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=2026-12-13\ntheme=LIGHT\n",
-                Files.readString(configFile()));
+        assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
+                + "referenceWeekStart=2026-12-13\ntheme=LIGHT\n", Files.readString(configFile()));
     }
 
     @Test
     @DisplayName("T28 an unknown schema version is reported and the file is kept")
     void unknownSchemaVersionIsKept() throws IOException {
-        String content = "schemaVersion=2\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=2026-12-13\n";
+        String content = "schemaVersion=3\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=2026-12-13\n";
         writeConfig(content);
         MainPanel panel = start();
         assertAll(
-                () -> assertTrue(onEdt(panel::getStatusText).contains("unknown schemaVersion '2'")),
+                () -> assertTrue(onEdt(panel::getStatusText).contains("unknown schemaVersion '3'")),
                 () -> assertNull(onEdt(panel::getActiveSchedule)),
                 () -> assertEquals(content, Files.readString(configFile())));
     }
@@ -275,6 +415,61 @@ class MainPanelPersistenceTest {
     }
 
     @Test
+    @DisplayName("Single-day type, day and row changes never touch the file")
+    void pendingSingleDayChangesAreNotSaved() throws IOException {
+        MainPanel panel = start();
+        generateSingleDay(panel, WEEK_OF_DECEMBER_13, DayOfWeek.WEDNESDAY);
+        byte[] before = Files.readAllBytes(configFile());
+        FileTime modifiedBefore = Files.getLastModifiedTime(configFile());
+
+        onEdt(() -> panel.getOnSiteDayComboBox().setSelectedItem(DayOfWeek.FRIDAY));
+        selectWeek(panel, WEEK_OF_DECEMBER_6);
+        onEdt(() -> panel.getScheduleTypeComboBox().setSelectedItem(ScheduleType.WEEKLY));
+        onEdt(() -> panel.getScheduleTypeComboBox().setSelectedItem(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS));
+        onEdt(() -> panel.getNextMonthButton().doClick(0));
+        onEdt(() -> panel.getTodayButton().doClick(0));
+
+        assertAll(
+                () -> assertArrayEquals(before, Files.readAllBytes(configFile())),
+                () -> assertEquals(modifiedBefore, Files.getLastModifiedTime(configFile())),
+                () -> assertEquals(WorkSchedule.singleDayEveryFourWeeks(WEEK_OF_DECEMBER_13, DayOfWeek.WEDNESDAY),
+                        onEdt(panel::getActiveSchedule)));
+    }
+
+    @Test
+    @DisplayName("Edits made while a single-day schedule is saving are neither applied nor saved with it")
+    void editsDuringSaveStayPending() throws IOException {
+        ManualExecutor manualExecutor = new ManualExecutor();
+        MainPanel panel = startPanel(CLOCK, new ApplicationConfigStore(configFile()), manualExecutor);
+        onEdt(() -> {
+            panel.getScheduleTypeComboBox().setSelectedItem(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
+            panel.getOnSiteDayComboBox().setSelectedItem(DayOfWeek.WEDNESDAY);
+        });
+        selectWeek(panel, WEEK_OF_DECEMBER_13);
+        onEdt(() -> panel.getGenerateButton().doClick(0));
+        assertTrue(onEdt(panel::isBusy));
+
+        // While saving: another day, another row, then the other type.
+        onEdt(() -> panel.getOnSiteDayComboBox().setSelectedItem(DayOfWeek.FRIDAY));
+        selectWeek(panel, WEEK_OF_DECEMBER_6);
+        onEdt(() -> panel.getGenerateButton().doClick(0));
+        assertEquals(1, manualExecutor.pendingCount(), "no second Generate while saving");
+
+        manualExecutor.runNext();
+        waitUntilIdle(panel);
+        WorkSchedule captured = WorkSchedule.singleDayEveryFourWeeks(WEEK_OF_DECEMBER_13, DayOfWeek.WEDNESDAY);
+        assertAll(
+                () -> assertEquals(captured, onEdt(panel::getActiveSchedule)),
+                () -> assertEquals(captured, new ApplicationConfigStore(configFile()).load().schedule().orElseThrow()),
+                () -> assertTrue(onEdt(panel::getStatusText).startsWith("Calendar generated and saved. Settings changed"),
+                        () -> onEdt(panel::getStatusText)),
+                () -> assertEquals(DayOfWeek.FRIDAY, onEdt(() -> panel.getOnSiteDayComboBox().getSelectedItem())),
+                () -> assertEquals(WEEK_OF_DECEMBER_6, onEdt(panel::getSelectedWeekStart)),
+                () -> assertEquals(0, manualExecutor.pendingCount()));
+        assertCellsMatch(panel, captured);
+    }
+
+    @Test
     @DisplayName("Generate saves first and applies only after the save completes; controls wait meanwhile")
     void savesBeforeApplying() throws IOException {
         ManualExecutor manualExecutor = new ManualExecutor();
@@ -335,6 +530,27 @@ class MainPanelPersistenceTest {
             calendar.moveFocus(row);
             calendar.selectFocusedWeek();
         });
+    }
+
+    /** Makes every later write fail: a non-empty directory cannot be replaced by the new file. */
+    private void blockWrites() throws IOException {
+        Files.deleteIfExists(configFile());
+        Files.createDirectories(configFile());
+        Files.writeString(configFile().resolve("keep"), "content");
+    }
+
+    private void unblockWrites() throws IOException {
+        Files.delete(configFile().resolve("keep"));
+        Files.delete(configFile());
+    }
+
+    private static void generateSingleDay(MainPanel panel, LocalDate weekStart, DayOfWeek day) {
+        onEdt(() -> {
+            panel.getScheduleTypeComboBox().setSelectedItem(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
+            panel.getOnSiteDayComboBox().setSelectedItem(day);
+        });
+        selectWeek(panel, weekStart);
+        generate(panel);
     }
 
     private static void setSpinners(MainPanel panel, int remoteWeeks, int onSiteWeeks) {

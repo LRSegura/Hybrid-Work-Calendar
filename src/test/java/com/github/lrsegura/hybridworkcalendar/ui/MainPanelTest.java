@@ -12,6 +12,7 @@ import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.waitOnE
 
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -22,6 +23,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
 
+import javax.swing.JComboBox;
 import javax.swing.JSpinner;
 
 import org.junit.jupiter.api.AfterEach;
@@ -38,6 +40,7 @@ import com.formdev.flatlaf.FlatClientProperties;
 
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 
@@ -398,6 +401,315 @@ class MainPanelTest {
         }
     }
 
+    @Nested
+    @DisplayName("One on-site day every four weeks")
+    class SingleDay {
+
+        private static final LocalDate WEEK_OF_NOVEMBER_29 = LocalDate.of(2026, 11, 29);
+        private static final WorkSchedule WEDNESDAY_FROM_NOVEMBER_29 =
+                WorkSchedule.singleDayEveryFourWeeks(WEEK_OF_NOVEMBER_29, DayOfWeek.WEDNESDAY);
+
+        @Test
+        @DisplayName("The weekly cycle is the default type and the on-site day offers Monday to Friday only, none chosen")
+        void defaultsToWeekly() {
+            JComboBox<DayOfWeek> days = onEdt(panel::getOnSiteDayComboBox);
+            List<DayOfWeek> items = onEdt(() -> java.util.stream.IntStream.range(0, days.getItemCount())
+                    .mapToObj(days::getItemAt).toList());
+            assertAll(
+                    () -> assertEquals(ScheduleType.WEEKLY, onEdt(() -> panel.getScheduleTypeComboBox().getSelectedItem())),
+                    () -> assertTrue(onEdt(panel::isShowingWeeklyControls)),
+                    () -> assertEquals("First on-site week", onEdt(panel::getSelectedWeekCaption)),
+                    () -> assertEquals(List.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
+                            DayOfWeek.THURSDAY, DayOfWeek.FRIDAY), items),
+                    () -> assertNull(onEdt(days::getSelectedItem)),
+                    () -> assertEquals(List.of("Weekly cycle", "One on-site day every 4 weeks"),
+                            onEdt(() -> List.of(MainPanel.scheduleTypeLabel(ScheduleType.WEEKLY),
+                                    MainPanel.scheduleTypeLabel(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS)))));
+        }
+
+        @Test
+        @DisplayName("Choosing the type shows the on-site day instead of the week counts and asks for a day")
+        void choosingTypeShowsDayControl() {
+            chooseType(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
+            assertAll(
+                    () -> assertTrue(onEdt(panel::isShowingSingleDayControls)),
+                    () -> assertEquals("Reference week", onEdt(panel::getSelectedWeekCaption)),
+                    () -> assertNull(onEdt(() -> panel.getOnSiteDayComboBox().getSelectedItem()), "no day is assumed"),
+                    () -> assertEquals("Choose the on-site day and select its week in the calendar.",
+                            onEdt(panel::getStatusText)),
+                    () -> assertFalse(onEdt(() -> panel.getGenerateButton().isEnabled())),
+                    () -> assertEquals("Select the week of the on-site day in the calendar first",
+                            onEdt(() -> panel.getGenerateButton().getToolTipText())),
+                    () -> assertNull(onEdt(panel::getActiveSchedule)),
+                    () -> assertNoWorkColors());
+
+            chooseType(ScheduleType.WEEKLY);
+            assertAll(
+                    () -> assertTrue(onEdt(panel::isShowingWeeklyControls)),
+                    () -> assertEquals("First on-site week", onEdt(panel::getSelectedWeekCaption)));
+        }
+
+        @Test
+        @DisplayName("Generate needs both the week and the day, chosen in either order")
+        void generateNeedsWeekAndDay() {
+            chooseType(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
+            selectWeek(WEEK_OF_DECEMBER_13);
+            assertAll(
+                    () -> assertFalse(onEdt(() -> panel.getGenerateButton().isEnabled())),
+                    () -> assertEquals("Choose the on-site day first",
+                            onEdt(() -> panel.getGenerateButton().getToolTipText())),
+                    () -> assertEquals("Choose the on-site day, then press Generate.", onEdt(panel::getStatusText)));
+
+            chooseDay(DayOfWeek.WEDNESDAY);
+            assertAll(
+                    () -> assertTrue(onEdt(() -> panel.getGenerateButton().isEnabled())),
+                    () -> assertEquals("Press Generate to apply: on-site on Wednesday, Dec 16, 2026, then every four weeks.",
+                            onEdt(panel::getStatusText)),
+                    () -> assertNull(onEdt(panel::getActiveSchedule)),
+                    () -> assertNoWorkColors());
+
+            reset();
+            chooseType(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
+            chooseDay(DayOfWeek.FRIDAY);
+            assertEquals("Select the week of the on-site day in the calendar.", onEdt(panel::getStatusText));
+            selectWeek(WEEK_OF_DECEMBER_6);
+            assertAll(
+                    () -> assertTrue(onEdt(() -> panel.getGenerateButton().isEnabled())),
+                    () -> assertEquals("Press Generate to apply: on-site on Friday, Dec 11, 2026, then every four weeks.",
+                            onEdt(panel::getStatusText)));
+        }
+
+        @Test
+        @DisplayName("Selecting another row keeps the chosen day and moves its date")
+        void selectingAnotherRowKeepsDay() {
+            chooseType(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
+            chooseDay(DayOfWeek.MONDAY);
+            selectWeek(WEEK_OF_DECEMBER_13);
+            selectWeek(LocalDate.of(2026, 12, 27));
+            assertAll(
+                    () -> assertEquals(DayOfWeek.MONDAY, onEdt(() -> panel.getOnSiteDayComboBox().getSelectedItem())),
+                    () -> assertEquals("Press Generate to apply: on-site on Monday, Dec 28, 2026, then every four weeks.",
+                            onEdt(panel::getStatusText)));
+        }
+
+        @Test
+        @DisplayName("Generate applies the worked example: only every fourth Wednesday is on-site")
+        void generatesWorkedExample() {
+            generateSingleDay(WEEK_OF_NOVEMBER_29, DayOfWeek.WEDNESDAY);
+
+            assertEquals(WEDNESDAY_FROM_NOVEMBER_29, onEdt(panel::getActiveSchedule));
+            Map<LocalDate, WorkMode> modes = shownWorkModes();
+            assertAll(
+                    () -> assertEquals(WorkMode.ON_SITE, modes.get(LocalDate.of(2026, 12, 2))),
+                    () -> assertEquals(WorkMode.ON_SITE, modes.get(LocalDate.of(2026, 12, 30))),
+                    () -> assertEquals(2, modes.values().stream().filter(WorkMode.ON_SITE::equals).count(),
+                            "December holds two on-site days"),
+                    () -> assertEquals(WorkMode.REMOTE, modes.get(LocalDate.of(2026, 12, 1))),
+                    () -> assertEquals(WorkMode.REMOTE, modes.get(LocalDate.of(2026, 12, 3))),
+                    () -> assertEquals(WorkMode.REMOTE, modes.get(LocalDate.of(2026, 12, 16))),
+                    () -> assertNull(modes.get(WEEK_OF_NOVEMBER_29), "Sunday has no work color"),
+                    () -> assertNull(modes.get(LocalDate.of(2026, 12, 5)), "Saturday has no work color"),
+                    () -> assertEquals("Active: Wednesday every 4 weeks", onEdt(panel::getActiveCycleSummaryText)),
+                    () -> assertEquals("Active cycle: one on-site day every four weeks, on Wednesday, starting on "
+                            + "Wednesday, Dec 2, 2026 in the week of Nov 29 – Dec 5, 2026; every other working day "
+                            + "is remote", onEdt(panel::getActiveCycleText)),
+                    () -> assertEquals("Calendar generated and saved.", onEdt(panel::getStatusText)),
+                    () -> assertEquals(WEEK_OF_NOVEMBER_29, onEdt(panel::getSelectedWeekStart)));
+            assertCellsMatch(WEDNESDAY_FROM_NOVEMBER_29);
+        }
+
+        @ParameterizedTest(name = "{0} can be generated")
+        @org.junit.jupiter.params.provider.EnumSource(value = DayOfWeek.class,
+                names = {"MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"})
+        void everyWorkingDayCanBeGenerated(DayOfWeek day) {
+            generateSingleDay(WEEK_OF_DECEMBER_13, day);
+            WorkSchedule expected = WorkSchedule.singleDayEveryFourWeeks(WEEK_OF_DECEMBER_13, day);
+            assertEquals(expected, onEdt(panel::getActiveSchedule));
+            assertCellsMatch(expected);
+        }
+
+        @Test
+        @DisplayName("Navigation, Today and adjacent-month days follow the 28-day recurrence")
+        void navigationFollowsRecurrence() {
+            generateSingleDay(WEEK_OF_NOVEMBER_29, DayOfWeek.WEDNESDAY);
+            click(panel.getNextMonthButton());
+            Map<LocalDate, WorkMode> january = shownWorkModes();
+            assertAll(
+                    () -> assertEquals(WorkMode.ON_SITE, january.get(LocalDate.of(2026, 12, 30)), "adjacent-month day"),
+                    () -> assertEquals(WorkMode.ON_SITE, january.get(LocalDate.of(2027, 1, 27))),
+                    () -> assertEquals(WorkMode.REMOTE, january.get(LocalDate.of(2027, 1, 13))));
+            click(panel.getNextMonthButton());
+            assertEquals(WorkMode.ON_SITE, shownWorkModes().get(LocalDate.of(2027, 2, 24)));
+            assertCellsMatch(WEDNESDAY_FROM_NOVEMBER_29);
+            for (int step = 0; step < 4; step++) {
+                click(panel.getPreviousMonthButton());
+                assertCellsMatch(WEDNESDAY_FROM_NOVEMBER_29);
+            }
+            assertEquals(WorkMode.ON_SITE, shownWorkModes().get(LocalDate.of(2026, 11, 4)));
+            click(panel.getTodayButton());
+            assertAll(
+                    () -> assertEquals(YearMonth.of(2026, 12), onEdt(panel::getVisibleMonth).getYearMonth()),
+                    () -> assertEquals(WEDNESDAY_FROM_NOVEMBER_29, onEdt(panel::getActiveSchedule)),
+                    () -> assertEquals(WEEK_OF_NOVEMBER_29, onEdt(() -> panel.getCalendarPanel().getSelectedWeekStart())),
+                    () -> assertEquals(1, onEdt(() -> panel.getCalendarPanel().getCells()).stream()
+                            .filter(DayCell::isToday).count()));
+            assertCellsMatch(WEDNESDAY_FROM_NOVEMBER_29);
+        }
+
+        @Test
+        @DisplayName("Pending day, row and type changes neither recolor the calendar nor change the summary")
+        void pendingChangesDoNotApply() {
+            generateSingleDay(WEEK_OF_NOVEMBER_29, DayOfWeek.WEDNESDAY);
+            Map<LocalDate, WorkMode> colorsBefore = shownWorkModes();
+
+            chooseDay(DayOfWeek.FRIDAY);
+            assertEquals("Press Generate to apply: on-site on Friday, Dec 4, 2026, then every four weeks.",
+                    onEdt(panel::getStatusText));
+            selectWeek(WEEK_OF_DECEMBER_13);
+            chooseType(ScheduleType.WEEKLY);
+            setSpinners(2, 2);
+
+            assertAll(
+                    () -> assertEquals(WEDNESDAY_FROM_NOVEMBER_29, onEdt(panel::getActiveSchedule)),
+                    () -> assertEquals(WEDNESDAY_FROM_NOVEMBER_29, onEdt(() -> panel.getCalendarPanel().getWorkSchedule())),
+                    () -> assertEquals(colorsBefore, shownWorkModes()),
+                    () -> assertEquals("Active: Wednesday every 4 weeks", onEdt(panel::getActiveCycleSummaryText)),
+                    () -> assertEquals("Press Generate to apply the cycle.", onEdt(panel::getStatusText)));
+        }
+
+        @Test
+        @DisplayName("Returning to the active settings clears the pending hint")
+        void returningToActiveSettingsClearsHint() {
+            generateSingleDay(WEEK_OF_NOVEMBER_29, DayOfWeek.WEDNESDAY);
+            chooseDay(DayOfWeek.THURSDAY);
+            chooseType(ScheduleType.WEEKLY);
+            assertEquals("Press Generate to apply the cycle.", onEdt(panel::getStatusText));
+            chooseType(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
+            chooseDay(DayOfWeek.WEDNESDAY);
+            assertEquals(" ", onEdt(panel::getStatusText));
+        }
+
+        @Test
+        @DisplayName("Switching types keeps the selected row and each type's draft controls")
+        void switchingTypesKeepsDrafts() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            setSpinners(5, 2);
+            chooseType(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
+            chooseDay(DayOfWeek.TUESDAY);
+            chooseType(ScheduleType.WEEKLY);
+            assertAll(
+                    () -> assertEquals(WEEK_OF_DECEMBER_13, onEdt(panel::getSelectedWeekStart)),
+                    () -> assertEquals(5, onEdt(() -> panel.getRemoteWeeksSpinner().getValue())),
+                    () -> assertEquals(2, onEdt(() -> panel.getOnSiteWeeksSpinner().getValue())));
+            chooseType(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
+            assertAll(
+                    () -> assertEquals(DayOfWeek.TUESDAY, onEdt(() -> panel.getOnSiteDayComboBox().getSelectedItem())),
+                    () -> assertEquals(WEEK_OF_DECEMBER_13, onEdt(() -> panel.getCalendarPanel().getSelectedWeekStart())));
+        }
+
+        @Test
+        @DisplayName("Invalid text in the hidden week counts does not block a single-day Generate")
+        void hiddenInvalidSpinnersDoNotBlock() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            typeInSpinner(panel.getRemoteWeeksSpinner(), "abc");
+            typeInSpinner(panel.getOnSiteWeeksSpinner(), "99");
+            chooseType(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
+            chooseDay(DayOfWeek.THURSDAY);
+            generate();
+            assertAll(
+                    () -> assertEquals(WorkSchedule.singleDayEveryFourWeeks(WEEK_OF_DECEMBER_13, DayOfWeek.THURSDAY),
+                            onEdt(panel::getActiveSchedule)),
+                    () -> assertEquals("Calendar generated and saved.", onEdt(panel::getStatusText)),
+                    () -> assertEquals("abc", onEdt(() -> textOf(panel.getRemoteWeeksSpinner())), "the draft is kept"));
+
+            // Back in the weekly cycle, the invalid draft is still validated and rejected.
+            chooseType(ScheduleType.WEEKLY);
+            generate();
+            assertAll(
+                    () -> assertEquals("Remote weeks must be a whole number between 1 and 52.", onEdt(panel::getStatusText)),
+                    () -> assertEquals(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS, onEdt(panel::getActiveSchedule).getType()));
+        }
+
+        @Test
+        @DisplayName("Weekly, single-day and weekly again each replace the active schedule completely")
+        void switchingActiveTypes() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            setSpinners(2, 2);
+            generate();
+            generateSingleDay(WEEK_OF_DECEMBER_6, DayOfWeek.MONDAY);
+            WorkSchedule singleDay = WorkSchedule.singleDayEveryFourWeeks(WEEK_OF_DECEMBER_6, DayOfWeek.MONDAY);
+            assertEquals(singleDay, onEdt(panel::getActiveSchedule));
+            assertCellsMatch(singleDay);
+
+            chooseType(ScheduleType.WEEKLY);
+            selectWeek(WEEK_OF_DECEMBER_13);
+            generate();
+            WorkSchedule weekly = new WorkSchedule(WEEK_OF_DECEMBER_13, 2, 2);
+            assertAll(
+                    () -> assertEquals(weekly, onEdt(panel::getActiveSchedule)),
+                    () -> assertEquals("Active: 2 remote + 2 on-site", onEdt(panel::getActiveCycleSummaryText)));
+            assertCellsMatch(weekly);
+        }
+
+        @Test
+        @DisplayName("Reset returns to the weekly 3x1 settings and clears the chosen day")
+        void resetReturnsToWeekly() {
+            generateSingleDay(WEEK_OF_NOVEMBER_29, DayOfWeek.WEDNESDAY);
+            click(panel.getNextMonthButton());
+            reset();
+            assertAll(
+                    () -> assertNull(onEdt(panel::getActiveSchedule)),
+                    () -> assertEquals(ScheduleType.WEEKLY, onEdt(() -> panel.getScheduleTypeComboBox().getSelectedItem())),
+                    () -> assertTrue(onEdt(panel::isShowingWeeklyControls)),
+                    () -> assertNull(onEdt(() -> panel.getOnSiteDayComboBox().getSelectedItem())),
+                    () -> assertEquals(3, onEdt(() -> panel.getRemoteWeeksSpinner().getValue())),
+                    () -> assertEquals(1, onEdt(() -> panel.getOnSiteWeeksSpinner().getValue())),
+                    () -> assertNull(onEdt(panel::getSelectedWeekStart)),
+                    () -> assertNull(onEdt(() -> panel.getCalendarPanel().getHoveredWeekStart())),
+                    () -> assertEquals(YearMonth.of(2026, 12), onEdt(panel::getVisibleMonth).getYearMonth()),
+                    () -> assertEquals("No active cycle", onEdt(panel::getActiveCycleSummaryText)),
+                    () -> assertEquals(" ", onEdt(panel::getStatusText)),
+                    () -> assertFalse(onEdt(() -> panel.getGenerateButton().isEnabled())),
+                    () -> assertNoWorkColors());
+        }
+
+        @Test
+        @DisplayName("The controls are keyboard accessible: labeled, with mnemonics and accessible names")
+        void controlsAreAccessible() {
+            chooseType(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
+            assertAll(
+                    () -> assertTrue(onEdt(() -> panel.getScheduleTypeComboBox().isFocusable())),
+                    () -> assertTrue(onEdt(() -> panel.getOnSiteDayComboBox().isFocusable())),
+                    () -> assertEquals("Schedule type", onEdt(() -> panel.getScheduleTypeComboBox()
+                            .getAccessibleContext().getAccessibleName())),
+                    () -> assertEquals("On-site day", onEdt(() -> panel.getOnSiteDayComboBox()
+                            .getAccessibleContext().getAccessibleName())),
+                    () -> assertEquals("Selected week, the week of the on-site day", onEdt(() -> panel
+                            .getSelectedWeekField().getAccessibleContext().getAccessibleName())),
+                    () -> assertTrue(onEdt(() -> panel.getScheduleTypeComboBox().getToolTipText())
+                            .contains("every 28 days")));
+        }
+
+        private void generateSingleDay(LocalDate weekStart, DayOfWeek day) {
+            chooseType(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
+            chooseDay(day);
+            selectWeek(weekStart);
+            generate();
+        }
+    }
+
+    @Test
+    @DisplayName("describe() and summarize() explain a single-day schedule")
+    void describesSingleDaySchedule() {
+        WorkSchedule friday = WorkSchedule.singleDayEveryFourWeeks(LocalDate.of(2026, 12, 27), DayOfWeek.FRIDAY);
+        assertAll(
+                () -> assertEquals("one on-site day every four weeks, on Friday, starting on Friday, Jan 1, 2027 "
+                        + "in the week of Dec 27, 2026 – Jan 2, 2027; every other working day is remote",
+                        MainPanel.describe(friday)),
+                () -> assertEquals("Friday every 4 weeks", MainPanel.summarize(friday)),
+                () -> assertEquals("3 remote + 1 on-site", MainPanel.summarize(new WorkSchedule(WEEK_OF_DECEMBER_13, 3, 1))));
+    }
+
     @Test
     @DisplayName("describe() uses singular and plural week units")
     void describesCycle() {
@@ -421,6 +733,14 @@ class MainPanelTest {
             calendar.moveFocus(row);
             calendar.selectFocusedWeek();
         });
+    }
+
+    private void chooseType(ScheduleType type) {
+        onEdt(() -> panel.getScheduleTypeComboBox().setSelectedItem(type));
+    }
+
+    private void chooseDay(DayOfWeek day) {
+        onEdt(() -> panel.getOnSiteDayComboBox().setSelectedItem(day));
     }
 
     private void setSpinners(int remoteWeeks, int onSiteWeeks) {

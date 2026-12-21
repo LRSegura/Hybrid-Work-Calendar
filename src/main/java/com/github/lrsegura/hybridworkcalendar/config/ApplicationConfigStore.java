@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.DateTimeException;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,22 +25,40 @@ import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult.StoredTheme;
+import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 
 /**
- * Stores the application configuration, the last applied cycle and the theme, in a small Java
- * properties file:
+ * Stores the application configuration, the last applied schedule and the theme, in a small Java
+ * properties file. Generate and Reset write schema version 2, which names the schedule type and
+ * holds only the entries of that type:
  *
  * <pre>
- * schemaVersion=1
+ * schemaVersion=2
+ * scheduleType=WEEKLY
  * remoteWeeks=3
  * onSiteWeeks=1
  * referenceWeekStart=2026-12-13
  * theme=DARK
  * </pre>
  *
- * <p>An empty {@code referenceWeekStart} means that no cycle is active. {@code theme} is optional:
- * files written before it existed hold the Light theme, and get the property on their next save.
+ * <pre>
+ * schemaVersion=2
+ * scheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS
+ * referenceWeekStart=2026-11-29
+ * onSiteDay=WEDNESDAY
+ * theme=DARK
+ * </pre>
+ *
+ * <p>Files of schema version 1, written before single-day schedules existed, have no
+ * {@code scheduleType} and always hold a weekly cycle; they are still read as such, and are
+ * migrated to version 2 by the next Generate or Reset. A theme save keeps the version of the file.
+ * Version 1 applications reject version 2 files as an unknown schema, so they never mistake a
+ * single-day schedule for a weekly one.
+ *
+ * <p>An empty {@code referenceWeekStart} in a weekly entry means that no schedule is active; a
+ * single-day schedule always has a reference. {@code theme} is optional: files written before it
+ * existed hold the Light theme, and get the property on their next save.
  *
  * <p>This is the only class that writes the file. Every save reads the current file and changes
  * only its own entries, so that saving the cycle keeps the theme and saving the theme keeps the
@@ -54,16 +73,25 @@ import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 public final class ApplicationConfigStore {
 
     static final String SCHEMA_VERSION_KEY = "schemaVersion";
+    static final String SCHEDULE_TYPE_KEY = "scheduleType";
     static final String REMOTE_WEEKS_KEY = "remoteWeeks";
     static final String ON_SITE_WEEKS_KEY = "onSiteWeeks";
     static final String REFERENCE_WEEK_START_KEY = "referenceWeekStart";
+    static final String ON_SITE_DAY_KEY = "onSiteDay";
     static final String THEME_KEY = "theme";
 
-    static final String SCHEMA_VERSION = "1";
+    /** Weekly cycles only, without {@code scheduleType}: read, and kept by theme saves. */
+    static final String LEGACY_SCHEMA_VERSION = "1";
+    /** Written by Generate, Reset and the first start. */
+    static final String SCHEMA_VERSION = "2";
 
     /** Order of the known entries in a written file; other entries follow in alphabetical order. */
-    private static final List<String> KEY_ORDER = List.of(SCHEMA_VERSION_KEY, REMOTE_WEEKS_KEY, ON_SITE_WEEKS_KEY,
-            REFERENCE_WEEK_START_KEY, THEME_KEY);
+    private static final List<String> KEY_ORDER = List.of(SCHEMA_VERSION_KEY, SCHEDULE_TYPE_KEY, REMOTE_WEEKS_KEY,
+            ON_SITE_WEEKS_KEY, REFERENCE_WEEK_START_KEY, ON_SITE_DAY_KEY, THEME_KEY);
+
+    /** Entries owned by a schedule of each type; a save removes those of the other type. */
+    private static final List<String> WEEKLY_KEYS = List.of(REMOTE_WEEKS_KEY, ON_SITE_WEEKS_KEY);
+    private static final List<String> SINGLE_DAY_KEYS = List.of(ON_SITE_DAY_KEY);
 
     private static final Pattern WEEK_COUNT = Pattern.compile("\\d{1,2}");
 
@@ -122,33 +150,49 @@ public final class ApplicationConfigStore {
     }
 
     /**
-     * Saves an applied cycle, keeping the saved theme. It also replaces a file that cannot be used.
+     * Saves an applied schedule of either type, in schema version 2, keeping the saved theme and
+     * any unrelated entries, and removing the entries of the other schedule type. It also replaces
+     * a file that cannot be used.
      *
-     * @param schedule the cycle to save
+     * @param schedule the schedule to save
      * @return the theme the file holds after the save
      * @throws IOException if the file could not be written; the previous file is then left as it was
      */
     public synchronized ThemePreference saveSchedule(WorkSchedule schedule) throws IOException {
         Objects.requireNonNull(schedule, "Schedule must not be null.");
-        return saveCycle(String.valueOf(schedule.getRemoteWeeks()), String.valueOf(schedule.getOnSiteWeeks()),
-                schedule.getReferenceWeekStart().toString());
+        Map<String, String> cycle = new LinkedHashMap<>();
+        cycle.put(SCHEDULE_TYPE_KEY, schedule.getType().name());
+        switch (schedule.getType()) {
+            case WEEKLY -> {
+                cycle.put(REMOTE_WEEKS_KEY, String.valueOf(schedule.getRemoteWeeks()));
+                cycle.put(ON_SITE_WEEKS_KEY, String.valueOf(schedule.getOnSiteWeeks()));
+                cycle.put(REFERENCE_WEEK_START_KEY, schedule.getReferenceWeekStart().toString());
+            }
+            case SINGLE_DAY_EVERY_FOUR_WEEKS -> {
+                cycle.put(REFERENCE_WEEK_START_KEY, schedule.getReferenceWeekStart().toString());
+                cycle.put(ON_SITE_DAY_KEY, schedule.getOnSiteDay().name());
+            }
+        }
+        return saveCycle(cycle);
     }
 
     /**
-     * Saves the state without a cycle (3 remote weeks, 1 on-site week, no reference), keeping the
-     * saved theme. It also replaces a file that cannot be used.
+     * Saves the state without a schedule (a weekly cycle of 3 remote weeks and 1 on-site week, no
+     * reference), in schema version 2, keeping the saved theme. It also replaces a file that cannot
+     * be used.
      *
      * @return the theme the file holds after the save
      * @throws IOException if the file could not be written; the previous file is then left as it was
      */
     public synchronized ThemePreference saveWithoutCycle() throws IOException {
-        return saveCycle(String.valueOf(WorkSchedule.DEFAULT_REMOTE_WEEKS),
-                String.valueOf(WorkSchedule.DEFAULT_ON_SITE_WEEKS), "");
+        Map<String, String> cycle = initialEntries();
+        cycle.remove(SCHEMA_VERSION_KEY);
+        return saveCycle(cycle);
     }
 
     /**
-     * Saves the theme and keeps every other entry exactly as the file holds it, an invalid cycle
-     * included. If the file does not exist, it is created without a cycle.
+     * Saves the theme and keeps every other entry exactly as the file holds it, its schema version
+     * and an invalid cycle included. If the file does not exist, it is created without a cycle.
      *
      * @param theme the theme to save
      * @throws IOException if the file could not be read or written, or if it cannot be kept as it
@@ -192,11 +236,31 @@ public final class ApplicationConfigStore {
         if (schemaVersion == null) {
             return invalid("'" + SCHEMA_VERSION_KEY + "' is missing");
         }
-        if (!SCHEMA_VERSION.equals(schemaVersion)) {
+        if (!isKnownSchemaVersion(schemaVersion)) {
             return invalid("unknown " + SCHEMA_VERSION_KEY + " '" + schemaVersion + "'");
         }
         StoredTheme theme = readTheme(properties);
+        if (LEGACY_SCHEMA_VERSION.equals(schemaVersion)) {
+            // Version 1 knows weekly cycles only; a scheduleType entry in it is not read.
+            return validateWeekly(properties, theme);
+        }
 
+        String typeText = value(properties, SCHEDULE_TYPE_KEY);
+        if (typeText == null) {
+            return invalid("'" + SCHEDULE_TYPE_KEY + "' is missing", theme);
+        }
+        Optional<ScheduleType> type = parseEnum(ScheduleType.class, typeText);
+        if (type.isEmpty()) {
+            // An unknown type is never read as weekly: it may come from a newer version.
+            return invalid("unknown " + SCHEDULE_TYPE_KEY + " '" + typeText + "'", theme);
+        }
+        return switch (type.get()) {
+            case WEEKLY -> validateWeekly(properties, theme);
+            case SINGLE_DAY_EVERY_FOUR_WEEKS -> validateSingleDay(properties, theme);
+        };
+    }
+
+    private ConfigLoadResult validateWeekly(Properties properties, StoredTheme theme) {
         String remoteWeeksText = value(properties, REMOTE_WEEKS_KEY);
         String onSiteWeeksText = value(properties, ON_SITE_WEEKS_KEY);
         String referenceText = value(properties, REFERENCE_WEEK_START_KEY);
@@ -225,20 +289,74 @@ public final class ApplicationConfigStore {
         if (referenceText.isEmpty()) {
             return ConfigLoadResult.noCycle(theme);
         }
-        LocalDate referenceWeekStart;
+        ReferenceOrError reference = parseReference(referenceText);
+        if (reference.error() != null) {
+            return invalid(reference.error(), theme);
+        }
+        return ConfigLoadResult.restored(new WorkSchedule(reference.weekStart(), remoteWeeks, onSiteWeeks), theme);
+    }
+
+    /** A single-day schedule always has a reference: Reset saves the weekly state without one. */
+    private ConfigLoadResult validateSingleDay(Properties properties, StoredTheme theme) {
+        String referenceText = value(properties, REFERENCE_WEEK_START_KEY);
+        if (referenceText == null) {
+            return invalid("'" + REFERENCE_WEEK_START_KEY + "' is missing", theme);
+        }
+        if (referenceText.isEmpty()) {
+            return invalid("'" + REFERENCE_WEEK_START_KEY + "' must not be empty for a "
+                    + ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS.name() + " schedule", theme);
+        }
+        String dayText = value(properties, ON_SITE_DAY_KEY);
+        if (dayText == null) {
+            return invalid("'" + ON_SITE_DAY_KEY + "' is missing", theme);
+        }
+        Optional<DayOfWeek> onSiteDay = parseEnum(DayOfWeek.class, dayText)
+                .filter(day -> day != DayOfWeek.SATURDAY && day != DayOfWeek.SUNDAY);
+        if (onSiteDay.isEmpty()) {
+            return invalid("'" + ON_SITE_DAY_KEY + "' must be a working day from MONDAY to FRIDAY, but was '"
+                    + dayText + "'", theme);
+        }
+        ReferenceOrError reference = parseReference(referenceText);
+        if (reference.error() != null) {
+            return invalid(reference.error(), theme);
+        }
+        return ConfigLoadResult.restored(
+                WorkSchedule.singleDayEveryFourWeeks(reference.weekStart(), onSiteDay.get()), theme);
+    }
+
+    /** Parses a non-empty reference strictly: an ISO date that falls on a Sunday. */
+    private static ReferenceOrError parseReference(String text) {
+        LocalDate date;
         try {
             // ISO_LOCAL_DATE resolves strictly: 2026-02-30 or 2026-2-1 are rejected, not adjusted.
-            referenceWeekStart = LocalDate.parse(referenceText);
+            date = LocalDate.parse(text);
         } catch (DateTimeException exception) {
-            return invalid("'" + REFERENCE_WEEK_START_KEY + "' must be an ISO date such as 2026-12-13, but was '"
-                    + referenceText + "'", theme);
+            return new ReferenceOrError(null, "'" + REFERENCE_WEEK_START_KEY
+                    + "' must be an ISO date such as 2026-12-13, but was '" + text + "'");
         }
-        try {
-            return ConfigLoadResult.restored(new WorkSchedule(referenceWeekStart, remoteWeeks, onSiteWeeks), theme);
-        } catch (IllegalArgumentException exception) {
-            return invalid("'" + REFERENCE_WEEK_START_KEY + "' must be a Sunday, but was "
-                    + referenceWeekStart + " (" + referenceWeekStart.getDayOfWeek() + ")", theme);
+        if (date.getDayOfWeek() != WorkSchedule.WEEK_START) {
+            return new ReferenceOrError(null, "'" + REFERENCE_WEEK_START_KEY + "' must be a Sunday, but was "
+                    + date + " (" + date.getDayOfWeek() + ")");
         }
+        return new ReferenceOrError(date, null);
+    }
+
+    /** A parsed reference Sunday, or the reason it cannot be used. */
+    private record ReferenceOrError(LocalDate weekStart, String error) {
+    }
+
+    private static boolean isKnownSchemaVersion(String schemaVersion) {
+        return LEGACY_SCHEMA_VERSION.equals(schemaVersion) || SCHEMA_VERSION.equals(schemaVersion);
+    }
+
+    /** Only the exact constant names are accepted, so that a typing mistake is reported, not guessed. */
+    private static <E extends Enum<E>> Optional<E> parseEnum(Class<E> type, String text) {
+        for (E constant : type.getEnumConstants()) {
+            if (constant.name().equals(text)) {
+                return Optional.of(constant);
+            }
+        }
+        return Optional.empty();
     }
 
     /** A missing {@code theme} is the Light theme of files written before it existed, not an error. */
@@ -277,8 +395,12 @@ public final class ApplicationConfigStore {
 
     // ---- Saving ----------------------------------------------------------------------------
 
-    private ThemePreference saveCycle(String remoteWeeks, String onSiteWeeks, String referenceWeekStart)
-            throws IOException {
+    /**
+     * Writes the given schedule entries in schema version 2, with the theme the file holds, after
+     * removing every schedule entry the new ones do not set, so that no stale value of the other
+     * type survives. Unrelated entries are kept.
+     */
+    private ThemePreference saveCycle(Map<String, String> cycle) throws IOException {
         Map<String, String> entries;
         try {
             entries = readEntries().orElseGet(LinkedHashMap::new);
@@ -290,10 +412,10 @@ public final class ApplicationConfigStore {
         }
         ThemePreference theme = Optional.ofNullable(entries.get(THEME_KEY)).map(String::strip)
                 .flatMap(ThemePreference::parse).orElse(ThemePreference.DEFAULT);
+        WEEKLY_KEYS.forEach(entries::remove);
+        SINGLE_DAY_KEYS.forEach(entries::remove);
         entries.put(SCHEMA_VERSION_KEY, SCHEMA_VERSION);
-        entries.put(REMOTE_WEEKS_KEY, remoteWeeks);
-        entries.put(ON_SITE_WEEKS_KEY, onSiteWeeks);
-        entries.put(REFERENCE_WEEK_START_KEY, referenceWeekStart);
+        entries.putAll(cycle);
         entries.put(THEME_KEY, theme.name());
         write(entries);
         return theme;
@@ -319,7 +441,7 @@ public final class ApplicationConfigStore {
                     + " is not a valid properties file, so it was not changed", exception);
         }
         String schemaVersion = value(properties, SCHEMA_VERSION_KEY);
-        if (!SCHEMA_VERSION.equals(schemaVersion)) {
+        if (schemaVersion == null || !isKnownSchemaVersion(schemaVersion)) {
             throw new IOException("the configuration file " + configFile + " has "
                     + (schemaVersion == null ? "no " + SCHEMA_VERSION_KEY : "an unknown " + SCHEMA_VERSION_KEY + " '"
                             + schemaVersion + "'") + ", so it was not changed");
@@ -335,6 +457,7 @@ public final class ApplicationConfigStore {
     private static Map<String, String> initialEntries() {
         Map<String, String> entries = new LinkedHashMap<>();
         entries.put(SCHEMA_VERSION_KEY, SCHEMA_VERSION);
+        entries.put(SCHEDULE_TYPE_KEY, ScheduleType.WEEKLY.name());
         entries.put(REMOTE_WEEKS_KEY, String.valueOf(WorkSchedule.DEFAULT_REMOTE_WEEKS));
         entries.put(ON_SITE_WEEKS_KEY, String.valueOf(WorkSchedule.DEFAULT_ON_SITE_WEEKS));
         entries.put(REFERENCE_WEEK_START_KEY, "");
@@ -368,7 +491,7 @@ public final class ApplicationConfigStore {
 
     /**
      * Escapes text so that {@link Properties#load(InputStream)} reads it back unchanged. Ordinary
-     * values (numbers, ISO dates, theme names) contain nothing to escape and are written as they are;
+     * values (numbers, ISO dates, type, day and theme names) contain nothing to escape and are written as they are;
      * this matters for hand-edited values that a theme save keeps.
      */
     private static void escape(StringBuilder content, String text) {

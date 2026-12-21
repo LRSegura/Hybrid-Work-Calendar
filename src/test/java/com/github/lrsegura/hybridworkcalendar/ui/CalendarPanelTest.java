@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.onEdt;
 
 import java.awt.Color;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
@@ -166,6 +167,33 @@ class CalendarPanelTest {
                     () -> assertEquals(expected == null ? " " : DayCell.modeName(expected),
                             cell.getModeLabel().getText()));
         }
+    }
+
+    @Test
+    @DisplayName("A single-day schedule colors one day of a recurrence row on-site and the rest of the row remote")
+    void colorsMixedRecurrenceRows() {
+        WorkSchedule schedule = WorkSchedule.singleDayEveryFourWeeks(LocalDate.of(2026, 11, 29), DayOfWeek.WEDNESDAY);
+        onEdt(() -> panel.showMonth(DECEMBER_2026, TODAY));
+        onEdt(() -> panel.setWorkSchedule(schedule));
+        List<DayCell> cells = onEdt(panel::getCells);
+        for (DayCell cell : cells) {
+            LocalDate date = cell.getDate();
+            WorkMode expected = CalendarMonth.isWeekend(date) ? null
+                    : date.equals(LocalDate.of(2026, 12, 2)) || date.equals(LocalDate.of(2026, 12, 30))
+                    ? WorkMode.ON_SITE : WorkMode.REMOTE;
+            assertAll(date.toString(),
+                    () -> assertEquals(expected, cell.getWorkMode()),
+                    () -> assertEquals(expected == null ? CalendarStyle.color(CalendarStyle.NON_WORKING_DAY_BACKGROUND)
+                            : DayCell.modeBackground(expected), cell.getBackground()));
+        }
+        assertAll(
+                () -> assertEquals("Wednesday, December 2, 2026 — On-site", cells.get(3).getToolTipText()),
+                () -> assertEquals("Thursday, December 3, 2026 — Remote", cells.get(4).getToolTipText()),
+                () -> assertEquals("Sunday, November 29, 2026 — Non-working day", cells.get(0).getToolTipText()));
+
+        // Selecting the row is a reference indication only: it changes no cell's work mode.
+        onEdt(() -> panel.setSelectedWeekStart(LocalDate.of(2026, 11, 29)));
+        assertEquals(WorkMode.REMOTE, onEdt(() -> panel.getCells().get(1).getWorkMode()));
     }
 
     @Test

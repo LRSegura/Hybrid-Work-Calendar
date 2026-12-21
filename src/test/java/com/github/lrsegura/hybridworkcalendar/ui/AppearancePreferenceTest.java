@@ -489,8 +489,8 @@ class AppearancePreferenceTest {
             executor.runAll();
             waitOnEdtUntil(() -> !panel.isBusy() && !panel.isThemeSavePending(), "both saves finish");
             assertAll(
-                    () -> assertEquals("schemaVersion=1\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=2026-12-13\n"
-                            + "theme=DARK\n", readConfig()),
+                    () -> assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
+                            + "referenceWeekStart=2026-12-13\ntheme=DARK\n", readConfig()),
                     () -> assertEquals("Calendar generated and saved.", onEdt(panel::getStatusText)),
                     () -> assertEquals(ThemePreference.DARK, onEdt(panel::getExpectedSavedTheme)));
         }
@@ -526,8 +526,8 @@ class AppearancePreferenceTest {
             executor.runAll();
             waitOnEdtUntil(() -> !panel.isBusy() && !panel.isThemeSavePending(), "both saves finish");
             assertAll(
-                    () -> assertEquals("schemaVersion=1\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\ntheme=DARK\n",
-                            readConfig()),
+                    () -> assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
+                            + "referenceWeekStart=\ntheme=DARK\n", readConfig()),
                     () -> assertEquals(Optional.of(ApplicationTheme.DARK), activeTheme(), "Reset does not change the theme"),
                     () -> assertNull(onEdt(panel::getActiveSchedule)));
         }
@@ -541,7 +541,9 @@ class AppearancePreferenceTest {
             onEdt(() -> panel.getGenerateButton().doClick(0));
             executor.runAll();
             waitOnEdtUntil(() -> !panel.isBusy(), "Generate finishes");
-            assertEquals(CYCLE + "theme=LIGHT\n", readConfig());
+            // Generate also migrates the version 1 file to version 2.
+            assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=2\nonSiteWeeks=2\n"
+                    + "referenceWeekStart=2026-12-13\ntheme=LIGHT\n", readConfig());
 
             choose(panel, ApplicationTheme.LIGHT);
             assertEquals(0, executor.pendingCount());

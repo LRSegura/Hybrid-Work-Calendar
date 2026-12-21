@@ -9,6 +9,23 @@ with its files; see "Releasing a new version" in the README.
 
 ## [Unreleased]
 
+### Added
+
+- New schedule type **One on-site day every 4 weeks**, chosen in **Schedule type** next to the
+  existing **Weekly cycle**: one chosen working day (Monday to Friday) of the selected week is
+  on-site, every other working day is remote, and the same weekday is on-site again every 28 days,
+  in past and future months alike. The week and the day can be chosen in either order; nothing is
+  applied or saved until **Generate**, and **Reset** returns to the weekly 3×1 settings.
+
+### Changed
+
+- The configuration file is now written with `schemaVersion=2`, which names the schedule type
+  (`scheduleType`) and holds only the entries of that type (`onSiteDay` for the new type). Files
+  of version 0.1.0 (`schemaVersion=1`) still load unchanged and are converted by the next
+  **Generate** or **Reset**; version 0.1.0 does not read files written in the new format.
+- The minimum window width is now 1000 pixels (previously 720) at 100% scale, so that the schedule
+  settings stay on one row at the minimum size.
+
 ## [0.1.0] - 2026-12-14
 
 First public release.
