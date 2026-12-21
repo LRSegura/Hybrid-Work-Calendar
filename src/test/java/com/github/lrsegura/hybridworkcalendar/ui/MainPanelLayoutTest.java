@@ -63,7 +63,7 @@ class MainPanelLayoutTest {
             List.of("Schedule type", "Remote weeks", "On-site weeks", "First on-site week");
     private static final List<String> SINGLE_DAY_CAPTIONS = List.of("Schedule type", "On-site day", "Reference week");
     /** The window minimum width (MainFrame), at 100%. */
-    private static final int MINIMUM_WIDTH = 940;
+    private static final int MINIMUM_WIDTH = 1000;
 
     @TempDir
     Path temporaryDirectory;
@@ -203,6 +203,24 @@ class MainPanelLayoutTest {
         assertOnOneRow(CAPTIONS);
     }
 
+    @Test
+    @DisplayName("With the longest weekly summary active, the settings of either type still fit on one row")
+    void settingsFitWithLongestWeeklySummary() {
+        onEdt(() -> {
+            panel.getRemoteWeeksSpinner().setValue(52);
+            panel.getOnSiteWeeksSpinner().setValue(52);
+            CalendarPanel calendar = panel.getCalendarPanel();
+            calendar.moveFocus(-CalendarMonth.WEEK_COUNT);
+            calendar.selectFocusedWeek();
+            panel.getGenerateButton().doClick(0);
+        });
+        waitOnEdtUntil(() -> panel.getActiveSchedule() != null && !panel.isBusy(), "the cycle is saved");
+        assertEquals("Active: 52 remote + 52 on-site", onEdt(panel::getActiveCycleSummaryText));
+        assertOnOneRow(CAPTIONS);
+        onEdt(() -> panel.getScheduleTypeComboBox().setSelectedItem(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS));
+        assertOnOneRow(SINGLE_DAY_CAPTIONS);
+    }
+
     private void assertOnOneRow(List<String> captions) {
         List<Rectangle> wide = onEdt(() -> {
             layOut(panel, MINIMUM_WIDTH, 560);
@@ -247,7 +265,7 @@ class MainPanelLayoutTest {
     }
 
     @ParameterizedTest(name = "{0}x{1}")
-    @CsvSource({"1000, 698", "940, 523", "1853, 986"})
+    @CsvSource({"1000, 698", "1000, 523", "1853, 986"})
     @DisplayName("Both themes share the same layout: every component keeps its bounds and padding across theme changes")
     void themesShareTheLayout(int width, int height) {
         List<String> light = onEdt(() -> geometry(width, height));

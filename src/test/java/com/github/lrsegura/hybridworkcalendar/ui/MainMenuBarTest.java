@@ -220,7 +220,7 @@ class MainMenuBarTest {
         int menuBarHeight = onEdt(() -> menuBar.getPreferredSize().height);
         assertAll(
                 () -> assertTrue(menuBarHeight > 0),
-                () -> assertEquals(UIScale.scale(940), minimum.width),
+                () -> assertEquals(UIScale.scale(1000), minimum.width),
                 () -> assertEquals(UIScale.scale(560) + menuBarHeight, minimum.height));
     }
 

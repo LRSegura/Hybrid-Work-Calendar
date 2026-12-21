@@ -153,8 +153,8 @@ do not report it, start the application with `-Dflatlaf.uiScale`:
 java -Dflatlaf.uiScale=1.5 -jar target/hybrid-work-calendar-0.2.0-SNAPSHOT.jar
 ```
 
-Window sizes grow with the scale factor (the initial size is 1000×760 and the minimum 940×560 plus
-the height of the menu bar, 940×585, at 100%), but never beyond the usable screen area. The menu
+Window sizes grow with the scale factor (the initial size is 1000×760 and the minimum 1000×560 plus
+the height of the menu bar, 1000×585, at 100%), but never beyond the usable screen area. The menu
 bar is added to the minimum height so that the calendar keeps the room it needs to show the work
 mode in all six weeks, and the minimum width keeps the schedule settings on one row.
 

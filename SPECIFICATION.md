@@ -350,7 +350,7 @@ This is a conceptual sketch, not a screenshot or an exact layout contract. With 
 | Legend and status | Footer with labels and color swatches; status text area below configuration fields. |
 | Validation | Status area for input and persistence messages; dialogs for appearance installation failures. |
 
-Use layout managers rather than absolute positioning. As a proposal, start with a preferred size of approximately 1000×720 pixels and a minimum that prevents controls from being hidden; exact sizes can be adjusted during visual testing. The implementation uses 1000×760 as the initial size and 940×560 as the minimum, scaled by FlatLaf and constrained to the screen; as of RF-09, the minimum includes the menu bar height (940×585 at 100%) so that the calendar retains space for its six weeks. The minimum width was 720 until RF-11: it grew so that the schedule type selector, the week counts or on-site day, and the selected week stay on one row next to the actions; wrapping them onto a second row would leave the six weeks too little height. Narrower content (larger fonts or a constrained screen) still wraps without overlapping.
+Use layout managers rather than absolute positioning. As a proposal, start with a preferred size of approximately 1000×720 pixels and a minimum that prevents controls from being hidden; exact sizes can be adjusted during visual testing. The implementation uses 1000×760 as the initial size and 1000×560 as the minimum, scaled by FlatLaf and constrained to the screen; as of RF-09, the minimum includes the menu bar height (1000×585 at 100%) so that the calendar retains space for its six weeks. The minimum width was 720 until RF-11: it grew so that the schedule type selector, the week counts or on-site day, and the selected week stay on one row next to the actions; wrapping them onto a second row would leave the six weeks too little height. The width leaves room for the longest active summary (`Active: Wednesday every 4 weeks`) next to the weekly fields, also with wider desktop fonts such as DejaVu Sans, the default on many Linux systems and on the CI runner, which need about 980 pixels where Noto Sans needs about 925. Narrower content (larger fonts or a constrained screen) still wraps without overlapping.
 
 ### 6.3. Calendar date generation
 
@@ -1017,7 +1017,7 @@ The contents of version 0.2.0 are not defined: any new functionality requires an
 - Domain: `ScheduleType` enum; `WorkSchedule` keeps the weekly constructor and adds `singleDayEveryFourWeeks`; type-specific getters throw for the other type. No strategy hierarchy for two variants.
 - Persistence: schema version 2 with `scheduleType` and `onSiteDay`; version 1 remains readable and is migrated only by an explicit `Generate` or `Reset` (RF-08).
 - UI: `Schedule type` and `On-site day` combo boxes in the existing settings section; the fields of the other type are hidden. The single-day label is `One on-site day every 4 weeks`, shorter than the proposed `… every four weeks`, for the layout; the tooltip gives the full explanation.
-- Minimum window width 940 (previously 720) so that the settings stay on one row at the minimum size (section 6.2).
+- Minimum window width 1000 (previously 720, the same as the initial width) so that the settings stay on one row at the minimum size, also with wider fonts such as DejaVu Sans (section 6.2).
 
 **Tasks:**
 

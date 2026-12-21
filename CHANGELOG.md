@@ -23,7 +23,7 @@ with its files; see "Releasing a new version" in the README.
   (`scheduleType`) and holds only the entries of that type (`onSiteDay` for the new type). Files
   of version 0.1.0 (`schemaVersion=1`) still load unchanged and are converted by the next
   **Generate** or **Reset**; version 0.1.0 does not read files written in the new format.
-- The minimum window width is now 940 pixels (previously 720) at 100% scale, so that the schedule
+- The minimum window width is now 1000 pixels (previously 720) at 100% scale, so that the schedule
   settings stay on one row at the minimum size.
 
 ## [0.1.0] - 2026-12-14
