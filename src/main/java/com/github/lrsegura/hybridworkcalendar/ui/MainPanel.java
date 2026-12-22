@@ -1,6 +1,7 @@
 package com.github.lrsegura.hybridworkcalendar.ui;
 
 import java.awt.BorderLayout;
+import java.awt.CardLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -8,12 +9,14 @@ import java.awt.FlowLayout;
 import java.awt.FontMetrics;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.KeyboardFocusManager;
 import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.Month;
+import java.time.Year;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
@@ -32,6 +35,7 @@ import java.util.regex.Pattern;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.ButtonGroup;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -42,6 +46,7 @@ import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
 import javax.swing.JTextArea;
+import javax.swing.JToggleButton;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingWorker;
@@ -67,14 +72,19 @@ import com.github.lrsegura.hybridworkcalendar.ui.ChevronIcon.Direction;
  *     which change nothing by themselves;</li>
  *     <li>active: the {@link WorkSchedule} applied by the last successful Generate, if any;</li>
  *     <li>persisted: the configuration file, written only by Generate and Reset;</li>
- *     <li>presentation: the visible month (the hover is owned by the calendar panel).</li>
+ *     <li>presentation: the calendar view (monthly or annual) and the navigation cursor, the
+ *     month the monthly view shows and whose year the annual view shows (the hover is owned by the
+ *     calendar panel). It is never saved: the application always starts in the monthly view of the
+ *     current month.</li>
  * </ul>
  *
  * <p>The cycle settings section shows the pending controls and, in its header, the active cycle,
  * so the two are never confused. Only the controls of the chosen schedule type are shown: the
  * week counts for a weekly cycle, the on-site day for a single-day schedule. The hidden controls
- * keep their in-session values, which are neither validated nor saved. Month navigation lives in
- * a separate toolbar.
+ * keep their in-session values, which are neither validated nor saved. Navigation lives in a
+ * separate toolbar, which also switches between the monthly calendar and the annual overview. Both
+ * views show the same active schedule; only the monthly one selects the reference week, while
+ * the annual one opens a month in the monthly view.
  *
  * <p>File operations run on the given executor, outside the Event Dispatch Thread, one at a time:
  * Generate and Reset are disabled while one is in progress. A new state becomes active only after
@@ -98,6 +108,14 @@ final class MainPanel extends JPanel {
             + "to choose the first on-site week.";
     private static final String SINGLE_DAY_SELECTED_WEEK_TOOLTIP = "Click any day of a week, or use the arrow keys "
             + "and Enter, to choose the week of the on-site day.";
+    // In the annual view no week can be selected: the user is guided to open a month first.
+    private static final String ANNUAL_GENERATE_DISABLED_TOOLTIP = "Open a month and select the first on-site week first";
+    private static final String ANNUAL_SINGLE_DAY_NO_WEEK_TOOLTIP = "Open a month and select the week of the on-site "
+            + "day first";
+    private static final String ANNUAL_SELECTED_WEEK_TOOLTIP = "Open a month by clicking its name, then click a week "
+            + "to choose the first on-site week.";
+    private static final String ANNUAL_SINGLE_DAY_SELECTED_WEEK_TOOLTIP = "Open a month by clicking its name, then "
+            + "click a week to choose the week of the on-site day.";
     private static final String NO_SELECTED_WEEK_TEXT = "Click a week in the calendar";
     private static final String NO_ACTIVE_CYCLE_TEXT = "No active cycle";
     private static final String WEEKLY_WEEK_CAPTION = "First on-site week";
@@ -126,6 +144,12 @@ final class MainPanel extends JPanel {
     private final ApplicationConfigStore configStore;
     private final Executor ioExecutor;
     private final CalendarPanel calendarPanel = new CalendarPanel();
+    private final AnnualCalendarPanel annualPanel = new AnnualCalendarPanel();
+    private final CardLayout calendarCards = new CardLayout();
+    /** The central area: the monthly calendar or the annual overview, one at a time. */
+    private final JPanel calendarViews = new JPanel(calendarCards);
+    private final JToggleButton monthlyViewButton = new JToggleButton(CalendarView.MONTHLY.getDisplayName());
+    private final JToggleButton annualViewButton = new JToggleButton(CalendarView.ANNUAL.getDisplayName());
     private final JComboBox<ScheduleType> scheduleTypeComboBox =
             new ChoiceComboBox<>(ScheduleType.values(), MainPanel::scheduleTypeLabel, null);
     private final JSpinner remoteWeeksSpinner = createWeeksSpinner(WorkSchedule.DEFAULT_REMOTE_WEEKS);
@@ -154,7 +178,13 @@ final class MainPanel extends JPanel {
     private JPanel selectedWeekFieldFrame;
     private JPanel[] toolbarSides;
 
+    /**
+     * Navigation cursor: the month the monthly view shows; the annual view shows its year. Moving
+     * by a year keeps its month, so returning to the monthly view shows the same month of the year.
+     */
     private CalendarMonth visibleMonth;
+    /** The calendar shown in the central area. */
+    private CalendarView view = CalendarView.MONTHLY;
     /** Pending reference chosen in the calendar; it does not change the active cycle by itself. */
     private LocalDate selectedWeekStart;
     /** Cycle applied by the last successful Generate or restored at startup, or null. */
@@ -200,11 +230,14 @@ final class MainPanel extends JPanel {
         headerPanel.add(createConfigurationPanel(), BorderLayout.NORTH);
         headerPanel.add(createNavigationPanel(), BorderLayout.CENTER);
         add(headerPanel, BorderLayout.NORTH);
-        add(calendarPanel, BorderLayout.CENTER);
+        calendarViews.add(calendarPanel, CalendarView.MONTHLY.name());
+        calendarViews.add(annualPanel, CalendarView.ANNUAL.name());
+        add(calendarViews, BorderLayout.CENTER);
         add(createFooterPanel(), BorderLayout.SOUTH);
         updateMeasuredSizes();
 
         calendarPanel.setWeekSelectionListener(this::onWeekSelected);
+        annualPanel.setMonthOpenedListener(this::openMonth);
         remoteWeeksSpinner.addChangeListener(event -> onPendingControlChanged());
         onSiteWeeksSpinner.addChangeListener(event -> onPendingControlChanged());
         scheduleTypeComboBox.addActionListener(event -> {
@@ -226,8 +259,9 @@ final class MainPanel extends JPanel {
     /**
      * Takes the colors, icons and measured sizes of the installed theme, after its UI delegates
      * have been updated. It only changes the presentation: it runs no action, does not touch the
-     * file, keeps the visible month, the active cycle, the pending settings (text still being
-     * edited included), the selection and the status message with its severity.
+     * file, keeps the view, the visible month or year (and the annual scroll position), the active
+     * cycle, the pending settings (text still being edited included), the selection and the status
+     * message with its severity. The hidden view is refreshed too, so it is up to date when shown.
      */
     void refreshTheme() {
         // The UI delegate gives the status area the text area font again.
@@ -240,6 +274,7 @@ final class MainPanel extends JPanel {
         updateLabels();
         updateMeasuredSizes();
         calendarPanel.refreshTheme();
+        annualPanel.refreshTheme();
         revalidate();
         repaint();
     }
@@ -379,9 +414,17 @@ final class MainPanel extends JPanel {
         }
     }
 
+    /**
+     * Makes a schedule active and colors the visible view with it, in the month or year the user is
+     * viewing: activating never moves to the reference week. The hidden annual view takes the
+     * schedule when it is shown.
+     */
     private void activate(WorkSchedule schedule) {
         activeSchedule = schedule;
         calendarPanel.setWorkSchedule(activeSchedule);
+        if (view == CalendarView.ANNUAL) {
+            showAnnualYear();
+        }
         updateLabels();
     }
 
@@ -407,6 +450,7 @@ final class MainPanel extends JPanel {
             resetSpinner(remoteWeeksSpinner, WorkSchedule.DEFAULT_REMOTE_WEEKS);
             resetSpinner(onSiteWeeksSpinner, WorkSchedule.DEFAULT_ON_SITE_WEEKS);
         });
+        showView(CalendarView.MONTHLY);
         showMonth(currentMonth());
         updateLabels();
         showInfo(" ");
@@ -444,7 +488,9 @@ final class MainPanel extends JPanel {
         onSiteWeeksField.setVisible(weekly);
         onSiteDayField.setVisible(!weekly);
         selectedWeekCaption.setText(weekly ? WEEKLY_WEEK_CAPTION : SINGLE_DAY_WEEK_CAPTION);
-        String selectedWeekTooltip = weekly ? SELECTED_WEEK_TOOLTIP : SINGLE_DAY_SELECTED_WEEK_TOOLTIP;
+        String selectedWeekTooltip = view == CalendarView.ANNUAL
+                ? (weekly ? ANNUAL_SELECTED_WEEK_TOOLTIP : ANNUAL_SINGLE_DAY_SELECTED_WEEK_TOOLTIP)
+                : (weekly ? SELECTED_WEEK_TOOLTIP : SINGLE_DAY_SELECTED_WEEK_TOOLTIP);
         selectedWeekField.setToolTipText(selectedWeekTooltip);
         selectedWeekLabel.setToolTipText(selectedWeekTooltip);
         selectedWeekField.getAccessibleContext().setAccessibleName(weekly
@@ -464,14 +510,104 @@ final class MainPanel extends JPanel {
         return (DayOfWeek) onSiteDayComboBox.getSelectedItem();
     }
 
+    /**
+     * Moves the navigation cursor to a month. The monthly calendar always follows it; the annual
+     * view shows its year when it is the visible view.
+     */
     private void showMonth(CalendarMonth month) {
         visibleMonth = month;
-        monthLabel.setText(month.getDisplayName());
         calendarPanel.showMonth(month, LocalDate.now(clock));
+        if (view == CalendarView.ANNUAL) {
+            showAnnualYear();
+        }
+        updateNavigationLabels();
     }
 
     private CalendarMonth currentMonth() {
         return new CalendarMonth(YearMonth.now(clock));
+    }
+
+    /** Previous or next: a month in the monthly view, a year (same month) in the annual view. */
+    private void navigate(int step) {
+        YearMonth cursor = visibleMonth.getYearMonth();
+        showMonth(new CalendarMonth(view == CalendarView.MONTHLY ? cursor.plusMonths(step) : cursor.plusYears(step)));
+    }
+
+    /** Today: the current month, or in the annual view the current year with that month in sight. */
+    private void goToToday() {
+        showMonth(currentMonth());
+        if (view == CalendarView.ANNUAL) {
+            annualPanel.scrollToMonth(visibleMonth.getYearMonth().getMonth());
+        }
+    }
+
+    /** Opens a month chosen in the annual view in the monthly view; nothing is selected or applied. */
+    private void openMonth(YearMonth yearMonth) {
+        showView(CalendarView.MONTHLY);
+        showMonth(new CalendarMonth(yearMonth));
+        // The month heading that had the focus is hidden now; the weeks of the month take it.
+        calendarPanel.getGrid().requestFocusInWindow();
+    }
+
+    /** The view chosen with the view selector; the annual view shows the month of the cursor. */
+    private void chooseView(CalendarView chosen) {
+        if (chosen == view) {
+            return;
+        }
+        showView(chosen);
+        if (chosen == CalendarView.ANNUAL) {
+            annualPanel.scrollToMonth(visibleMonth.getYearMonth().getMonth());
+        }
+    }
+
+    /**
+     * Shows a view in the central area and keeps the selector, the toolbar texts, the legend and
+     * the guidance in step with it. It changes no pending, active or saved state.
+     */
+    private void showView(CalendarView shown) {
+        CalendarView previous = view;
+        view = shown;
+        (shown == CalendarView.MONTHLY ? monthlyViewButton : annualViewButton).setSelected(true);
+        if (shown == CalendarView.ANNUAL) {
+            showAnnualYear();
+        }
+        Component focusOwner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+        JComponent hidden = previous == CalendarView.ANNUAL ? annualPanel : calendarPanel;
+        boolean focusWasHidden = previous != shown && focusOwner != null && hidden.isAncestorOf(focusOwner);
+        calendarCards.show(calendarViews, shown.name());
+        if (focusWasHidden) {
+            (shown == CalendarView.MONTHLY ? monthlyViewButton : annualViewButton).requestFocusInWindow();
+        }
+        // The annual view does not draw the selected week, so its legend entry is shown only with
+        // the monthly calendar.
+        legendEntries.get(LegendItem.SELECTED_WEEK).setVisible(shown == CalendarView.MONTHLY);
+        updateNavigationLabels();
+        showScheduleTypeControls();
+        updateLabels();
+        // A guidance message, or none, follows the view; any other message is kept.
+        if (pendingHintShown || statusArea.getText().isBlank()) {
+            showPendingHint();
+        }
+    }
+
+    private void showAnnualYear() {
+        annualPanel.showYear(Year.of(visibleMonth.getYearMonth().getYear()), LocalDate.now(clock), activeSchedule);
+    }
+
+    /** Title, tooltips and accessible names of the toolbar, for the visible view. */
+    private void updateNavigationLabels() {
+        boolean monthly = view == CalendarView.MONTHLY;
+        monthLabel.setText(monthly ? visibleMonth.getDisplayName()
+                : Integer.toString(visibleMonth.getYearMonth().getYear()));
+        String previous = monthly ? "Previous month" : "Previous year";
+        String next = monthly ? "Next month" : "Next year";
+        previousMonthButton.setToolTipText(previous);
+        previousMonthButton.getAccessibleContext().setAccessibleName(previous);
+        nextMonthButton.setToolTipText(next);
+        nextMonthButton.getAccessibleContext().setAccessibleName(next);
+        String today = monthly ? "Go to the current month" : "Go to the current year";
+        todayButton.setToolTipText(today);
+        todayButton.getAccessibleContext().setAccessibleDescription(today);
     }
 
     /**
@@ -587,9 +723,12 @@ final class MainPanel extends JPanel {
 
     /** Why Generate cannot apply the pending settings yet, or null when nothing is missing. */
     private String missingGenerateInputTooltip() {
+        boolean annual = view == CalendarView.ANNUAL;
         return switch (selectedScheduleType()) {
-            case WEEKLY -> selectedWeekStart == null ? GENERATE_DISABLED_TOOLTIP : null;
-            case SINGLE_DAY_EVERY_FOUR_WEEKS -> selectedWeekStart == null ? SINGLE_DAY_NO_WEEK_TOOLTIP
+            case WEEKLY -> selectedWeekStart != null ? null
+                    : annual ? ANNUAL_GENERATE_DISABLED_TOOLTIP : GENERATE_DISABLED_TOOLTIP;
+            case SINGLE_DAY_EVERY_FOUR_WEEKS -> selectedWeekStart == null
+                    ? (annual ? ANNUAL_SINGLE_DAY_NO_WEEK_TOOLTIP : SINGLE_DAY_NO_WEEK_TOOLTIP)
                     : selectedOnSiteDay() == null ? SINGLE_DAY_NO_DAY_TOOLTIP : null;
         };
     }
@@ -613,11 +752,20 @@ final class MainPanel extends JPanel {
     }
 
     private String pendingHint() {
+        boolean annual = view == CalendarView.ANNUAL;
         if (selectedScheduleType() == ScheduleType.WEEKLY) {
-            return selectedWeekStart != null && pendingDiffersFromActive() ? "Press Generate to apply the cycle." : null;
+            if (selectedWeekStart == null) {
+                // No week can be selected in the annual view: tell how to get to one.
+                return annual ? "To choose the first on-site week, open a month by clicking its name." : null;
+            }
+            return pendingDiffersFromActive() ? "Press Generate to apply the cycle." : null;
         }
         DayOfWeek onSiteDay = selectedOnSiteDay();
         if (selectedWeekStart == null) {
+            if (annual) {
+                return onSiteDay == null ? "Choose the on-site day, then open a month and select its week."
+                        : "To choose the week of the on-site day, open a month by clicking its name.";
+            }
             return onSiteDay == null ? "Choose the on-site day and select its week in the calendar."
                     : "Select the week of the on-site day in the calendar.";
         }
@@ -877,21 +1025,16 @@ final class MainPanel extends JPanel {
     // ---- Construction: month toolbar -------------------------------------------------------
 
     /**
-     * Builds the month toolbar: the month between its arrows in the center and Today on the
-     * right. An empty side as wide as Today balances it, so the month stays centered.
+     * Builds the navigation toolbar: the view selector on the left, the month (or the year, in the
+     * annual view) between its arrows in the center and Today on the right. Both sides are as wide
+     * as the wider one, so the title stays centered. The tooltips and accessible names of the
+     * arrows and Today follow the view (see {@link #updateNavigationLabels()}).
      */
     private JPanel createNavigationPanel() {
         installChevronIcons();
-        previousMonthButton.setToolTipText("Previous month");
-        previousMonthButton.getAccessibleContext().setAccessibleName("Previous month");
-        previousMonthButton.addActionListener(event -> showMonth(visibleMonth.previous()));
-
-        nextMonthButton.setToolTipText("Next month");
-        nextMonthButton.getAccessibleContext().setAccessibleName("Next month");
-        nextMonthButton.addActionListener(event -> showMonth(visibleMonth.next()));
-
-        todayButton.setToolTipText("Go to the current month");
-        todayButton.addActionListener(event -> showMonth(currentMonth()));
+        previousMonthButton.addActionListener(event -> navigate(-1));
+        nextMonthButton.addActionListener(event -> navigate(1));
+        todayButton.addActionListener(event -> goToToday());
         todayButton.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_SECONDARY_BUTTON);
 
         for (JButton arrow : new JButton[] {previousMonthButton, nextMonthButton}) {
@@ -908,6 +1051,7 @@ final class MainPanel extends JPanel {
 
         JPanel leading = new JPanel(new BorderLayout());
         leading.setOpaque(false);
+        leading.add(createViewSelector(), BorderLayout.WEST);
         JPanel trailing = new JPanel(new BorderLayout());
         trailing.setOpaque(false);
         trailing.add(todayButton, BorderLayout.EAST);
@@ -927,6 +1071,36 @@ final class MainPanel extends JPanel {
         constraints.anchor = GridBagConstraints.LINE_END;
         toolbar.add(trailing, constraints);
         return toolbar;
+    }
+
+    /**
+     * Monthly / Annual: two mutually exclusive toggle buttons, reached with Tab and pressed with
+     * Space or their mnemonic (Alt+M, Alt+N).
+     */
+    private JComponent createViewSelector() {
+        monthlyViewButton.setMnemonic(KeyEvent.VK_M);
+        monthlyViewButton.setToolTipText("Show one month, where a week can be selected");
+        monthlyViewButton.getAccessibleContext().setAccessibleName("Monthly view");
+        annualViewButton.setMnemonic(KeyEvent.VK_N);
+        annualViewButton.setToolTipText("Show the twelve months of the year");
+        annualViewButton.getAccessibleContext().setAccessibleName("Annual view");
+
+        ButtonGroup group = new ButtonGroup();
+        JPanel selector = new JPanel();
+        selector.setOpaque(false);
+        selector.setLayout(new BoxLayout(selector, BoxLayout.X_AXIS));
+        for (JToggleButton button : new JToggleButton[] {monthlyViewButton, annualViewButton}) {
+            button.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_VIEW_TOGGLE);
+            group.add(button);
+        }
+        monthlyViewButton.setSelected(true);
+        monthlyViewButton.addActionListener(event -> chooseView(CalendarView.MONTHLY));
+        annualViewButton.addActionListener(event -> chooseView(CalendarView.ANNUAL));
+        selector.add(monthlyViewButton);
+        selector.add(Box.createHorizontalStrut(CalendarStyle.scale(4)));
+        selector.add(annualViewButton);
+        selector.getAccessibleContext().setAccessibleName("Calendar view");
+        return selector;
     }
 
     /** Month arrows in the button text color of the installed theme. */
@@ -1091,6 +1265,27 @@ final class MainPanel extends JPanel {
 
     CalendarMonth getVisibleMonth() {
         return visibleMonth;
+    }
+
+    /** The navigation cursor: the month of the monthly view, whose year the annual view shows. */
+    YearMonth getNavigationCursor() {
+        return visibleMonth.getYearMonth();
+    }
+
+    CalendarView getView() {
+        return view;
+    }
+
+    AnnualCalendarPanel getAnnualCalendarPanel() {
+        return annualPanel;
+    }
+
+    JToggleButton getMonthlyViewButton() {
+        return monthlyViewButton;
+    }
+
+    JToggleButton getAnnualViewButton() {
+        return annualViewButton;
     }
 
     LocalDate getSelectedWeekStart() {

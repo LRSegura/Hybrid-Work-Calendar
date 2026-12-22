@@ -201,11 +201,26 @@ final class DayCell extends JPanel {
     }
 
     private String describe() {
+        return describe(date, workMode, today, null);
+    }
+
+    /**
+     * Returns the English description of a date, as given in tooltips and to screen readers, for
+     * example {@code Friday, December 11, 2026 — Remote (Today)}.
+     *
+     * @param date         the date
+     * @param workMode     its work mode, or null for a non-working day or when no cycle is active
+     * @param today        whether the date is the current system date
+     * @param noCycleLabel what a working day without a work mode is called, or null to name nothing
+     */
+    static String describe(LocalDate date, WorkMode workMode, boolean today, String noCycleLabel) {
         StringBuilder description = new StringBuilder(date.format(DESCRIPTION_FORMATTER));
-        if (isNonWorkingDay()) {
+        if (CalendarMonth.isWeekend(date)) {
             description.append(" — Non-working day");
         } else if (workMode != null) {
             description.append(" — ").append(modeName(workMode));
+        } else if (noCycleLabel != null) {
+            description.append(" — ").append(noCycleLabel);
         }
         if (today) {
             description.append(" (Today)");

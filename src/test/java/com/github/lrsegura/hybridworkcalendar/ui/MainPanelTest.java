@@ -15,6 +15,8 @@ import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.Month;
+import java.time.Year;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -24,6 +26,7 @@ import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
 
 import javax.swing.JComboBox;
+import javax.swing.JLabel;
 import javax.swing.JSpinner;
 
 import org.junit.jupiter.api.AfterEach;
@@ -698,6 +701,300 @@ class MainPanelTest {
         }
     }
 
+    @Nested
+    @DisplayName("Annual view")
+    class AnnualView {
+
+        @Test
+        @DisplayName("Starts in the monthly view with the monthly selector pressed and the selected week legend")
+        void startsMonthly() {
+            assertAll(
+                    () -> assertEquals(CalendarView.MONTHLY, onEdt(panel::getView)),
+                    () -> assertTrue(onEdt(() -> panel.getMonthlyViewButton().isSelected())),
+                    () -> assertFalse(onEdt(() -> panel.getAnnualViewButton().isSelected())),
+                    () -> assertTrue(onEdt(() -> panel.getCalendarPanel().isVisible())),
+                    () -> assertFalse(onEdt(() -> panel.getAnnualCalendarPanel().isVisible())),
+                    () -> assertEquals("Monthly", onEdt(() -> panel.getMonthlyViewButton().getText())),
+                    () -> assertEquals("Annual", onEdt(() -> panel.getAnnualViewButton().getText())),
+                    () -> assertTrue(onEdt(() -> selectedWeekLegend().isVisible())));
+        }
+
+        @Test
+        @DisplayName("Monthly June 2027 -> Annual shows 2027 and keeps June; back to Monthly shows June 2027")
+        void switchingKeepsTheMonth() {
+            clickTimes(panel.getNextMonthButton(), 6);
+            assertEquals(YearMonth.of(2027, 6), onEdt(panel::getNavigationCursor));
+
+            click(panel.getAnnualViewButton());
+            assertAll(
+                    () -> assertEquals(CalendarView.ANNUAL, onEdt(panel::getView)),
+                    () -> assertTrue(onEdt(() -> panel.getAnnualViewButton().isSelected())),
+                    () -> assertFalse(onEdt(() -> panel.getMonthlyViewButton().isSelected())),
+                    () -> assertTrue(onEdt(() -> panel.getAnnualCalendarPanel().isVisible())),
+                    () -> assertFalse(onEdt(() -> panel.getCalendarPanel().isVisible())),
+                    () -> assertEquals(Year.of(2027), onEdt(() -> panel.getAnnualCalendarPanel().getYear())),
+                    () -> assertEquals(YearMonth.of(2027, 6), onEdt(panel::getNavigationCursor)),
+                    () -> assertEquals("2027", onEdt(panel::getMonthText)),
+                    () -> assertToolbarTexts("Previous year", "Next year", "Go to the current year"),
+                    () -> assertFalse(onEdt(() -> selectedWeekLegend().isVisible())));
+
+            click(panel.getMonthlyViewButton());
+            assertAll(
+                    () -> assertEquals(CalendarView.MONTHLY, onEdt(panel::getView)),
+                    () -> assertEquals(YearMonth.of(2027, 6), onEdt(panel::getVisibleMonth).getYearMonth()),
+                    () -> assertEquals(YearMonth.of(2027, 6), onEdt(() -> panel.getCalendarPanel().getVisibleMonth()).getYearMonth()),
+                    () -> assertEquals("June 2027", onEdt(panel::getMonthText)),
+                    () -> assertToolbarTexts("Previous month", "Next month", "Go to the current month"),
+                    () -> assertTrue(onEdt(() -> selectedWeekLegend().isVisible())));
+        }
+
+        @Test
+        @DisplayName("Choosing the view that is already shown changes nothing")
+        void choosingTheSameViewIsANoOp() {
+            click(panel.getMonthlyViewButton());
+            assertAll(
+                    () -> assertEquals(CalendarView.MONTHLY, onEdt(panel::getView)),
+                    () -> assertTrue(onEdt(() -> panel.getMonthlyViewButton().isSelected())));
+            click(panel.getAnnualViewButton());
+            click(panel.getAnnualViewButton());
+            assertAll(
+                    () -> assertEquals(CalendarView.ANNUAL, onEdt(panel::getView)),
+                    () -> assertTrue(onEdt(() -> panel.getAnnualViewButton().isSelected())));
+        }
+
+        @Test
+        @DisplayName("Annual previous and next move by a year and keep the month; Monthly then moves by a month")
+        void annualNavigationMovesByYear() {
+            clickTimes(panel.getNextMonthButton(), 6);
+            click(panel.getAnnualViewButton());
+            click(panel.getNextMonthButton());
+            assertAll(
+                    () -> assertEquals(YearMonth.of(2028, 6), onEdt(panel::getNavigationCursor)),
+                    () -> assertEquals("2028", onEdt(panel::getMonthText)),
+                    () -> assertEquals(Year.of(2028), onEdt(() -> panel.getAnnualCalendarPanel().getYear())));
+            clickTimes(panel.getPreviousMonthButton(), 2);
+            assertAll(
+                    () -> assertEquals(YearMonth.of(2026, 6), onEdt(panel::getNavigationCursor)),
+                    () -> assertEquals("2026", onEdt(panel::getMonthText)));
+            click(panel.getMonthlyViewButton());
+            click(panel.getNextMonthButton());
+            assertEquals(YearMonth.of(2026, 7), onEdt(panel::getNavigationCursor));
+        }
+
+        @Test
+        @DisplayName("December and January: years change by month in Monthly, and by year with December kept in Annual")
+        void yearBoundaries() {
+            click(panel.getNextMonthButton());
+            assertEquals(YearMonth.of(2027, 1), onEdt(panel::getNavigationCursor));
+            click(panel.getPreviousMonthButton());
+            assertEquals(YearMonth.of(2026, 12), onEdt(panel::getNavigationCursor));
+
+            click(panel.getAnnualViewButton());
+            click(panel.getNextMonthButton());
+            assertEquals(YearMonth.of(2027, 12), onEdt(panel::getNavigationCursor));
+            openMonth(Month.JANUARY);
+            assertEquals(YearMonth.of(2027, 1), onEdt(panel::getNavigationCursor));
+            click(panel.getPreviousMonthButton());
+            assertEquals(YearMonth.of(2026, 12), onEdt(panel::getNavigationCursor));
+        }
+
+        @Test
+        @DisplayName("Opening September from the 2028 overview shows September 2028 in Monthly, selecting nothing")
+        void openingAMonth() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            generate();
+            WorkSchedule applied = onEdt(panel::getActiveSchedule);
+            selectWeek(WEEK_OF_DECEMBER_6);
+            click(panel.getAnnualViewButton());
+            clickTimes(panel.getNextMonthButton(), 2);
+
+            openMonth(Month.SEPTEMBER);
+            assertAll(
+                    () -> assertEquals(CalendarView.MONTHLY, onEdt(panel::getView)),
+                    () -> assertTrue(onEdt(() -> panel.getMonthlyViewButton().isSelected())),
+                    () -> assertTrue(onEdt(() -> panel.getCalendarPanel().isVisible())),
+                    () -> assertEquals(YearMonth.of(2028, 9), onEdt(panel::getVisibleMonth).getYearMonth()),
+                    () -> assertEquals("September 2028", onEdt(panel::getMonthText)),
+                    () -> assertEquals(WEEK_OF_DECEMBER_6, onEdt(panel::getSelectedWeekStart)),
+                    () -> assertEquals(WEEK_OF_DECEMBER_6, onEdt(() -> panel.getCalendarPanel().getSelectedWeekStart())),
+                    () -> assertEquals(applied, onEdt(panel::getActiveSchedule)));
+            assertCellsMatch(applied);
+
+            // The week workflow of the monthly calendar is available in the opened month.
+            selectWeek(LocalDate.of(2028, 9, 10));
+            assertEquals(LocalDate.of(2028, 9, 10), onEdt(panel::getSelectedWeekStart));
+        }
+
+        @Test
+        @DisplayName("Today in Annual goes to the current year and month and stays in Annual; Today in Monthly as before")
+        void today() {
+            click(panel.getAnnualViewButton());
+            clickTimes(panel.getNextMonthButton(), 3);
+            assertEquals(Year.of(2029), onEdt(() -> panel.getAnnualCalendarPanel().getYear()));
+            click(panel.getTodayButton());
+            assertAll(
+                    () -> assertEquals(CalendarView.ANNUAL, onEdt(panel::getView)),
+                    () -> assertEquals(YearMonth.of(2026, 12), onEdt(panel::getNavigationCursor)),
+                    () -> assertEquals(Year.of(2026), onEdt(() -> panel.getAnnualCalendarPanel().getYear())),
+                    () -> assertEquals(List.of(LocalDate.of(2026, 12, 11)), onEdt(() -> annualCells().stream()
+                            .filter(CompactDayCell::isToday).map(CompactDayCell::getDate).toList())));
+
+            click(panel.getMonthlyViewButton());
+            clickTimes(panel.getPreviousMonthButton(), 14);
+            click(panel.getTodayButton());
+            assertAll(
+                    () -> assertEquals(CalendarView.MONTHLY, onEdt(panel::getView)),
+                    () -> assertEquals(YearMonth.of(2026, 12), onEdt(panel::getNavigationCursor)));
+        }
+
+        @Test
+        @DisplayName("Annual shows the active schedule; pending edits and switching views change neither")
+        void pendingEditsDoNotRecolorAnnual() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            generate();
+            WorkSchedule applied = onEdt(panel::getActiveSchedule);
+
+            selectWeek(WEEK_OF_DECEMBER_6);
+            setSpinners(5, 2);
+            click(panel.getAnnualViewButton());
+            assertAnnualMatches(applied);
+            chooseType(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
+            chooseDay(DayOfWeek.THURSDAY);
+            assertAnnualMatches(applied);
+            click(panel.getMonthlyViewButton());
+            click(panel.getAnnualViewButton());
+            click(panel.getMonthlyViewButton());
+
+            assertAll(
+                    () -> assertEquals(applied, onEdt(panel::getActiveSchedule)),
+                    () -> assertEquals(WEEK_OF_DECEMBER_6, onEdt(panel::getSelectedWeekStart)),
+                    () -> assertEquals(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS,
+                            onEdt(() -> panel.getScheduleTypeComboBox().getSelectedItem())),
+                    () -> assertEquals(DayOfWeek.THURSDAY, onEdt(() -> panel.getOnSiteDayComboBox().getSelectedItem())),
+                    () -> assertEquals(5, onEdt(() -> panel.getRemoteWeeksSpinner().getValue())),
+                    () -> assertEquals(2, onEdt(() -> panel.getOnSiteWeeksSpinner().getValue())));
+            assertCellsMatch(applied);
+        }
+
+        @Test
+        @DisplayName("Generate from Annual applies the week selected in Monthly and colors the year being viewed")
+        void generateFromAnnual() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            setSpinners(2, 2);
+            click(panel.getAnnualViewButton());
+            click(panel.getNextMonthButton());
+            assertTrue(onEdt(() -> panel.getGenerateButton().isEnabled()));
+            generate();
+            WorkSchedule expected = new WorkSchedule(WEEK_OF_DECEMBER_13, 2, 2);
+            assertAll(
+                    () -> assertEquals(expected, onEdt(panel::getActiveSchedule)),
+                    () -> assertEquals(CalendarView.ANNUAL, onEdt(panel::getView)),
+                    () -> assertEquals(YearMonth.of(2027, 12), onEdt(panel::getNavigationCursor),
+                            "no jump to the reference month"),
+                    () -> assertEquals("Calendar generated and saved.", onEdt(panel::getStatusText)));
+            assertAnnualMatches(expected);
+            click(panel.getMonthlyViewButton());
+            assertCellsMatch(expected);
+        }
+
+        @Test
+        @DisplayName("Without a selected week, Annual explains how to choose one; Monthly clears the hint again")
+        void guidesToOpenAMonth() {
+            click(panel.getAnnualViewButton());
+            assertAll(
+                    () -> assertEquals("To choose the first on-site week, open a month by clicking its name.",
+                            onEdt(panel::getStatusText)),
+                    () -> assertFalse(onEdt(() -> panel.getGenerateButton().isEnabled())),
+                    () -> assertEquals("Open a month and select the first on-site week first",
+                            onEdt(() -> panel.getGenerateButton().getToolTipText())));
+            chooseType(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
+            assertAll(
+                    () -> assertEquals("Choose the on-site day, then open a month and select its week.",
+                            onEdt(panel::getStatusText)),
+                    () -> assertEquals("Open a month and select the week of the on-site day first",
+                            onEdt(() -> panel.getGenerateButton().getToolTipText())));
+            chooseType(ScheduleType.WEEKLY);
+
+            click(panel.getMonthlyViewButton());
+            assertAll(
+                    () -> assertEquals(" ", onEdt(panel::getStatusText)),
+                    () -> assertEquals("Select the first on-site week in the calendar first",
+                            onEdt(() -> panel.getGenerateButton().getToolTipText())));
+        }
+
+        @Test
+        @DisplayName("Switching views keeps a message that is not a hint, such as the outcome of Generate")
+        void switchingKeepsMessages() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            generate();
+            click(panel.getAnnualViewButton());
+            assertEquals("Calendar generated and saved.", onEdt(panel::getStatusText));
+            click(panel.getMonthlyViewButton());
+            assertEquals("Calendar generated and saved.", onEdt(panel::getStatusText));
+        }
+
+        @Test
+        @DisplayName("Reset from Annual returns to Monthly in the current month; Annual is then neutral")
+        void resetFromAnnual() {
+            selectWeek(WEEK_OF_DECEMBER_13);
+            generate();
+            click(panel.getAnnualViewButton());
+            clickTimes(panel.getNextMonthButton(), 2);
+            assertTrue(onEdt(() -> annualCells().stream().anyMatch(cell -> cell.getWorkMode() != null)));
+
+            reset();
+            assertAll(
+                    () -> assertEquals(CalendarView.MONTHLY, onEdt(panel::getView)),
+                    () -> assertTrue(onEdt(() -> panel.getMonthlyViewButton().isSelected())),
+                    () -> assertTrue(onEdt(() -> panel.getCalendarPanel().isVisible())),
+                    () -> assertEquals(YearMonth.of(2026, 12), onEdt(panel::getNavigationCursor)),
+                    () -> assertEquals("December 2026", onEdt(panel::getMonthText)),
+                    () -> assertToolbarTexts("Previous month", "Next month", "Go to the current month"),
+                    () -> assertNull(onEdt(panel::getActiveSchedule)),
+                    () -> assertNoWorkColors());
+
+            click(panel.getAnnualViewButton());
+            assertAll(
+                    () -> assertEquals(Year.of(2026), onEdt(() -> panel.getAnnualCalendarPanel().getYear())),
+                    () -> assertTrue(onEdt(() -> annualCells().stream().allMatch(cell -> cell.getWorkMode() == null))));
+        }
+
+        private void openMonth(Month month) {
+            click(onEdt(() -> panel.getAnnualCalendarPanel().getMonthPanels().get(month.ordinal()).getHeadingButton()));
+        }
+
+        private void assertToolbarTexts(String previous, String next, String today) {
+            onEdt(() -> assertAll(
+                    () -> assertEquals(previous, panel.getPreviousMonthButton().getToolTipText()),
+                    () -> assertEquals(previous, panel.getPreviousMonthButton().getAccessibleContext().getAccessibleName()),
+                    () -> assertEquals(next, panel.getNextMonthButton().getToolTipText()),
+                    () -> assertEquals(next, panel.getNextMonthButton().getAccessibleContext().getAccessibleName()),
+                    () -> assertEquals(today, panel.getTodayButton().getToolTipText()),
+                    () -> assertEquals(today, panel.getTodayButton().getAccessibleContext().getAccessibleDescription())));
+        }
+
+        private JLabel selectedWeekLegend() {
+            return panel.getLegendEntries().stream().filter(entry -> "Selected week".equals(entry.getText()))
+                    .findFirst().orElseThrow();
+        }
+
+        private List<CompactDayCell> annualCells() {
+            return panel.getAnnualCalendarPanel().getMonthPanels().stream()
+                    .flatMap(month -> month.getCells().stream()).filter(cell -> !cell.isPlaceholder()).toList();
+        }
+
+        /** Every date of the year shown in Annual has the work mode of the schedule (none on weekends). */
+        private void assertAnnualMatches(WorkSchedule schedule) {
+            List<CompactDayCell> cells = onEdt(this::annualCells);
+            assertTrue(cells.size() >= 365);
+            for (CompactDayCell cell : cells) {
+                LocalDate date = cell.getDate();
+                WorkMode expected = CalendarMonth.isWeekend(date) ? null : schedule.getWorkMode(date);
+                assertEquals(expected, cell.getWorkMode(), date::toString);
+            }
+        }
+    }
+
     @Test
     @DisplayName("describe() and summarize() explain a single-day schedule")
     void describesSingleDaySchedule() {
@@ -772,8 +1069,14 @@ class MainPanelTest {
         waitOnEdtUntil(() -> !panel.isBusy(), "the configuration operation finishes");
     }
 
-    private static void click(javax.swing.JButton button) {
+    private static void click(javax.swing.AbstractButton button) {
         onEdt(() -> button.doClick(0));
+    }
+
+    private static void clickTimes(javax.swing.AbstractButton button, int times) {
+        for (int click = 0; click < times; click++) {
+            click(button);
+        }
     }
 
     private Map<LocalDate, WorkMode> shownWorkModes() {

@@ -1,0 +1,212 @@
+package com.github.lrsegura.hybridworkcalendar.ui;
+
+import java.awt.BorderLayout;
+import java.awt.GridLayout;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.Month;
+import java.time.YearMonth;
+import java.time.format.TextStyle;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.function.Consumer;
+
+import javax.swing.JButton;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.SwingConstants;
+import javax.swing.UIManager;
+
+import com.formdev.flatlaf.FlatClientProperties;
+import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
+import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
+import com.github.lrsegura.hybridworkcalendar.ui.ChevronIcon.Direction;
+
+/**
+ * One miniature month of the annual view: its name, which is a button that opens the month in
+ * the monthly view, the weekday headings (Su to Sa) and a stable grid of six weeks by seven days.
+ *
+ * <p>The grid comes from {@link CalendarMonth}, so its columns are real weekdays. Only the dates
+ * of the month are shown; the slots of adjacent months are empty placeholders. Work modes come
+ * from the active {@link WorkSchedule}; as in the monthly calendar, weekends carry no work color.
+ */
+final class CompactMonthPanel extends JPanel {
+
+    // Unscaled pixels, scaled when the layout is created. The rows are closer than the columns,
+    // so the twelve months fit in the usual window height.
+    private static final int CELL_GAP = 2;
+    private static final int ROW_GAP = 1;
+    private static final int HEADING_GAP = 2;
+
+    private final Month month;
+    private final JButton headingButton = new JButton();
+    private final List<JLabel> dayNameLabels = new ArrayList<>(CalendarMonth.DAYS_PER_WEEK);
+    private final List<CompactDayCell> cells = new ArrayList<>(CalendarMonth.CELL_COUNT);
+
+    private CalendarMonth calendarMonth;
+
+    /**
+     * Creates the miniature of a month of the year; {@link #showMonth} gives it its year.
+     *
+     * @param month      the month of the year this panel always shows
+     * @param openAction receives the month to open when the heading is activated
+     */
+    CompactMonthPanel(Month month, Consumer<YearMonth> openAction) {
+        super(new BorderLayout(0, CalendarStyle.scale(HEADING_GAP)));
+        this.month = Objects.requireNonNull(month, "Month must not be null.");
+        Objects.requireNonNull(openAction, "Open action must not be null.");
+        setOpaque(false);
+
+        headingButton.setText(month.getDisplayName(TextStyle.FULL, Locale.ENGLISH));
+        headingButton.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_MONTH_HEADING);
+        headingButton.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_BORDERLESS);
+        // The chevron after the name tells that the heading opens the month.
+        headingButton.setHorizontalTextPosition(SwingConstants.LEADING);
+        headingButton.setHorizontalAlignment(SwingConstants.LEADING);
+        headingButton.addActionListener(event -> {
+            if (calendarMonth != null) {
+                openAction.accept(calendarMonth.getYearMonth());
+            }
+        });
+        installHeadingIcon();
+
+        JPanel heading = new JPanel(new BorderLayout());
+        heading.setOpaque(false);
+        heading.add(headingButton, BorderLayout.LINE_START);
+
+        JPanel grid = new JPanel(new BorderLayout(0, CalendarStyle.scale(CELL_GAP)));
+        grid.setOpaque(false);
+        grid.add(createDayNamesPanel(), BorderLayout.NORTH);
+        grid.add(createCellsPanel(), BorderLayout.CENTER);
+
+        add(heading, BorderLayout.NORTH);
+        add(grid, BorderLayout.CENTER);
+    }
+
+    /**
+     * Shows the month of the given year.
+     *
+     * @param calendarMonth the month to show; it must be the month of the year of this panel
+     * @param today         the current system date, outlined when it belongs to this month
+     * @param schedule      the active schedule, or null when no cycle is active
+     */
+    void showMonth(CalendarMonth calendarMonth, LocalDate today, WorkSchedule schedule) {
+        Objects.requireNonNull(calendarMonth, "Month must not be null.");
+        Objects.requireNonNull(today, "Today must not be null.");
+        if (calendarMonth.getYearMonth().getMonth() != month) {
+            throw new IllegalArgumentException("This panel shows " + month + ", not " + calendarMonth + ".");
+        }
+        this.calendarMonth = calendarMonth;
+        List<LocalDate> dates = calendarMonth.getDates();
+        for (int index = 0; index < CalendarMonth.CELL_COUNT; index++) {
+            LocalDate date = dates.get(index);
+            CompactDayCell cell = cells.get(index);
+            if (calendarMonth.isInMonth(date)) {
+                cell.showDate(date, date.equals(today), workModeOf(date, schedule));
+            } else {
+                // The adjacent month shows this date in its own panel.
+                cell.showPlaceholder();
+            }
+        }
+
+        String name = calendarMonth.getDisplayName();
+        headingButton.setToolTipText("Open " + name + " in the monthly view");
+        headingButton.getAccessibleContext().setAccessibleName("Open " + name);
+        headingButton.getAccessibleContext().setAccessibleDescription("Shows " + name + " in the monthly view, "
+                + "where a week can be selected");
+        getAccessibleContext().setAccessibleName(name);
+    }
+
+    private static WorkMode workModeOf(LocalDate date, WorkSchedule schedule) {
+        // The domain classifies every date, weekends included; weekends simply carry no work color.
+        if (schedule == null || CalendarMonth.isWeekend(date)) {
+            return null;
+        }
+        return schedule.getWorkMode(date);
+    }
+
+    /** Takes the colors, icon and outlines of the installed theme, keeping what is shown. */
+    void refreshTheme() {
+        installHeadingIcon();
+        for (int column = 0; column < dayNameLabels.size(); column++) {
+            applyDayNameColor(dayNameLabels.get(column), DayOfWeek.SUNDAY.plus(column));
+        }
+        for (CompactDayCell cell : cells) {
+            cell.refreshTheme();
+        }
+    }
+
+    private void installHeadingIcon() {
+        headingButton.setIcon(new ChevronIcon(Direction.RIGHT, UIManager.getColor("Button.foreground")));
+    }
+
+    private JPanel createDayNamesPanel() {
+        JPanel dayNames = new JPanel(new GridLayout(1, CalendarMonth.DAYS_PER_WEEK, CalendarStyle.scale(CELL_GAP), 0));
+        dayNames.setOpaque(false);
+        for (int column = 0; column < CalendarMonth.DAYS_PER_WEEK; column++) {
+            DayOfWeek dayOfWeek = DayOfWeek.SUNDAY.plus(column);
+            JLabel label = new JLabel(shortDayName(dayOfWeek), SwingConstants.CENTER);
+            label.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_COMPACT_DAY_NAME);
+            applyDayNameColor(label, dayOfWeek);
+            String fullName = dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH);
+            label.setToolTipText(fullName + (isWeekend(dayOfWeek) ? " — Non-working day" : ""));
+            label.getAccessibleContext().setAccessibleName(fullName);
+            dayNameLabels.add(label);
+            dayNames.add(label);
+        }
+        return dayNames;
+    }
+
+    private JPanel createCellsPanel() {
+        JPanel cellsPanel = new JPanel(new GridLayout(CalendarMonth.WEEK_COUNT, CalendarMonth.DAYS_PER_WEEK,
+                CalendarStyle.scale(CELL_GAP), CalendarStyle.scale(ROW_GAP)));
+        cellsPanel.setOpaque(false);
+        for (int index = 0; index < CalendarMonth.CELL_COUNT; index++) {
+            CompactDayCell cell = new CompactDayCell();
+            cells.add(cell);
+            cellsPanel.add(cell);
+        }
+        return cellsPanel;
+    }
+
+    /** Two-letter English weekday name, unambiguous for Tuesday and Thursday: Su, Mo, Tu, ... */
+    static String shortDayName(DayOfWeek dayOfWeek) {
+        return dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH).substring(0, 2);
+    }
+
+    private static void applyDayNameColor(JLabel label, DayOfWeek dayOfWeek) {
+        label.setForeground(CalendarStyle.color(
+                isWeekend(dayOfWeek) ? CalendarStyle.WEEKEND_DAY_NAME_TEXT : CalendarStyle.DAY_NAME_TEXT));
+    }
+
+    private static boolean isWeekend(DayOfWeek dayOfWeek) {
+        return dayOfWeek == DayOfWeek.SATURDAY || dayOfWeek == DayOfWeek.SUNDAY;
+    }
+
+    // ---- Accessors for tests ---------------------------------------------------------------
+
+    Month getMonth() {
+        return month;
+    }
+
+    /** The month shown, or null before {@link #showMonth} is first called. */
+    CalendarMonth getCalendarMonth() {
+        return calendarMonth;
+    }
+
+    JButton getHeadingButton() {
+        return headingButton;
+    }
+
+    List<JLabel> getDayNameLabels() {
+        return List.copyOf(dayNameLabels);
+    }
+
+    /** The 42 slots in row-major order, placeholders included. */
+    List<CompactDayCell> getCells() {
+        return List.copyOf(cells);
+    }
+}
