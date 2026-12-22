@@ -16,6 +16,13 @@ with its files; see "Releasing a new version" in the README.
   on-site, every other working day is remote, and the same weekday is on-site again every 28 days,
   in past and future months alike. The week and the day can be chosen in either order; nothing is
   applied or saved until **Generate**, and **Reset** returns to the weekly 3×1 settings.
+- **Annual** view, chosen with **Monthly** / **Annual** in the navigation bar: the twelve months of
+  a year at a glance (four by three at the usual window size, scrolling when space is short), with
+  the colors of the active schedule of either type, neutral weekends, today and a description of
+  every date. The arrows move by a year, **Today** goes to the current year, and clicking a month
+  name opens it in the monthly calendar, where weeks are still selected. The view, the year shown
+  and the scroll position are not saved; the application still starts in the monthly view, and
+  the configuration file is unchanged.
 
 ### Changed
 

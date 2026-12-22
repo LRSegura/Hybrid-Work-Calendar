@@ -19,9 +19,13 @@ import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.Month;
+import java.time.Year;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.stream.Stream;
@@ -504,7 +508,137 @@ class MainPanelPersistenceTest {
                 () -> assertEquals(0, manualExecutor.pendingCount()));
     }
 
+    @Test
+    @DisplayName("Switching views, year navigation, opening months and Today never touch the file")
+    void annualNavigationIsNotSaved() throws IOException {
+        MainPanel panel = start();
+        selectWeek(panel, WEEK_OF_DECEMBER_13);
+        generate(panel);
+        byte[] before = Files.readAllBytes(configFile());
+        FileTime modifiedBefore = Files.getLastModifiedTime(configFile());
+
+        onEdt(() -> {
+            panel.getAnnualViewButton().doClick(0);
+            panel.getNextMonthButton().doClick(0);
+            panel.getNextMonthButton().doClick(0);
+            panel.getPreviousMonthButton().doClick(0);
+            panel.getAnnualCalendarPanel().getMonthPanels().get(Month.MARCH.ordinal()).getHeadingButton().doClick(0);
+            panel.getAnnualViewButton().doClick(0);
+            panel.getTodayButton().doClick(0);
+            panel.getMonthlyViewButton().doClick(0);
+        });
+        waitUntilIdle(panel);
+
+        assertAll(
+                () -> assertArrayEquals(before, Files.readAllBytes(configFile())),
+                () -> assertEquals(modifiedBefore, Files.getLastModifiedTime(configFile())),
+                () -> assertEquals(List.of(Path.of("config.properties")), filesInConfigDirectory()),
+                () -> assertEquals(new WorkSchedule(WEEK_OF_DECEMBER_13, 3, 1), onEdt(panel::getActiveSchedule)));
+    }
+
+    @Test
+    @DisplayName("The view, year and scroll position are not saved: a restart opens Monthly in the current month")
+    void restartOpensMonthly() throws IOException {
+        MainPanel panel = start();
+        generateSingleDay(panel, WEEK_OF_DECEMBER_13, DayOfWeek.WEDNESDAY);
+        onEdt(() -> {
+            panel.getAnnualViewButton().doClick(0);
+            panel.getNextMonthButton().doClick(0);
+            panel.getNextMonthButton().doClick(0);
+        });
+        assertEquals(YearMonth.of(2028, 12), onEdt(panel::getNavigationCursor));
+
+        MainPanel restarted = start();
+        Properties saved = new Properties();
+        try (var reader = Files.newBufferedReader(configFile(), StandardCharsets.ISO_8859_1)) {
+            saved.load(reader);
+        }
+        assertAll(
+                () -> assertEquals(CalendarView.MONTHLY, onEdt(restarted::getView)),
+                () -> assertTrue(onEdt(() -> restarted.getMonthlyViewButton().isSelected())),
+                () -> assertEquals(YearMonth.of(2026, 12), onEdt(restarted::getNavigationCursor)),
+                () -> assertEquals(WorkSchedule.singleDayEveryFourWeeks(WEEK_OF_DECEMBER_13, DayOfWeek.WEDNESDAY),
+                        onEdt(restarted::getActiveSchedule)),
+                () -> assertEquals(Set.of("schemaVersion", "scheduleType", "referenceWeekStart", "onSiteDay", "theme"),
+                        saved.stringPropertyNames()));
+    }
+
+    @Test
+    @DisplayName("A failed Generate or Reset from Annual keeps the view, the year, the active cycle and the file")
+    void annualWriteErrorsKeepState() throws IOException {
+        MainPanel panel = start();
+        selectWeek(panel, WEEK_OF_DECEMBER_13);
+        generate(panel);
+        WorkSchedule previous = onEdt(panel::getActiveSchedule);
+        blockWrites();
+
+        selectWeek(panel, WEEK_OF_DECEMBER_6);
+        onEdt(() -> {
+            panel.getAnnualViewButton().doClick(0);
+            panel.getNextMonthButton().doClick(0);
+        });
+        generate(panel);
+        assertAll(
+                () -> assertTrue(onEdt(panel::getStatusText).startsWith("Could not save the cycle (")),
+                () -> assertEquals(previous, onEdt(panel::getActiveSchedule)),
+                () -> assertEquals(CalendarView.ANNUAL, onEdt(panel::getView)),
+                () -> assertEquals(YearMonth.of(2027, 12), onEdt(panel::getNavigationCursor)),
+                () -> assertEquals(previous, onEdt(() -> panel.getAnnualCalendarPanel().getWorkSchedule())));
+
+        reset(panel);
+        assertAll(
+                () -> assertTrue(onEdt(panel::getStatusText).startsWith("Could not reset the saved configuration (")),
+                () -> assertEquals(previous, onEdt(panel::getActiveSchedule)),
+                () -> assertEquals(CalendarView.ANNUAL, onEdt(panel::getView)),
+                () -> assertEquals(YearMonth.of(2027, 12), onEdt(panel::getNavigationCursor)),
+                () -> assertEquals(WEEK_OF_DECEMBER_6, onEdt(panel::getSelectedWeekStart)),
+                () -> assertEquals("content", Files.readString(configFile().resolve("keep"))));
+    }
+
+    @Test
+    @DisplayName("Switching views and years while Generate saves: the captured cycle colors the year in view afterwards")
+    void annualNavigationDuringSave() throws IOException {
+        ManualExecutor manualExecutor = new ManualExecutor();
+        MainPanel panel = startPanel(CLOCK, new ApplicationConfigStore(configFile()), manualExecutor);
+        selectWeek(panel, WEEK_OF_DECEMBER_13);
+        onEdt(() -> panel.getGenerateButton().doClick(0));
+        assertTrue(onEdt(panel::isBusy));
+
+        // While saving: other settings, then the annual view of the next year.
+        onEdt(() -> {
+            panel.getRemoteWeeksSpinner().setValue(2);
+            panel.getAnnualViewButton().doClick(0);
+            panel.getNextMonthButton().doClick(0);
+        });
+        assertAll(
+                () -> assertNull(onEdt(() -> panel.getAnnualCalendarPanel().getWorkSchedule()), "not applied before it is saved"),
+                () -> assertTrue(onEdt(() -> annualCells(panel).stream().allMatch(cell -> cell.getWorkMode() == null))),
+                () -> assertEquals(1, manualExecutor.pendingCount()));
+
+        manualExecutor.runNext();
+        waitUntilIdle(panel);
+        WorkSchedule captured = new WorkSchedule(WEEK_OF_DECEMBER_13, 3, 1);
+        assertAll(
+                () -> assertEquals(captured, onEdt(panel::getActiveSchedule)),
+                () -> assertEquals(captured, new ApplicationConfigStore(configFile()).load().schedule().orElseThrow()),
+                () -> assertEquals(CalendarView.ANNUAL, onEdt(panel::getView)),
+                () -> assertEquals(YearMonth.of(2027, 12), onEdt(panel::getNavigationCursor)),
+                () -> assertEquals(Year.of(2027), onEdt(() -> panel.getAnnualCalendarPanel().getYear())),
+                () -> assertEquals(2, onEdt(() -> panel.getRemoteWeeksSpinner().getValue()), "still pending"),
+                () -> assertTrue(onEdt(panel::getStatusText).startsWith("Calendar generated and saved. Settings changed")),
+                () -> assertEquals(0, manualExecutor.pendingCount()));
+        for (CompactDayCell cell : onEdt(() -> annualCells(panel))) {
+            LocalDate date = cell.getDate();
+            assertEquals(CalendarMonth.isWeekend(date) ? null : captured.getWorkMode(date), cell.getWorkMode(), date::toString);
+        }
+    }
+
     // ---- Helpers ---------------------------------------------------------------------------
+
+    private static List<CompactDayCell> annualCells(MainPanel panel) {
+        return panel.getAnnualCalendarPanel().getMonthPanels().stream()
+                .flatMap(month -> month.getCells().stream()).filter(cell -> !cell.isPlaceholder()).toList();
+    }
 
 
     private static void waitUntilIdle(MainPanel panel) {

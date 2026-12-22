@@ -104,7 +104,8 @@ class MainPanelLayoutTest {
             List<JComponent> controls = List.of(panel.getScheduleTypeComboBox(), panel.getRemoteWeeksSpinner(),
                     panel.getOnSiteWeeksSpinner(), panel.getOnSiteDayComboBox(), selectedWeekField,
                     panel.getResetButton(), panel.getGenerateButton(), panel.getTodayButton(),
-                    panel.getPreviousMonthButton(), panel.getNextMonthButton());
+                    panel.getPreviousMonthButton(), panel.getNextMonthButton(), panel.getMonthlyViewButton(),
+                    panel.getAnnualViewButton());
             for (JComponent control : controls) {
                 assertEquals(expected, control.getPreferredSize().height, control::toString);
                 // Sizes come from the look and feel: nothing is pinned to a fixed maximum.
@@ -170,6 +171,100 @@ class MainPanelLayoutTest {
             }
             onEdt(() -> panel.getNextMonthButton().doClick(0));
         }
+    }
+
+    @Test
+    @DisplayName("Switching to Annual keeps the title centered and the arrows, Today and the view selector in place")
+    void annualTitleStaysCentered() {
+        Rectangle[] monthly = onEdt(this::toolbarBounds);
+        onEdt(() -> panel.getAnnualViewButton().doClick(0));
+        for (int year = 0; year < 3; year++) {
+            Rectangle[] annual = onEdt(this::toolbarBounds);
+            int titleCenter = annual[2].x + annual[2].width / 2;
+            assertAll(
+                    () -> assertTrue(Math.abs(titleCenter - 500) <= 2, "year centered at " + titleCenter),
+                    () -> assertEquals(monthly[0], annual[0], "previous"),
+                    () -> assertEquals(monthly[1], annual[1], "next"),
+                    () -> assertEquals(monthly[3], annual[3], "Today"),
+                    () -> assertEquals(monthly[4], annual[4], "view selector"),
+                    () -> assertFalse(annual[4].intersects(annual[0]), "the selector does not reach the arrows"));
+            onEdt(() -> panel.getNextMonthButton().doClick(0));
+        }
+    }
+
+    @Test
+    @DisplayName("At the initial window size, Annual shows all twelve months, four by three, without scrolling")
+    void annualFitsAtInitialSize() {
+        onEdt(() -> {
+            panel.getAnnualViewButton().doClick(0);
+            layOut(panel, 1000, 698); // the initial size, without a typical title bar and the menu bar
+            AnnualCalendarPanel annual = panel.getAnnualCalendarPanel();
+            assertEquals(4, annual.getColumnCount());
+            assertFalse(annual.getScrollPane().getVerticalScrollBar().isVisible(), "no scroll bar");
+            Rectangle viewport = boundsInPanel(annual.getScrollPane().getViewport());
+            for (CompactMonthPanel month : annual.getMonthPanels()) {
+                assertTrue(viewport.contains(boundsInPanel(month)), month.getMonth() + " is fully visible");
+            }
+            assertOutsideScrolling(annual);
+        });
+    }
+
+    @Test
+    @DisplayName("At the minimum size, Annual scrolls vertically; settings, toolbar and legend stay outside the scroll pane")
+    void annualScrollsAtMinimumSize() {
+        onEdt(() -> {
+            panel.getAnnualViewButton().doClick(0);
+            layOut(panel, MINIMUM_WIDTH, 560 - 37);
+            AnnualCalendarPanel annual = panel.getAnnualCalendarPanel();
+            assertEquals(4, annual.getColumnCount());
+            assertTrue(annual.getScrollPane().getVerticalScrollBar().isVisible(), "scroll bar");
+            assertOutsideScrolling(annual);
+            // Every month can be scrolled into view, December included.
+            annual.scrollToMonth(java.time.Month.DECEMBER);
+            layOut(panel, MINIMUM_WIDTH, 560 - 37);
+            Rectangle visible = annual.getScrollPane().getViewport().getViewRect();
+            CompactMonthPanel december = annual.getMonthPanels().getLast();
+            Rectangle decemberBounds = SwingUtilities.convertRectangle(december.getParent(), december.getBounds(),
+                    annual.getScrollPane().getViewport().getView());
+            assertTrue(visible.contains(decemberBounds), visible + " contains " + decemberBounds);
+            for (CompactMonthPanel month : annual.getMonthPanels()) {
+                for (CompactDayCell cell : month.getCells()) {
+                    assertTrue(cell.getHeight() >= cell.getFontMetrics(cell.getFont()).getAscent(), "legible cell");
+                }
+            }
+        });
+    }
+
+    @ParameterizedTest(name = "{0}x{1}")
+    @CsvSource({"1000, 698", "1000, 523", "1853, 986"})
+    @DisplayName("In Annual both themes share the same layout")
+    void annualThemesShareTheLayout(int width, int height) {
+        onEdt(() -> panel.getAnnualViewButton().doClick(0));
+        themesShareTheLayout(width, height);
+    }
+
+    /** The settings, toolbar and legend are laid out above and below the annual scroll pane. */
+    private void assertOutsideScrolling(AnnualCalendarPanel annual) {
+        Rectangle scrollPane = boundsInPanel(annual.getScrollPane());
+        Rectangle toolbar = boundsInPanel(panel.getTodayButton());
+        Rectangle legend = boundsInPanel(panel.getLegendEntries().getFirst());
+        Rectangle generate = boundsInPanel(panel.getGenerateButton());
+        assertAll(
+                () -> assertTrue(toolbar.y + toolbar.height <= scrollPane.y, "toolbar above"),
+                () -> assertTrue(generate.y + generate.height <= scrollPane.y, "settings above"),
+                () -> assertTrue(legend.y >= scrollPane.y + scrollPane.height, "legend below"),
+                () -> assertFalse(SwingUtilities.isDescendingFrom(panel.getTodayButton(), annual)),
+                () -> assertFalse(SwingUtilities.isDescendingFrom(panel.getLegendEntries().getFirst(), annual)));
+    }
+
+    /** Previous, next, the title, Today and the view selector, laid out at the initial size. */
+    private Rectangle[] toolbarBounds() {
+        layOut(panel, 1000, 760);
+        JLabel title = descendants(panel, JLabel.class).stream()
+                .filter(label -> panel.getMonthText().equals(label.getText())).findFirst().orElseThrow();
+        return new Rectangle[] {boundsInPanel(panel.getPreviousMonthButton()), boundsInPanel(panel.getNextMonthButton()),
+                boundsInPanel(title), boundsInPanel(panel.getTodayButton()),
+                boundsInPanel(panel.getMonthlyViewButton()).union(boundsInPanel(panel.getAnnualViewButton()))};
     }
 
     @Test
@@ -330,10 +425,11 @@ class MainPanelLayoutTest {
             Insets insets = child instanceof JComponent component ? component.getInsets() : new Insets(0, 0, 0, 0);
             geometry.add(childPath + " " + bounds.x + "," + bounds.y + " " + bounds.width + "x" + bounds.height
                     + " insets " + insets.top + "," + insets.left + "," + insets.bottom + "," + insets.right);
-            // The internals of spinners and combo boxes belong to the look and feel: a theme change
-            // recreates them (the arrow button of a combo box gets other insets, not other bounds).
+            // The internals of spinners, combo boxes and scroll bars belong to the look and feel: a
+            // theme change recreates them (the arrow button of a combo box, or the hidden arrow
+            // buttons of a scroll bar, get other insets, not other bounds).
             if (child instanceof Container childContainer && !(child instanceof javax.swing.JSpinner)
-                    && !(child instanceof javax.swing.JComboBox)) {
+                    && !(child instanceof javax.swing.JComboBox) && !(child instanceof javax.swing.JScrollBar)) {
                 collectGeometry(childContainer, childPath, geometry);
             }
         }

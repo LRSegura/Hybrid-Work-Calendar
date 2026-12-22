@@ -25,6 +25,7 @@ After the 0.1.0 release, the user requested a second schedule type (RF-11): a si
 - Allow configuration of the number of remote and on-site weeks in a cycle.
 - Allow selection of an entire calendar week as the start of the on-site block.
 - As of RF-11, alternatively apply one on-site day every four weeks, chosen as a weekday of the selected week.
+- As of RF-12, also view the twelve months of a year at a glance, with the same active schedule, and open any month from it.
 - Restore the last applied cycle when the application restarts (and, as of RF-10, the last saved theme).
 - Calculate the work mode for any date before or after the reference.
 - Visually distinguish remote and on-site weeks using colors and a legend.
@@ -37,7 +38,7 @@ After the 0.1.0 release, the user requested a second schedule type (RF-11): a si
 - Users, authentication, backend, REST APIs, cloud services, or synchronization.
 - Integration with Google Calendar, Outlook, or other calendars.
 - Vacations, holidays, leave, absences, exceptional changes, or different patterns for historical periods.
-- Export to PDF, CSV, or ICS, annual view, notifications, and advanced theme customization.
+- Export to PDF, CSV, or ICS, annual view, notifications, and advanced theme customization. (The user subsequently requested an annual view, see RF-12 and 11.18; the other items remain out of scope.)
 - Native installers and package publication for each operating system. (The user subsequently requested a Debian package for Linux, see 11.13, and automated release publication on GitHub Releases, see 11.14. Windows and macOS installers remain out of scope.)
 
 These features may be considered later but must not be implemented as part of the MVP without an explicit request.
@@ -130,6 +131,8 @@ If there is no selection (or, for a single-day schedule, no on-site day), disabl
 
 Navigation does not modify the schedule type, spinners, on-site day, pending selection, active cycle, or file. Identify selection by `LocalDate`, not row index; restore its highlight when it becomes visible again. If the week is not visible, retain its range in the `First on-site week` field. Clear hover when rebuilding the view.
 
+The same toolbar also switches to the annual view (RF-12), where the arrows move by a year and `Today` returns to the current year; the monthly behavior in this table is unchanged.
+
 ### RF-07. Reset configuration
 
 When **Reset** is clicked:
@@ -215,6 +218,50 @@ Requirement added after the 0.1.0 release at the user's explicit request.
 - The pending type, row, day, and counts change nothing until a successful `Generate` (RF-03); the active summary then reads `Active: <Weekday> every 4 weeks`, with the reference date and a full explanation in its tooltip and accessible description. The weekly summary (`Active: 3 remote + 1 on-site`) is unchanged.
 - Switching types preserves the selected row and the in-session drafts of each type; invalid text in the hidden week counts does not block a single-day `Generate`.
 - Restart restores the type, reference, and on-site day (RF-01, RF-08); `Reset` returns to the weekly cycle (RF-07), and restarting after it does not recover the single-day schedule.
+
+### RF-12. Annual calendar view
+
+Requirement added after the 0.1.0 release at the user's explicit request. It supersedes the exclusion of an annual view from the MVP (section 2.2); the monthly calendar remains the main view and the only place where the reference week is selected.
+
+**View switching.**
+
+- The navigation toolbar holds a `Monthly` / `Annual` selector: two mutually exclusive standard toggle buttons, reached with Tab and pressed with Space or their mnemonics (`Alt+M`, `Alt+N`). The application always starts in `Monthly`, showing the current month.
+- `Annual` replaces only the central calendar area; the settings, active-cycle summary, status area, toolbar, and legend stay in place and are shared. No second window or form is opened.
+- Switching views performs no file I/O and does not change the schedule type, spinners (or their text being edited), on-site day, selected week, or active schedule. The selector and the visible view always agree, also after opening a month from the annual view and after `Reset`.
+
+**Layout and semantics.**
+
+- Exactly twelve miniature months of the selected year, January to December, in chronological row-major order. Each shows the English full month name as a button that opens the month (with a chevron, tooltip `Open <Month> <year> in the monthly view`), the headings `Su Mo Tu We Th Fr Sa`, and a stable six-by-seven grid built from `CalendarMonth`.
+- Only the dates of the month itself are numbered. Slots of adjacent months are blank, neutral, non-interactive placeholders without date, color, outline, tooltip, or today marker, so every real date of the year appears exactly once: 365 or 366 dated cells, February 29 included in leap years.
+- Dated cells use the existing colors: green `Remote`, orange/amber `On-site`, gray non-working Saturdays and Sundays, and the neutral working-day background when no cycle is active. Today keeps its work color with the existing today outline and a bold number; years that do not contain today have no marker.
+- Each dated cell shows only its number; its tooltip and accessible name give the full date and `Remote`, `On-site`, `Non-working day`, or `No active cycle`, plus `(Today)` when applicable (for example `Wednesday, December 2, 2026 — On-site`). The legend remains visible; its `Selected week` entry is hidden in `Annual`, which draws no row selection, row hover, day selection, or reference highlight. The selected reference remains visible in the settings.
+- At the initial window size (1000×760 at 100%) the months are laid out four by three and fit without scrolling. When they do not fit, the annual area scrolls vertically; when four months do not fit side by side (large fonts or scaling, constrained screens), fewer columns are used, down to one, keeping the row-major order. The months grow with the window. Text is not shrunk to force a fit, and the minimum window size is unchanged.
+
+**Navigation context.** A single in-memory cursor (`YearMonth`, held as the visible `CalendarMonth`) serves both views: the monthly view shows its month, the annual view its year.
+
+| User action | Result |
+| --- | --- |
+| Monthly → Annual while viewing June 2027 | Annual 2027; the cursor keeps June (the month is scrolled into view if needed). |
+| Annual → Monthly without opening a month | The cursor month of the displayed year (June 2027). |
+| Previous / next in Monthly | One calendar month, as before (RF-06). |
+| Previous / next in Annual | One calendar year, keeping the month (June 2027 → June 2028). |
+| Open September in Annual 2028 | Monthly September 2028; no week is selected and nothing is applied. |
+| `Today` in Monthly | Current month, as before. |
+| `Today` in Annual | Current year, still in Annual, cursor at the current month, scrolled into view if needed. |
+| Restart | Saved schedule and theme restored; Monthly, current month. |
+| Successful `Reset` | Monthly, current month, weekly 3×1, no selection, day, or active cycle (RF-07). |
+
+In Annual, the title shows only the year (for example `2027`) and the arrows and `Today` read `Previous year`, `Next year`, and `Go to the current year` (tooltips and accessible names); Monthly restores its month title and names. The title stays centered and the controls do not move when switching. The selected reference is independent of the cursor and may lie in another month or year.
+
+**Opening a month.** Each month heading is a standard button, activated with the mouse or with Enter/Space; only the twelve headings are Tab stops, never the day cells. Opening a month switches the selector to `Monthly`, shows that month in the large calendar, keeps the active schedule, pending controls, and reference (by date), and moves the focus to the calendar weeks so that the usual week selection can follow.
+
+**Active and pending state.**
+
+- Both views always show the last successfully applied schedule, never the pending controls.
+- `Generate` works from either view with the existing inputs; there is no default reference. In Annual without a selected week, the status area and the `Generate` and selected-week tooltips explain that a month must be opened to select a week (for example `To choose the first on-site week, open a month by clicking its name.`); other status messages are not replaced by switching views.
+- A save in progress is not cancelled, repeated, or changed by switching views or navigating: on success the captured schedule colors the view and period being viewed, without moving to the reference; edits made meanwhile stay pending. A failed `Generate` or `Reset` keeps the view, the cursor, the previous active schedule, and the file, and reports the existing English error.
+- Theme changes refresh both views (the hidden one included) without changing the view, period, scroll position, selection, controls, or active schedule.
+- Nothing about the annual view is persisted: the view, cursor, and scroll position are session-only. The file format (`schemaVersion=2`, version 1 compatibility), path, and saving rules are unchanged (RF-08).
 
 ## 5. Business rules and algorithm
 
@@ -335,7 +382,23 @@ The next on-site dates are 2027-01-27 and 2027-02-24; the preceding one is 2026-
 +-----------------------------------------------------------------------+
 ```
 
-This is a conceptual sketch, not a screenshot or an exact layout contract. With `One on-site day every 4 weeks`, `On-site day [Wednesday v]` replaces the two week counts and the row caption reads `Reference week`. The current UI has a native title bar, View → Appearance menu, wrapping input fields, an active-cycle summary above the action buttons, a status area below the fields, a month toolbar, and a footer legend. Parentheses indicate non-working days in this sketch, not a mandatory format. The selected row has a persistent highlight; another row may have a hover highlight. The grid expands in both dimensions.
+Annual view (RF-12), with the same settings, status, and legend:
+
+```text
++-----------------------------------------------------------------------+
+| [Monthly][Annual]          [<]   2027   [>]                   [Today] |
++-----------------------------------------------------------------------+
+| January >          February >         March >          April >        |
+| Su Mo Tu We Th Fr Sa   ...                                            |
+| ...                                                                   |
+| May >              June >             July >           August >       |
+| September >        October >          November >       December >     |
++-----------------------------------------------------------------------+
+| Remote [green]  On-site [orange]  Non-working days [gray]  Today      |
++-----------------------------------------------------------------------+
+```
+
+These are conceptual sketches, not screenshots or exact layout contracts. With `One on-site day every 4 weeks`, `On-site day [Wednesday v]` replaces the two week counts and the row caption reads `Reference week`. The current UI has a native title bar, View → Appearance menu, wrapping input fields, an active-cycle summary above the action buttons, a status area below the fields, a month toolbar, and a footer legend. Parentheses indicate non-working days in this sketch, not a mandatory format. The selected row has a persistent highlight; another row may have a hover highlight. The grid expands in both dimensions.
 
 ### 6.2. Components and layouts
 
@@ -343,7 +406,9 @@ This is a conceptual sketch, not a screenshot or an exact layout contract. With 
 | --- | --- |
 | Main window | `JFrame` with `BorderLayout`. |
 | Configuration area | `JPanel` using `BorderLayout` and a custom `WrapLayout` for input fields; the schedule type and on-site day are standard non-editable `JComboBox` controls, and the fields of the other type are hidden. |
-| Navigation | `JPanel` with `GridBagLayout`, nested panels, arrow buttons, month label, and `Today`. |
+| Navigation | `JPanel` with `GridBagLayout`, nested panels, the `Monthly` / `Annual` toggle buttons (`ButtonGroup`), arrow buttons, month or year label, and `Today`. |
+| Central area | `CardLayout` switching between `CalendarPanel` and `AnnualCalendarPanel`. |
+| Annual view | `AnnualCalendarPanel`: a `JScrollPane` (vertical only) whose `Scrollable` view lays out twelve `CompactMonthPanel`s in up to four columns; each has a borderless heading `JButton`, a `GridLayout(1, 7)` of weekday headings, and a `GridLayout(6, 7)` of `CompactDayCell` labels. |
 | Day headers | Separate panel with `GridLayout(1, 7)`. |
 | Date grid | `JPanel` with `GridLayout(6, 7, 4, 4)`. |
 | Individual cell | `DayCell` (`JPanel`) with separate day and work-mode labels, border, and background according to work mode. |
@@ -452,6 +517,10 @@ hybrid-work-calendar/
     │               ├── MainPanel.java
     │               ├── CalendarPanel.java
     │               ├── DayCell.java
+    │               ├── CalendarView.java
+    │               ├── AnnualCalendarPanel.java
+    │               ├── CompactMonthPanel.java
+    │               ├── CompactDayCell.java
     │               ├── CalendarStyle.java
     │               ├── ChevronIcon.java
     │               ├── IndicatorIcon.java
@@ -467,6 +536,7 @@ hybrid-work-calendar/
                 ├── config/
                 │   └── ApplicationConfigStoreTest.java
                 └── ui/
+                    ├── AnnualCalendarPanelTest.java
                     ├── AppearancePreferenceTest.java
                     ├── AppearanceTest.java
                     ├── ApplicationIconsTest.java
@@ -509,8 +579,12 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | `ApplicationIcons` | Loads the application icon from PNGs in `ui/icons` in all sizes, skipping missing or unreadable files with a warning. Does not generate or transform images. |
 | `MainFrame` | Main window (title, icon, size, closing behavior, and menu bar); contains `MainPanel` and connects the menu to `Appearance` and theme saving. |
 | `MainMenuBar` | `View → Appearance → Light/Dark` menu bar, synchronized with the installed theme. |
-| `MainPanel` | Window content: controls (shown according to the schedule type), input validation, construction of the candidate schedule, coordination of pending, active, and persisted states (cycle and theme), and navigation. Separated from `MainFrame` so this coordination can be tested without a graphical environment. |
+| `MainPanel` | Window content: controls (shown according to the schedule type), input validation, construction of the candidate schedule, coordination of pending, active, and persisted states (cycle and theme), the view selector, and navigation with a single cursor for both views. Separated from `MainFrame` so this coordination can be tested without a graphical environment. |
 | `CalendarPanel` | Display 42 cells, manage row hover and selection, and notify the chosen reference without duplicating the work-cycle algorithm. |
+| `CalendarView` | Enum with `MONTHLY` and `ANNUAL`: the calendar shown in the central area, for the session only (RF-12). |
+| `AnnualCalendarPanel` | Annual overview: shows the twelve months of a year for a given current date and active schedule, lays them out and scrolls them, and reports only the month the user opens. Reads and writes no file and keeps no schedule of its own. |
+| `CompactMonthPanel` | One miniature month: heading button, weekday headings, and 42 slots from `CalendarMonth`; adjacent-month slots are placeholders. Work modes come from `WorkSchedule`. |
+| `CompactDayCell` | One compact slot: day number on the work-mode color with today's outline, description as tooltip and accessible name, or an empty placeholder. Not focusable. |
 | `ApplicationConfigStore` | Read (schema versions 1 and 2), validate, and save the cycle of either type and the theme using a properties file; solely responsible for writing it; injectable path. Does not depend on Swing. |
 | `ConfigLoadResult` | Immutable load result: file created, no cycle, cycle restored, invalid or inaccessible file, with the corresponding warning, and the saved theme with its possible warning. |
 | `ThemePreference` | `LIGHT`/`DARK` enum for the saved theme, without Swing or FlatLaf dependencies. |
@@ -569,12 +643,15 @@ MainPanel -- Generate / Reset / theme --> ApplicationConfigStore (local file)
 MainPanel -- applied cycle --> WorkSchedule (immutable)
 MainPanel -- month, selection, and cycle --> CalendarPanel (42 dates from CalendarMonth)
 CalendarPanel -- classification --> WorkSchedule
+MainPanel -- year, today, and active cycle --> AnnualCalendarPanel (12 CalendarMonth grids)
+AnnualCalendarPanel -- opened month (YearMonth) --> MainPanel (navigation only)
+CompactMonthPanel -- classification --> WorkSchedule
 Main -- one-time startup load --> ApplicationConfigStore
 Main -- saved theme --> Appearance (before creating the window)
 Main -- loaded configuration --> MainFrame / MainPanel
 ```
 
-- Separate pending state (schedule type, spinners, on-site day, `selectedWeekStart`), active state (`WorkSchedule`), presentation state (`visibleMonth`, `hoveredWeekStart`), and persisted state (last valid cycle).
+- Separate pending state (schedule type, spinners, on-site day, `selectedWeekStart`), active state (`WorkSchedule`), presentation state (`visibleMonth`, the navigation cursor shared by both views, the `CalendarView`, `hoveredWeekStart`, and the annual scroll position, none of them saved), and persisted state (last valid cycle).
 - The active cycle may be absent; do not add a third enum mode solely to represent missing configuration or weekends.
 - Rendering does not modify the cycle or write files. Do not use mutable global variables or singletons.
 - After loading configuration, restore the schedule type, selection, and spinners or on-site day from the active cycle. Programmatic restoration and reset do not show pending hints or trigger `Generate`. Keep the current month as the initial view.
@@ -606,7 +683,7 @@ All mutations of Swing components must occur on the EDT. Calculating 42 dates is
 | RNF-01 | Run on a Linux desktop with Java 25 or newer, or the private runtime bundled in the native Linux packages. Use portable APIs to facilitate execution on Windows and macOS; the latter platforms are not considered verified without testing. |
 | RNF-02 | Operate without Internet access once compiled and with runtime requirements available. |
 | RNF-03 | Navigate and redraw the calendar without perceptible freezes under normal conditions. |
-| RNF-04 | Use bounded memory: represent only the visible month (42 dates), not all possible years. |
+| RNF-04 | Use bounded memory: represent only the visible month (42 dates) or, in the annual view (RF-12), the visible year (12 × 42 slots), not all possible years. |
 | RNF-05 | Separate domain logic and the graphical UI to allow testing without a graphical environment. |
 | RNF-06 | Use English class, method, variable, and package names; all user-visible text must be in English (including month and day names, tooltips, messages, and dialogs; use `Locale.ENGLISH` where appropriate). |
 | RNF-07 | Keep dates as `LocalDate` or `YearMonth`, not strings or timestamps, for cycle calculation. |
@@ -658,6 +735,10 @@ Use fixed dates. Reference: Sunday, December 13, 2026, unless otherwise specifie
 | T25 | Generate 2×2 by selecting one row | Two on-site weeks, then two remote weeks. |
 | T36 | Choose the single-day type, a row, and a day in either order; Generate | Only the chosen weekday of recurrence weeks on-site, neutral weekends; consistent in adjacent-month cells and after navigation. |
 | T37 | Pending type, day, row, or count changes after a single-day Generate; invalid hidden spinner text | Active schedule and colors unchanged; hidden counts do not block single-day Generate. |
+| T41 | Annual view of 2024, 2026, 2027, 2028, and 2100 | Twelve months January–December, 42 slots each, Su–Sa columns matching the real weekday; every date of the year exactly once (365/366), February 29, 2024 on Thursday; adjacent-month slots blank; no date of another year. |
+| T42 | Annual work modes for 3×1, 2×2, 5×3, and the single-day schedule on each weekday, over 2025–2028; no active cycle | Same mode as `WorkSchedule` and as the monthly calendar for every date; neutral weekends; `No active cycle` descriptions; worked example (section 5.5): December 2 and 30, 2026 in one December, January 27, 2027 next. |
+| T43 | View switching and navigation: June 2027 → Annual → Monthly; year arrows; December/January; opening September 2028; `Today` in both views | Cursor rules of RF-12; selector, title, tooltips, and accessible names follow the view; no selection, schedule, or pending change. |
+| T44 | Annual with pending edits, `Generate` from Annual, guidance without a selected week, `Reset` from Annual | Annual shows only the active schedule; Generate colors the viewed year after the save; hints follow the view without replacing other messages; Reset returns to Monthly, then Annual is neutral. |
 
 ### 9.3. Persistence tests
 
@@ -674,6 +755,7 @@ Use temporary directories (JUnit `@TempDir`), never the actual home directory.
 | T38 | Version 1 files (weekly, no cycle, without theme) | Loaded unchanged and not rewritten; a theme save keeps version 1; `Generate` or `Reset` migrates to version 2. |
 | T39 | Version 2 round trips, type switches, invalid type, day, or reference | Both types and no cycle restored; no stale keys of the other type; invalid entries reported without rewriting, valid theme kept. |
 | T40 | Restart after a single-day Generate or Reset; write error and edits during a save | Type, day, and reference restored, or no cycle; previous state kept on failure; edits made while saving stay pending and are not saved. |
+| T45 | Annual navigation, view switching, and opening months; restart after Annual; failed Generate or Reset in Annual; switching views and years during a save | File bytes and timestamp unchanged; restart opens Monthly in the current month with no new keys; failures keep view, cursor, and active schedule; the captured schedule colors the year in view afterwards. |
 
 ### 9.4. Manual UI verification
 
@@ -684,6 +766,7 @@ Use temporary directories (JUnit `@TempDir`), never the actual home directory.
 - Single-day schedule (RF-11): switch types, select a row and Wednesday, confirm that pending changes keep the old colors until `Generate` succeeds, navigate at least two months in both directions to verify the 28-day recurrence, switch back to weekly and again to single-day, both themes, minimum size, keyboard operation, restart, and `Reset`.
 - Test invalid spinners, generation without selection, and file errors; verify that they do not change the previous cycle.
 - Resize/maximize; test `Today`, `Reset`, and restart after generating and after resetting.
+- Annual view (RF-12): with an isolated configuration, switch to `Annual` and check twelve legible months and the weekday columns; compare 3×1, 2×2, and Wednesday every 4 weeks from the week of November 29, 2026 (December 2 and 30; January 27, 2027) with the monthly view; previous/next year, `Today` in both views, opening months with the mouse and the keyboard, focus after opening; pending edits, `Generate` from Annual, `Reset`, restart; Light↔Dark in both views; initial, minimum, and maximized sizes and 100–200% scales, with scrolling where needed and nothing clipped.
 - Themes (RF-09): start in `Light`; switch to `Dark` and back several times; menu checkmarks; switch while viewing another month, with pending settings and a visible error; today and selected week overlapping; colors and legend; menus, tooltips, dialogs, and focus; initial, minimum, and maximized sizes; 100%, 125%, 150%, and 200% scales when available; `Generate` and `Reset` in both themes; execution from the JAR.
 
 Run the full automated Maven suite in CI/headless environments, including headless Swing component tests; record pending manual visual verifications when no graphical environment is available.
@@ -696,6 +779,7 @@ Run the full automated Maven suite in CI/headless environments, including headle
 - Cells, today's borders, day names, legend, arrows, cycle indicator, and messages adopt the new theme; geometry of all components is identical in both themes.
 - Preserve cycle (of either type), selection, month, focused week, schedule type, on-site day, spinners (including uncommitted text), message and severity, ongoing operations, and buttons; no cycle changes or duplicate listeners. As of RF-10, only the theme preference is written. `Reset` does not change the theme. An operation that finishes after a change uses the active theme.
 - A simulated installation failure restores the previous theme, its menu option, and state.
+- Annual view (RF-12): compact cells, outlines, headings, and weekday names take the installed theme, also when the annual view was hidden during the change; the view, year, scroll position, and legend are kept; geometry is identical in both themes.
 
 ## 10. MVP acceptance criteria
 
@@ -719,6 +803,16 @@ Acceptance criteria for RF-11 (post-MVP, version 0.2.0 development; see 11.17):
 - [x] The calendar shows mixed remote and on-site days with neutral weekends in both themes.
 - [x] Version 1 files load without losing saved cycles or themes; version 2 restores either type.
 - [x] `Generate`, `Reset`, and theme persistence keep their safety and error semantics.
+
+Acceptance criteria for RF-12 (post-MVP, version 0.2.0 development; see 11.18):
+
+- [x] The application starts in Monthly as before and offers a working annual view of twelve months.
+- [x] Every date of the year appears exactly once in Annual, with correct placement, colors, and descriptions for both schedule types and neutral weekends.
+- [x] Annual/monthly navigation, `Today`, and opening a month follow the cursor rules; month and week interactions still work.
+- [x] Active and pending settings stay separate; `Generate`, `Reset`, and theme persistence keep their guarantees.
+- [x] No file format or schema change; the view, year, cursor, scroll position, and drafts are not saved.
+- [x] Both themes and the initial and constrained sizes remain usable in automated layout checks, without clipped or overlapping content.
+- [ ] Manual graphical verification (section 9.4) in a desktop session.
 
 ## 11. Incremental development plan
 
@@ -1029,9 +1123,29 @@ The contents of version 0.2.0 are not defined: any new functionality requires an
 
 **Out of scope:** multiple on-site weekdays, configurable recurrence intervals for this type, user-defined daily schedules, holidays and exceptions, schedule history, annual view, exports, notifications, new themes, and packaging or release changes.
 
+### 11.18. Post-0.1.0 iteration — Annual calendar view
+
+**Objective:** add the annual overview (RF-12) next to the monthly calendar, for both schedule types, without changing the domain rules, the configuration file, the monthly interactions, or the theme support. No version change, release, or packaging change.
+
+**Decisions:**
+
+- No new domain class: the twelve grids come from `CalendarMonth` and every work mode from `WorkSchedule`; the UI does not reimplement any recurrence.
+- UI: `CalendarView` enum, `CardLayout` central area, and `AnnualCalendarPanel` with `CompactMonthPanel` and `CompactDayCell` (a `JLabel`, lighter than the interactive `DayCell`). `MainPanel` keeps the only active, pending, and navigation state; its visible `CalendarMonth` is the cursor of both views. The annual view is refreshed only while visible, and when it is shown.
+- Layout: four columns by three rows at the initial size; vertical scrolling, and fewer columns when four do not fit, in the annual area only. The minimum window size is unchanged. Compact cells have no vertical padding and the rows a 1-pixel gap so the year fits at the initial size with the regular text size.
+- Theme: no new colors; new shared style classes (`viewToggle`, `monthHeading`, `compactDayName`, `compactDayNumber`, `compactTodayNumber`) and the `compactCellArc` size, checked by `CalendarStyle.requireDefaults()`.
+- Guidance: in Annual without a selected week, the status hint and tooltips tell the user to open a month; no default reference is created.
+
+**Tasks:**
+
+- [x] Annual panel, compact months and cells, layout and scrolling, theme refresh, and tests (T41, T42, layout and theme tests).
+- [x] `MainPanel` integration: selector, cursor rules, `Today`, opening months, legend, guidance, `Generate` and `Reset` from Annual, and tests (T43–T45).
+- [x] Documentation: this specification, `AGENTS.md`, `README.md`, and `CHANGELOG.md`.
+- [ ] Manual graphical verification (section 9.4) in a desktop session.
+
+**Out of scope:** exports, printing, statistics or totals, events, holidays and exceptions, alerts, localization, other schedule types, schedule history, a direct year input, new preferences, new dependencies, and notifications.
+
 ## 12. Possible future enhancements (not committed)
 
-- Annual view of twelve months.
 - Indicator of the next on-site week and countdown.
 - Direct month and year selector.
 - Export to PDF or ICS.

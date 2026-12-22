@@ -1,0 +1,307 @@
+package com.github.lrsegura.hybridworkcalendar.ui;
+
+import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Dimension;
+import java.awt.Insets;
+import java.awt.LayoutManager;
+import java.awt.Rectangle;
+import java.time.LocalDate;
+import java.time.Month;
+import java.time.Year;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Consumer;
+
+import javax.swing.BorderFactory;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JViewport;
+import javax.swing.Scrollable;
+import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
+
+import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
+
+/**
+ * Annual overview: the twelve months of one year, January to December, as miniature calendars in
+ * chronological, row-major order. Up to four months share a row; fewer when the months would not
+ * fit side by side, and the area scrolls vertically when the months do not fit in its height.
+ *
+ * <p>It is a view of the state {@link MainPanel} owns: it receives the year, the current date and
+ * the active schedule, and reports only which month the user opens. It reads and writes no file,
+ * keeps no schedule of its own and has no day or week selection.
+ */
+final class AnnualCalendarPanel extends JPanel {
+
+    /** Most months side by side: four columns by three rows at the usual window size. */
+    static final int MAX_COLUMNS = 4;
+    // Unscaled pixels, scaled when the layout is created. The horizontal gap is visible to tests.
+    static final int MONTH_HORIZONTAL_GAP = 20;
+    private static final int MONTH_VERTICAL_GAP = 10;
+    private static final int SCROLL_UNIT = 16;
+
+    private final List<CompactMonthPanel> monthPanels = new ArrayList<>(Month.values().length);
+    private final MonthGrid monthGrid = new MonthGrid();
+    private final JScrollPane scrollPane = new JScrollPane(monthGrid,
+            JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+
+    private Year year;
+    private LocalDate today;
+    private WorkSchedule workSchedule;
+    private Consumer<YearMonth> monthOpenedListener = yearMonth -> {
+    };
+
+    AnnualCalendarPanel() {
+        super(new BorderLayout());
+        setBorder(CalendarStyle.padding(0, 8, 6, 8));
+        for (Month month : Month.values()) {
+            CompactMonthPanel monthPanel = new CompactMonthPanel(month, yearMonth -> monthOpenedListener.accept(yearMonth));
+            monthPanels.add(monthPanel);
+            monthGrid.add(monthPanel);
+        }
+        scrollPane.setBorder(BorderFactory.createEmptyBorder());
+        scrollPane.setViewportBorder(null);
+        scrollPane.getViewport().setOpaque(false);
+        scrollPane.setOpaque(false);
+        add(scrollPane, BorderLayout.CENTER);
+    }
+
+    /**
+     * Shows the twelve months of a year. Nothing is redone when the year, the current date and the
+     * schedule are those already shown.
+     *
+     * @param year     the year to show
+     * @param today    the current system date, outlined when it belongs to the year
+     * @param schedule the active schedule, or null when no cycle is active
+     */
+    void showYear(Year year, LocalDate today, WorkSchedule schedule) {
+        Objects.requireNonNull(year, "Year must not be null.");
+        Objects.requireNonNull(today, "Today must not be null.");
+        if (year.equals(this.year) && today.equals(this.today) && Objects.equals(schedule, workSchedule)) {
+            return;
+        }
+        this.year = year;
+        this.today = today;
+        this.workSchedule = schedule;
+        for (CompactMonthPanel monthPanel : monthPanels) {
+            monthPanel.showMonth(new CalendarMonth(year.atMonth(monthPanel.getMonth())), today, schedule);
+        }
+        monthGrid.getAccessibleContext().setAccessibleName("Annual calendar, " + year);
+        revalidate();
+        repaint();
+    }
+
+    /**
+     * Sets the listener notified when the user opens a month from its heading.
+     *
+     * @param listener receives the year and month to open
+     */
+    void setMonthOpenedListener(Consumer<YearMonth> listener) {
+        monthOpenedListener = Objects.requireNonNull(listener, "Listener must not be null.");
+    }
+
+    /** Scrolls, if the months do not all fit, so that the given month is entirely visible. */
+    void scrollToMonth(Month month) {
+        CompactMonthPanel monthPanel = monthPanels.get(month.ordinal());
+        // The panel may not be laid out yet right after the view was switched.
+        scrollPane.validate();
+        monthPanel.scrollRectToVisible(new Rectangle(0, 0, monthPanel.getWidth(), monthPanel.getHeight()));
+    }
+
+    /**
+     * Takes the colors of the installed theme after a theme change, keeping the year, the schedule
+     * and the scroll position.
+     */
+    void refreshTheme() {
+        for (CompactMonthPanel monthPanel : monthPanels) {
+            monthPanel.refreshTheme();
+        }
+        revalidate();
+        repaint();
+    }
+
+    // ---- Accessors for tests ---------------------------------------------------------------
+
+    /** The year shown, or null before {@link #showYear} is first called. */
+    Year getYear() {
+        return year;
+    }
+
+    WorkSchedule getWorkSchedule() {
+        return workSchedule;
+    }
+
+    /** The twelve months, January first. */
+    List<CompactMonthPanel> getMonthPanels() {
+        return List.copyOf(monthPanels);
+    }
+
+    JScrollPane getScrollPane() {
+        return scrollPane;
+    }
+
+    /** Number of months side by side in the current layout. */
+    int getColumnCount() {
+        return MonthGridLayout.columns(monthGrid, monthGrid.getWidth());
+    }
+
+    // ---- Nested types ----------------------------------------------------------------------
+
+    /**
+     * The months, laid out by {@link MonthGridLayout}. It always takes the width of the scroll
+     * pane, so it never scrolls sideways, and takes its height too while the months fit in it.
+     */
+    private static final class MonthGrid extends JPanel implements Scrollable {
+
+        MonthGrid() {
+            super(new MonthGridLayout());
+            setOpaque(false);
+        }
+
+        @Override
+        public Dimension getPreferredScrollableViewportSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
+            return CalendarStyle.scale(SCROLL_UNIT);
+        }
+
+        @Override
+        public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
+            int extent = orientation == SwingConstants.VERTICAL ? visibleRect.height : visibleRect.width;
+            return Math.max(CalendarStyle.scale(SCROLL_UNIT), extent - CalendarStyle.scale(SCROLL_UNIT));
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportHeight() {
+            return getParent() instanceof JViewport viewport && viewport.getHeight() >= getPreferredSize().height;
+        }
+    }
+
+    /**
+     * Places the twelve months in as many columns as fit at their preferred width, at most
+     * {@value #MAX_COLUMNS}, in row-major order. Every month gets the same size: the preferred
+     * one, or more when the container has room to spare, so the months grow with the window.
+     *
+     * <p>The number of rows, and so the preferred height, depends on the width. A container learns
+     * its new width only when it is laid out, so the layout asks for one more pass when the number
+     * of columns changes, as {@link WrapLayout} does.
+     */
+    private static final class MonthGridLayout implements LayoutManager {
+
+        private int lastColumns = -1;
+
+        @Override
+        public void addLayoutComponent(String name, Component component) {
+        }
+
+        @Override
+        public void removeLayoutComponent(Component component) {
+        }
+
+        @Override
+        public Dimension preferredLayoutSize(Container target) {
+            synchronized (target.getTreeLock()) {
+                return layoutSize(target, availableWidth(target));
+            }
+        }
+
+        @Override
+        public Dimension minimumLayoutSize(Container target) {
+            synchronized (target.getTreeLock()) {
+                // One column: the narrowest arrangement that still shows every month whole.
+                return layoutSize(target, 0);
+            }
+        }
+
+        @Override
+        public void layoutContainer(Container target) {
+            synchronized (target.getTreeLock()) {
+                Insets insets = target.getInsets();
+                int width = target.getWidth() - insets.left - insets.right;
+                int height = target.getHeight() - insets.top - insets.bottom;
+                int columns = columns(target, target.getWidth());
+                int rows = rows(target, columns);
+                int horizontalGap = CalendarStyle.scale(MONTH_HORIZONTAL_GAP);
+                int verticalGap = CalendarStyle.scale(MONTH_VERTICAL_GAP);
+                Dimension month = monthSize(target);
+                int monthWidth = Math.max(month.width, (width - (columns - 1) * horizontalGap) / columns);
+                int monthHeight = Math.max(month.height, (height - (rows - 1) * verticalGap) / Math.max(1, rows));
+
+                Component[] months = target.getComponents();
+                for (int index = 0; index < months.length; index++) {
+                    int column = index % columns;
+                    int row = index / columns;
+                    months[index].setBounds(insets.left + column * (monthWidth + horizontalGap),
+                            insets.top + row * (monthHeight + verticalGap), monthWidth, monthHeight);
+                }
+                if (lastColumns >= 0 && columns != lastColumns) {
+                    SwingUtilities.invokeLater(target::revalidate);
+                }
+                lastColumns = columns;
+            }
+        }
+
+        private static Dimension layoutSize(Container target, int availableWidth) {
+            int columns = columns(target, availableWidth);
+            int rows = rows(target, columns);
+            Dimension month = monthSize(target);
+            Insets insets = target.getInsets();
+            return new Dimension(
+                    columns * month.width + (columns - 1) * CalendarStyle.scale(MONTH_HORIZONTAL_GAP)
+                            + insets.left + insets.right,
+                    rows * month.height + Math.max(0, rows - 1) * CalendarStyle.scale(MONTH_VERTICAL_GAP)
+                            + insets.top + insets.bottom);
+        }
+
+        /** Number of columns that fit in a width, from 1 to {@value AnnualCalendarPanel#MAX_COLUMNS}. */
+        static int columns(Container target, int width) {
+            Insets insets = target.getInsets();
+            int available = width - insets.left - insets.right;
+            int horizontalGap = CalendarStyle.scale(MONTH_HORIZONTAL_GAP);
+            long fitting = ((long) available + horizontalGap) / (monthSize(target).width + horizontalGap);
+            return Math.clamp(fitting, 1, MAX_COLUMNS);
+        }
+
+        private static int rows(Container target, int columns) {
+            return (target.getComponentCount() + columns - 1) / columns;
+        }
+
+        /** The largest preferred size of the months; they all have the same one in practice. */
+        private static Dimension monthSize(Container target) {
+            Dimension size = new Dimension(1, 1);
+            for (Component month : target.getComponents()) {
+                Dimension preferred = month.getPreferredSize();
+                size.width = Math.max(size.width, preferred.width);
+                size.height = Math.max(size.height, preferred.height);
+            }
+            return size;
+        }
+
+        /**
+         * Width the months may use: that of the viewport showing them, which is known before the
+         * grid itself is resized, or the grid's own width; before any layout, four columns.
+         */
+        private static int availableWidth(Container target) {
+            if (target.getParent() instanceof JViewport viewport && viewport.getWidth() > 0) {
+                return viewport.getWidth();
+            }
+            if (target.getWidth() > 0) {
+                return target.getWidth();
+            }
+            return Integer.MAX_VALUE;
+        }
+    }
+}

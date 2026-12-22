@@ -22,8 +22,10 @@ Hybrid Work Calendar shows a large monthly calendar in which every working day i
 - **one on-site day every 4 weeks**: you choose a week and one of its working days, which is
   on-site again every 28 days, while every other working day is remote.
 
-The application then classifies any past or future date. It runs entirely offline and keeps only
-the last applied schedule and the chosen theme in a small local file.
+The application then classifies any past or future date. An **annual view** shows the twelve
+months of a year at a glance with the same colors, and opens any of them in the monthly calendar.
+It runs entirely offline and keeps only the last applied schedule and the chosen theme in a small
+local file.
 
 It is not an appointment, attendance or HR tool: there are no holidays, vacations, exceptions,
 accounts or synchronization.
@@ -156,7 +158,9 @@ java -Dflatlaf.uiScale=1.5 -jar target/hybrid-work-calendar-0.2.0-SNAPSHOT.jar
 Window sizes grow with the scale factor (the initial size is 1000×760 and the minimum 1000×560 plus
 the height of the menu bar, 1000×585, at 100%), but never beyond the usable screen area. The menu
 bar is added to the minimum height so that the calendar keeps the room it needs to show the work
-mode in all six weeks, and the minimum width keeps the schedule settings on one row.
+mode in all six weeks, and the minimum width keeps the schedule settings on one row. The annual
+view fits the whole year at the initial size at 100%; when its months do not fit, they scroll
+inside the calendar area.
 
 ## Native packaging
 
@@ -480,7 +484,8 @@ it with a new patch version.
    and is not saved, until you press **Generate** again. Generating again replaces the cycle for
    every date.
 5. Use the arrow buttons on either side of the month to change month and **Today** to return to
-   the current month. Navigation keeps the selection and is never saved.
+   the current month. Navigation keeps the selection and is never saved. **Annual** shows the
+   whole year (see [Annual view](#annual-view)).
 6. **Reset** saves the state without a cycle, then removes the cycle and the selection, returns
    to the weekly cycle with 3×1, clears the on-site day and returns to the current month.
 
@@ -514,6 +519,36 @@ weeks, so some months have two on-site days and others one, and changing month n
 Switching between the two types keeps the selected row and what you entered for each type during
 the session; only the visible type is checked and applied by **Generate**, so an invalid value
 left in the hidden week counts does not prevent a single-day **Generate**.
+
+### Annual view
+
+**Monthly** and **Annual**, on the left of the navigation bar, switch the calendar area between
+the large monthly calendar (the default at every start) and an overview of the twelve months of
+the year, January to December. Both buttons can be reached with Tab and pressed with Space, or with
+`Alt+M` and `Alt+N`. The settings, the messages, the navigation bar and the legend stay as they are,
+and switching views changes, applies and saves nothing.
+
+- Each month shows its name, the weekday columns `Su` to `Sa` and its dates, colored like the
+  monthly calendar: green **Remote**, orange **On-site**, gray Saturdays and Sundays, and white
+  (dark gray in the Dark theme) when no cycle is active. Days of the neighboring months are left
+  blank, so every date of the year appears once. Today has its red border. Hovering a date shows
+  its full description, for example `Wednesday, December 2, 2026 — On-site`.
+- The colors are always those of the **active** schedule, the one last applied with **Generate**,
+  for either schedule type; editing the settings changes nothing until **Generate** succeeds.
+- In **Annual**, the title shows the year, the arrows go to the previous or next year, and
+  **Today** goes to the current year. The monthly view remembers its month: from June 2027,
+  **Annual** shows 2027, the next year arrow shows 2028, and **Monthly** then shows June 2028.
+- **Click a month name** (or move to it with Tab and press Enter or Space) to open that month in
+  the monthly view, where you can select a week as usual. Opening a month selects nothing.
+- Weeks are selected only in the monthly view. Without a selected week, the message below the
+  settings tells you to open a month first. With a week already selected, **Generate** also works
+  from **Annual** and colors the year being shown; it never jumps to the selected week.
+- **Reset** returns to the monthly view of the current month, without a cycle.
+
+At the usual window size the twelve months fit four by three. In a smaller window, or with larger
+fonts or scaling, the months scroll vertically (and fewer fit side by side if needed). The view,
+the year shown and the scroll position are not saved: the application always starts in the monthly
+view of the current month.
 
 ### Themes
 
@@ -654,7 +689,8 @@ where the file system supports it, otherwise with a plain replace), so the file 
 half-written. File operations run in the background, one at a time and in the order they were
 requested, so quick theme changes or a theme change during **Generate** lose nothing; closing the
 window lets queued saves finish. **Generate** and **Reset** are disabled while one of them is in
-progress.
+progress. Navigation, the calendar view (monthly or annual), the month or year shown and the annual
+scroll position are never saved.
 
 ### Errors and recovery
 
@@ -705,7 +741,7 @@ src/main/java/com/github/lrsegura/hybridworkcalendar/
 ├── domain/      Schedule types, date classification and month dates, without Swing or file I/O
 ├── config/      The configuration file (ApplicationConfigStore) and the saved theme
 │                (ThemePreference), without Swing
-└── ui/          Swing window, calendar grid, controls and the FlatLaf appearance
+└── ui/          Swing window, monthly calendar grid, annual overview, controls and the FlatLaf appearance
 
 src/main/resources/com/github/lrsegura/hybridworkcalendar/ui/
 ├── icons/                   The application icon (see Application icon below)

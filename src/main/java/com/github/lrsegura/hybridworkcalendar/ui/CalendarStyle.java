@@ -76,6 +76,7 @@ final class CalendarStyle {
     static final String CONTROL_MINIMUM_HEIGHT = PREFIX + "controlMinimumHeight";
     static final String CELL_ARC = PREFIX + "cellArc";
     static final String WEEK_ARC = PREFIX + "weekArc";
+    static final String COMPACT_CELL_ARC = PREFIX + "compactCellArc";
 
     // ---- Style classes defined in the theme resources -----------------------------------
 
@@ -94,6 +95,11 @@ final class CalendarStyle {
     static final String STYLE_TODAY_NUMBER = "todayNumber";
     static final String STYLE_WORK_MODE = "workMode";
     static final String STYLE_LEGEND = "legend";
+    static final String STYLE_VIEW_TOGGLE = "viewToggle";
+    static final String STYLE_MONTH_HEADING = "monthHeading";
+    static final String STYLE_COMPACT_DAY_NAME = "compactDayName";
+    static final String STYLE_COMPACT_DAY_NUMBER = "compactDayNumber";
+    static final String STYLE_COMPACT_TODAY_NUMBER = "compactTodayNumber";
 
     private static final List<String> COLOR_KEYS = List.of(
             WORKING_DAY_BACKGROUND, NON_WORKING_DAY_BACKGROUND, REMOTE_BACKGROUND, ON_SITE_BACKGROUND,
@@ -103,7 +109,7 @@ final class CalendarStyle {
             WEEK_HOVER_FILL, WEEK_FOCUS_OUTLINE, ACCENT, ACCENT_HOVER, ACCENT_PRESSED, PRIMARY_BUTTON_TEXT,
             PRIMARY_BUTTON_FOCUS, PANEL_BACKGROUND, SUBTLE_BORDER, READ_ONLY_FIELD_BACKGROUND, SECONDARY_TEXT,
             ACTIVE_CYCLE_INDICATOR, NO_CYCLE_INDICATOR, STATUS_INFO_TEXT, STATUS_ERROR_TEXT);
-    private static final List<String> SIZE_KEYS = List.of(CONTROL_MINIMUM_HEIGHT, CELL_ARC, WEEK_ARC);
+    private static final List<String> SIZE_KEYS = List.of(CONTROL_MINIMUM_HEIGHT, CELL_ARC, WEEK_ARC, COMPACT_CELL_ARC);
     private static final List<String> STYLE_CLASS_KEYS = List.of(
             "[style]Panel." + STYLE_SECTION, "[style]Panel." + STYLE_TOOLBAR_SECTION,
             "[style]Panel." + STYLE_READ_ONLY_FIELD, "[style]Spinner." + STYLE_CYCLE_WEEKS,
@@ -112,7 +118,10 @@ final class CalendarStyle {
             "[style]Label." + STYLE_ACTIVE_CYCLE,
             "[style]Label." + STYLE_MONTH_TITLE, "[style]Label." + STYLE_DAY_NAME,
             "[style]Label." + STYLE_DAY_NUMBER, "[style]Label." + STYLE_TODAY_NUMBER,
-            "[style]Label." + STYLE_WORK_MODE, "[style]Label." + STYLE_LEGEND);
+            "[style]Label." + STYLE_WORK_MODE, "[style]Label." + STYLE_LEGEND,
+            "[style]ToggleButton." + STYLE_VIEW_TOGGLE, "[style]Button." + STYLE_MONTH_HEADING,
+            "[style]Label." + STYLE_COMPACT_DAY_NAME, "[style]Label." + STYLE_COMPACT_DAY_NUMBER,
+            "[style]Label." + STYLE_COMPACT_TODAY_NUMBER);
 
     private CalendarStyle() {
     }

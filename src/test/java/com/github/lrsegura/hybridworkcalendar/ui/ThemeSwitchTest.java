@@ -237,6 +237,126 @@ class ThemeSwitchTest {
     }
 
     @Nested
+    @DisplayName("Annual view")
+    class AnnualView {
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(ApplicationTheme.class)
+        @DisplayName("The visible annual view takes the colors of the theme, and keeps its view, year and schedule")
+        void visibleAnnualView(ApplicationTheme theme) {
+            generateTwoByTwo();
+            onEdt(() -> {
+                panel.getAnnualViewButton().doClick(0);
+                panel.getNextMonthButton().doClick(0);
+            });
+            switchTo(ApplicationTheme.DARK);
+            if (theme == ApplicationTheme.LIGHT) {
+                switchTo(ApplicationTheme.LIGHT);
+            }
+            assertAll(
+                    () -> assertEquals(CalendarView.ANNUAL, onEdt(panel::getView)),
+                    () -> assertTrue(onEdt(() -> panel.getAnnualViewButton().isSelected())),
+                    () -> assertEquals(YearMonth.of(2027, 12), onEdt(panel::getNavigationCursor)),
+                    () -> assertEquals("2027", onEdt(panel::getMonthText)),
+                    () -> assertEquals(new WorkSchedule(WEEK_OF_DECEMBER_13, 2, 2), onEdt(panel::getActiveSchedule)));
+            assertAnnualUsesInstalledTheme();
+        }
+
+        @Test
+        @DisplayName("A hidden annual view takes the new theme too: it shows the dark colors when opened later")
+        void hiddenAnnualView() {
+            generateTwoByTwo();
+            onEdt(() -> {
+                panel.getAnnualViewButton().doClick(0);
+                panel.getMonthlyViewButton().doClick(0);
+            });
+            switchTo(ApplicationTheme.DARK);
+            onEdt(() -> panel.getAnnualViewButton().doClick(0));
+            assertAnnualUsesInstalledTheme();
+            CompactDayCell onSite = onEdt(() -> annualCells().stream()
+                    .filter(cell -> LocalDate.of(2026, 12, 14).equals(cell.getDate())).findFirst().orElseThrow());
+            assertEquals(new Color(0x503C26), onEdt(onSite::getBackground));
+            assertEquals(List.of(TODAY), onEdt(() -> annualCells().stream().filter(CompactDayCell::isToday)
+                    .map(CompactDayCell::getDate).toList()));
+            // And a hidden monthly view is up to date when it comes back.
+            switchTo(ApplicationTheme.LIGHT);
+            onEdt(() -> panel.getMonthlyViewButton().doClick(0));
+            onEdt(() -> {
+                for (DayCell cell : panel.getCalendarPanel().getCells()) {
+                    assertCellUsesInstalledTheme(cell);
+                }
+            });
+        }
+
+        @Test
+        @DisplayName("Changing the theme keeps the annual scroll position")
+        void keepsScrollPosition() {
+            onEdt(() -> {
+                panel.getAnnualViewButton().doClick(0);
+                layOut(panel, 1000, 523);
+                panel.getAnnualCalendarPanel().scrollToMonth(java.time.Month.DECEMBER);
+            });
+            int position = onEdt(() -> panel.getAnnualCalendarPanel().getScrollPane().getViewport().getViewPosition().y);
+            assertTrue(position > 0, "scrolled down");
+            switchTo(ApplicationTheme.DARK);
+            onEdt(() -> layOut(panel, 1000, 523));
+            assertEquals(position, onEdt(() -> panel.getAnnualCalendarPanel().getScrollPane().getViewport().getViewPosition().y));
+        }
+
+        @Test
+        @DisplayName("In Annual the legend hides the selected week sample, and the other samples follow the theme")
+        void legendInAnnual() {
+            onEdt(() -> panel.getAnnualViewButton().doClick(0));
+            switchTo(ApplicationTheme.DARK);
+            List<JLabel> entries = onEdt(panel::getLegendEntries);
+            assertAll(
+                    () -> assertFalse(onEdt(entries.get(4)::isVisible)),
+                    () -> assertTrue(onEdt(() -> entries.subList(0, 4).stream().allMatch(JLabel::isVisible))),
+                    () -> assertSwatch(entries.get(0), "Remote", CalendarStyle.color(CalendarStyle.REMOTE_BACKGROUND),
+                            CalendarStyle.color(CalendarStyle.CELL_BORDER)));
+        }
+
+        private List<CompactDayCell> annualCells() {
+            return panel.getAnnualCalendarPanel().getMonthPanels().stream()
+                    .flatMap(month -> month.getCells().stream()).filter(cell -> !cell.isPlaceholder()).toList();
+        }
+
+        private void assertAnnualUsesInstalledTheme() {
+            onEdt(() -> {
+                for (CompactDayCell cell : annualCells()) {
+                    LocalDate date = cell.getDate();
+                    Color background = cell.isNonWorkingDay() ? CalendarStyle.color(CalendarStyle.NON_WORKING_DAY_BACKGROUND)
+                            : cell.getWorkMode() == null ? CalendarStyle.color(CalendarStyle.WORKING_DAY_BACKGROUND)
+                            : DayCell.modeBackground(cell.getWorkMode());
+                    Color text = CalendarStyle.color(cell.isNonWorkingDay() ? CalendarStyle.NON_WORKING_DAY_TEXT
+                            : CalendarStyle.DAY_TEXT);
+                    Color outline = CalendarStyle.color(cell.isToday() ? CalendarStyle.TODAY_OUTLINE : CalendarStyle.CELL_BORDER);
+                    assertAll(date.toString(),
+                            () -> assertEquals(background, cell.getBackground(), "background"),
+                            () -> assertEquals(text, cell.getForeground(), "number"),
+                            () -> assertEquals(outline, ((FlatLineBorder) cell.getBorder()).getLineColor(), "outline"));
+                }
+            });
+        }
+
+        private void layOut(java.awt.Container root, int width, int height) {
+            root.setSize(width, height);
+            for (int pass = 0; pass < 3; pass++) {
+                layOutTree(root);
+            }
+        }
+
+        private void layOutTree(java.awt.Container container) {
+            container.doLayout();
+            for (java.awt.Component child : container.getComponents()) {
+                if (child instanceof java.awt.Container childContainer) {
+                    layOutTree(childContainer);
+                }
+            }
+        }
+    }
+
+    @Nested
     @DisplayName("State is preserved")
     class State {
 
@@ -580,8 +700,13 @@ class ThemeSwitchTest {
     private int[] listenerCounts() {
         return onEdt(() -> {
             List<Integer> counts = new ArrayList<>();
-            for (JButton button : List.of(panel.getGenerateButton(), panel.getResetButton(), panel.getTodayButton(),
-                    panel.getPreviousMonthButton(), panel.getNextMonthButton())) {
+            List<javax.swing.AbstractButton> buttons = new ArrayList<>(List.of(panel.getGenerateButton(),
+                    panel.getResetButton(), panel.getTodayButton(), panel.getPreviousMonthButton(),
+                    panel.getNextMonthButton(), panel.getMonthlyViewButton(), panel.getAnnualViewButton()));
+            for (CompactMonthPanel month : panel.getAnnualCalendarPanel().getMonthPanels()) {
+                buttons.add(month.getHeadingButton());
+            }
+            for (javax.swing.AbstractButton button : buttons) {
                 counts.add(button.getActionListeners().length);
                 counts.add(button.getMouseListeners().length);
             }

@@ -17,6 +17,8 @@ The application offers two schedule types (`ScheduleType`):
 
 The Sunday of the selected row identifies the reference. Work modes are calculated backward and forward from that reference. Saturday and Sunday are non-working days and appear visually disabled, but still allow row interaction.
 
+Next to the monthly calendar, an **annual view** (RF-12, requested after 0.1.0) shows the twelve months of a year at a glance with the same active schedule. It is an overview and navigation surface only: the reference week is still selected in the monthly calendar, and a month heading of the annual view opens that month there. The application always starts in the monthly view.
+
 This is not an appointment, attendance, human resources, or event management application. It is a local viewer of a repeating work cycle, with local persistence of the last applied cycle and selected theme, without a database.
 
 ## 3. Sources of truth
@@ -60,8 +62,12 @@ Maintain a simple separation between the domain and the user interface:
 | `ApplicationIcons` | Loads icon PNGs from `ui/icons` on the classpath using `ImageIO`; skips missing or unreadable files with a warning. |
 | `MainFrame` | Main window (title, icon, size, closing behavior, and menu bar); contains `MainPanel`. |
 | `MainMenuBar` | `View → Appearance → Light/Dark` menu, synchronized with the installed theme. |
-| `MainPanel` | Window content: input (schedule type, week counts or on-site day, shown by type), validation, candidate construction, navigation, and coordination of pending, active, and persisted state. It is a panel so that it can be tested without a graphical environment. |
+| `MainPanel` | Window content: input (schedule type, week counts or on-site day, shown by type), validation, candidate construction, the `Monthly` / `Annual` view selector, navigation with one cursor shared by both views, and coordination of pending, active, and persisted state. It is a panel so that it can be tested without a graphical environment. |
 | `CalendarPanel` | Presentation of dates, work modes, row hover and selection; communicates the selected week. |
+| `CalendarView` | Enum with `MONTHLY` and `ANNUAL`: the calendar shown in the central area, for the session only (never persisted). |
+| `AnnualCalendarPanel` | Annual overview: twelve `CompactMonthPanel`s for a year, the current date, and the active schedule it is given, in a vertically scrolling grid of up to four columns; reports only the month the user opens. No file access, no schedule state of its own, no selection. |
+| `CompactMonthPanel` | One miniature month: heading button that opens it, `Su`–`Sa` headings, and 42 slots from `CalendarMonth`, adjacent-month slots blank; work modes from `WorkSchedule`. |
+| `CompactDayCell` | One compact slot (`JLabel`): day number on the work-mode color, today outline, description as tooltip and accessible name, or an empty placeholder; not focusable. |
 | `ApplicationConfigStore` | Reads (schema versions 1 and 2), validates, and safely writes the local file (cycle of either type and theme); solely responsible for writing it; each save preserves entries it does not change, except the obsolete keys of the other schedule type; injectable path, no Swing dependency. |
 | `ThemePreference` | Enum `LIGHT`/`DARK` for the saved theme, in `config`, without Swing or FlatLaf. |
 
@@ -69,7 +75,7 @@ Use `domain`, `ui`, and `config` packages under the project namespace. For a new
 
 Small helper classes are allowed when they reduce duplication or facilitate testing. Do not introduce additional repository or infrastructure service layers, dependency injection containers, event buses, or generic interfaces without a real use case.
 
-Do not duplicate the date classification algorithm in the UI. `CalendarPanel` must delegate to `WorkSchedule` and limit itself to presentation and grid construction.
+Do not duplicate the date classification algorithm in the UI. `CalendarPanel` and `CompactMonthPanel` must delegate to `WorkSchedule` and limit themselves to presentation and grid construction.
 
 ## 6. Business rules that must not be changed
 
@@ -85,8 +91,9 @@ Do not duplicate the date classification algorithm in the UI. `CalendarPanel` mu
 10. Weekends have no work-mode color in the UI; the domain may classify them (by their week in a weekly cycle, as `REMOTE` in a single-day schedule). Do not model vacations, holidays, or exceptions. Do not disable row interaction over weekends.
 11. Pending schedule type, selection, spinners, and on-site day do not change the active cycle until a valid `Generate` has been successfully saved. Only the controls of the selected type are validated; hidden drafts are kept for the session but never applied or saved. An error preserves the last active cycle and is not reported as success.
 12. `Reset` saves the state without a cycle and, if successful, returns to the weekly cycle with 3×1, clears the on-site day, selection, and hover, and returns to the current month without work-mode colors. Restarting must not recover a deleted cycle.
-13. At startup, automatically restore the last valid saved cycle, its type, its reference, and its counts or on-site day; display the current month. Do not use illustrative dates as actual defaults.
-14. Navigation and hover do not change or save the cycle; selection is identified by date, not by row index.
+13. At startup, automatically restore the last valid saved cycle, its type, its reference, and its counts or on-site day; display the current month in the monthly view. Do not use illustrative dates as actual defaults.
+14. Navigation, hover, and switching between the monthly and annual views do not change or save the cycle, the pending controls, or the selection; selection is identified by date, not by row index.
+15. Annual view (RF-12): exactly the twelve months of the cursor's year, each real date once (adjacent-month slots blank), colored from the active schedule only. Its arrows move by a year keeping the month, `Today` goes to the current year and month, opening a month shows it in the monthly view without selecting anything, and a successful `Reset` returns to the monthly view of the current month. It has no row or day selection.
 
 ### 6.1. Local persistence
 
@@ -97,7 +104,7 @@ Do not duplicate the date classification algorithm in the UI. `CalendarPanel` mu
 - Write a temporary file in the same directory and replace the destination atomically when possible, with a documented fallback if the system does not support `ATOMIC_MOVE`. Clean up temporary files; do not truncate the valid file directly.
 - Save immediately when applying `Generate` or `Reset` and after successfully installing a theme, not when closing or editing pending controls. Keep the previous state in memory if saving the cycle fails; if saving the theme fails, keep the theme for the session and report the error. `Generate` and `Reset` preserve the theme; saving the theme preserves the cycle as it exists in the file, and fails without modifying it if the file is unreadable or has an unknown schema.
 - Read the configuration once at startup, off the EDT and before creating the window, and install the saved theme before constructing components.
-- Do not save window size or position, visited month, hover, drafts, history, or personal data. Do not introduce external synchronization.
+- Do not save window size or position, visited month, calendar view, annual year or scroll position, hover, drafts, history, or personal data. Do not introduce external synchronization.
 - Perform I/O off the EDT (for example, with `SwingWorker`), serialize operations, and update Swing on the EDT. Do not perform I/O in the domain or during calendar painting.
 - Inject the path into the persistence component and use temporary directories in tests. Never modify the user's actual configuration when running tests.
 - Document the file location, format, restoration, reset, and error handling in the README.
@@ -132,6 +139,7 @@ Do not duplicate the date classification algorithm in the UI. `CalendarPanel` mu
 - Create and modify Swing components on the Event Dispatch Thread (EDT).
 - Use `BorderLayout`, `GridLayout`, `FlowLayout`, and other standard layout managers; avoid `null` layouts and absolute positioning.
 - The main calendar must be a large, resizable monthly panel, not a DatePicker.
+- The annual view replaces only the central calendar area (`CardLayout`); the settings, status, toolbar, and legend stay outside its scroll pane. At the initial size it shows the twelve months four by three without scrolling; when constrained it scrolls vertically and uses fewer columns, in row-major order, without shrinking the text or raising the minimum window size. Only the twelve month headings are Tab stops; day cells are not focusable. Refresh it only while visible (and when shown), and in `refreshTheme()` also while hidden.
 - Represent 42 consecutive dates in six rows and seven columns (Sun–Sat), with day headers in a separate panel.
 - Treat the row as the interaction unit: subtle hover across all seven cells and persistent single selection when clicking any cell, including Saturday and Sunday. The single-day on-site weekday is chosen with a standard keyboard-accessible `JComboBox`, not by redesigning cell interaction. Child components must receive/delegate events correctly; avoid flickering within the same row.
 - Saturday and Sunday must look disabled (neutral), receive no work-mode color, and have no individual selection. Avoid `setEnabled(false)` if it prevents row events.
@@ -162,6 +170,7 @@ Minimum expected coverage:
 - Saved theme: default, files without `theme`, invalid values, mutual preservation of cycle and theme, save errors and retry, consecutive changes, and startup with the saved theme.
 - Single-day schedule: every working weekday, 1 on-site and 19 remote working days per 28 days, weeks −4 to +5, far dates, leap day, validation and equality; version 1 compatibility, version 2 round trips, migration, type switching without stale keys; UI selectors, hidden controls, pending state, edits during a save, restoration, and `Reset`.
 - Periodic repetition of the cycle and dates far from the reference.
+- Annual view: twelve months in order, Sunday-first columns, each date once (365/366, leap day), blank placeholders, parity with `WorkSchedule` and the monthly calendar for both schedule types, today, month headings with mouse and keyboard, cursor rules for both views, pending versus active state, `Generate` and `Reset` from Annual, saves in progress, no file writes when navigating, layout at the initial and minimum sizes, and both themes (including a hidden view).
 
 With JDK 25 active (`mvn -version`), run from the root:
 
@@ -237,7 +246,7 @@ The MVP does not include:
 - Databases, cycle history, synchronization, or user accounts. Local persistence under RF-08 is part of the MVP.
 - Integration with other calendars, external services, or APIs.
 - Holidays, vacations, exceptions, and historical schedule changes.
-- Annual view, exports, notifications, additional or customizable themes, system theme detection, a preferences window, or native installers (except the Linux Debian package and its publication on GitHub Releases, requested after the MVP). Light and dark themes (RF-09) and persistence of the selected theme (RF-10) are included at the user's request.
+- Annual view, exports, notifications, additional or customizable themes, system theme detection, a preferences window, or native installers (except the Linux Debian package and its publication on GitHub Releases, requested after the MVP). Light and dark themes (RF-09) and persistence of the selected theme (RF-10) are included at the user's request. The annual view (RF-12) and the single-day schedule (RF-11) were requested after 0.1.0 and are part of the 0.2.0 development; exports, printing, statistics, and the other enhancements remain out of scope.
 
 Do not implement future enhancements simply because they appear in `SPECIFICATION.md`. Their inclusion requires a new user request.
 
