@@ -40,8 +40,8 @@ final class AnnualCalendarPanel extends JPanel {
 
     /** Most months side by side: four columns by three rows at the usual window size. */
     static final int MAX_COLUMNS = 4;
-    // Unscaled pixels, scaled when the layout is created.
-    private static final int MONTH_HORIZONTAL_GAP = 20;
+    // Unscaled pixels, scaled when the layout is created. The horizontal gap is visible to tests.
+    static final int MONTH_HORIZONTAL_GAP = 20;
     private static final int MONTH_VERTICAL_GAP = 10;
     private static final int SCROLL_UNIT = 16;
 

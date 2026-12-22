@@ -13,6 +13,7 @@ import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.onEdt;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
@@ -433,15 +434,14 @@ class AnnualCalendarPanelTest {
             });
         }
 
-        @ParameterizedTest(name = "{0} px wide")
-        @ValueSource(ints = {560, 400, 200})
+        @ParameterizedTest(name = "room for {0} columns")
+        @ValueSource(ints = {3, 2, 1})
         @DisplayName("When four months do not fit side by side, fewer columns keep the chronological order")
-        void fewerColumnsWhenNarrow(int width) {
+        void fewerColumnsWhenNarrow(int expectedColumns) {
             show(2026, null);
             onEdt(() -> {
-                layOut(panel, width, 400);
-                int columns = panel.getColumnCount();
-                assertTrue(columns < 4 && columns >= 1, "columns: " + columns);
+                layOut(panel, widthForColumns(expectedColumns), 400);
+                assertEquals(expectedColumns, panel.getColumnCount());
                 List<Rectangle> bounds = monthBounds();
                 for (int index = 1; index < 12; index++) {
                     Rectangle previous = bounds.get(index - 1);
@@ -453,6 +453,20 @@ class AnnualCalendarPanelTest {
                 int viewWidth = panel.getScrollPane().getViewport().getWidth();
                 assertTrue(bounds.stream().allMatch(month -> month.x + month.width <= viewWidth), "no month is cut off");
             });
+        }
+
+        /**
+         * A panel width with room for exactly that many months side by side, plus half a gap. It
+         * is measured from the months rather than fixed in pixels: the width of a month follows
+         * the font, and DejaVu Sans, common on Linux and in CI, makes it about a fifth wider than
+         * Noto Sans. The months scroll vertically at this height, so the scroll bar takes room.
+         */
+        private int widthForColumns(int columns) {
+            Insets insets = panel.getInsets();
+            int monthWidth = panel.getMonthPanels().getFirst().getPreferredSize().width;
+            int gap = CalendarStyle.scale(AnnualCalendarPanel.MONTH_HORIZONTAL_GAP);
+            return insets.left + insets.right + panel.getScrollPane().getVerticalScrollBar().getPreferredSize().width
+                    + columns * monthWidth + (columns - 1) * gap + gap / 2;
         }
 
         private List<Rectangle> monthBounds() {
