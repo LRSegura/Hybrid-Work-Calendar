@@ -104,8 +104,11 @@ final class CompactDayCell extends JLabel {
 
     private void createBorders() {
         int arc = CalendarStyle.size(CalendarStyle.COMPACT_CELL_ARC);
-        // FlatLaf paints the background with the same rounded corners as the outline.
-        putClientProperty(FlatClientProperties.STYLE, "arc: " + arc);
+        // A negative arc makes FlatLaf take the corners of the background from the outline: rounded
+        // like it for a date, none for a placeholder. A positive arc would fill the rounded
+        // background even when the label is not opaque, so a placeholder would keep the color of
+        // the date it showed before.
+        putClientProperty(FlatClientProperties.STYLE, "arc: -1");
         regularBorder = new FlatLineBorder(PADDING, CalendarStyle.color(CalendarStyle.CELL_BORDER),
                 REGULAR_OUTLINE_WIDTH, arc);
         todayBorder = new FlatLineBorder(PADDING, CalendarStyle.color(CalendarStyle.TODAY_OUTLINE),

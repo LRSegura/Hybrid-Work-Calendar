@@ -13,10 +13,12 @@ import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.onEdt;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
+import java.awt.image.BufferedImage;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.Month;
@@ -535,6 +537,36 @@ class AnnualCalendarPanelTest {
                     () -> assertEquals(WEDNESDAY_EVERY_FOUR_WEEKS, onEdt(panel::getWorkSchedule)),
                     () -> assertEquals(LocalDate.of(2026, 12, 2), onEdt(onSite::getDate)));
         }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(ApplicationTheme.class)
+        @DisplayName("A colored date that becomes a placeholder paints nothing: no work-mode color is left behind")
+        void placeholderLeavesNoColor(ApplicationTheme theme) {
+            FlatLafExtension.changeTheme(theme, panel, panel::refreshTheme);
+            show(2026, new WorkSchedule(LocalDate.of(2025, 12, 28), 3, 1));
+            onEdt(() -> {
+                layOut(panel, 1000, 520);
+                // The Thursday of the first row of January: January 1 in 2026, on-site in this
+                // cycle; in 2027 it holds December 31, 2026, so it becomes a placeholder.
+                CompactDayCell cell = panel.getMonthPanels().getFirst().getCells().get(4);
+                assertEquals(LocalDate.of(2026, 1, 1), cell.getDate());
+                assertEquals(WorkMode.ON_SITE, cell.getWorkMode());
+                Color modeColor = DayCell.modeBackground(WorkMode.ON_SITE);
+
+                BufferedImage date = paint(cell);
+                assertTrue(countPixels(date, modeColor) * 2 > date.getWidth() * date.getHeight(),
+                        "the date is painted on its work-mode color");
+                assertNotEquals(modeColor.getRGB(), date.getRGB(0, 0), "the date keeps its rounded corners");
+
+                panel.showYear(Year.of(2027), TODAY, new WorkSchedule(LocalDate.of(2025, 12, 28), 3, 1));
+                layOut(panel, 1000, 520);
+                assertTrue(cell.isPlaceholder());
+                assertFalse(cell.isOpaque());
+                BufferedImage placeholder = paint(cell);
+                assertEquals(placeholder.getWidth() * placeholder.getHeight(), countPixels(placeholder, PAINT_SENTINEL),
+                        "the placeholder is transparent");
+            });
+        }
     }
 
     @Test
@@ -550,6 +582,35 @@ class AnnualCalendarPanelTest {
     }
 
     // ---- Helpers ------------------------------------------------------------------------
+
+    /** A color of no theme: what a transparent component leaves visible when painted on it. */
+    private static final Color PAINT_SENTINEL = new Color(0xFF00FF);
+
+    /** Paints a component alone, at its size, on an image filled with {@link #PAINT_SENTINEL}. */
+    private static BufferedImage paint(JComponent component) {
+        BufferedImage image = new BufferedImage(component.getWidth(), component.getHeight(), BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = image.createGraphics();
+        try {
+            graphics.setColor(PAINT_SENTINEL);
+            graphics.fillRect(0, 0, image.getWidth(), image.getHeight());
+            component.paint(graphics);
+        } finally {
+            graphics.dispose();
+        }
+        return image;
+    }
+
+    private static int countPixels(BufferedImage image, Color color) {
+        int count = 0;
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                if ((image.getRGB(x, y) & 0xFFFFFF) == (color.getRGB() & 0xFFFFFF)) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
 
     /** Weekly cycles of three week counts, and the single-day schedule on every working day. */
     static Stream<Arguments> schedules() {
