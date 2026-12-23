@@ -23,6 +23,13 @@ with its files; see "Releasing a new version" in the README.
   name opens it in the monthly calendar, where weeks are still selected. The view, the year shown
   and the scroll position are not saved; the application still starts in the monthly view, and
   the configuration file is unchanged.
+- **File → Export to PDF...** (`Ctrl+E`): saves the month shown in the monthly view, or the twelve
+  months of the year shown in the annual view, as a one-page A4 landscape PDF document with the
+  active schedule of either type, its reference, a text label or `R`/`O` mark for every working
+  day and a legend, in print-friendly light colors whatever the theme. Available once a schedule
+  is active; unapplied changes are never exported. An existing file is replaced only after
+  confirmation, and a failed export leaves no partial file. Nothing is saved in the configuration
+  file.
 
 ### Changed
 
@@ -32,6 +39,10 @@ with its files; see "Releasing a new version" in the README.
   **Generate** or **Reset**; version 0.1.0 does not read files written in the new format.
 - The minimum window width is now 1000 pixels (previously 720) at 100% scale, so that the schedule
   settings stay on one row at the minimum size.
+- The executable JAR, the portable archive and the Debian package now also bundle Apache PDFBox
+  3.0.8 with Apache PDFBox io, Apache FontBox and Apache Commons Logging (all Apache License 2.0),
+  for the PDF export; their license and notice files are included in `META-INF/licenses/`. The JAR
+  grows from about 1.3 MB to about 5.1 MB.
 
 ## [0.1.0] - 2026-12-14
 

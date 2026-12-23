@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.onEdt;
 import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.startPanel;
@@ -12,6 +13,7 @@ import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.waitOnE
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -28,8 +30,10 @@ import java.util.function.Consumer;
 
 import javax.swing.JComponent;
 import javax.swing.JMenu;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JRadioButtonMenuItem;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
@@ -69,14 +73,21 @@ class MainMenuBarTest {
     private final List<ApplicationTheme> requested = new ArrayList<>();
     private final AtomicInteger refreshes = new AtomicInteger();
     private Consumer<ApplicationTheme> installer = Appearance::install;
+    private PdfExportAction exportAction;
 
     @BeforeEach
     void createMenuBar() {
         ioExecutor = Executors.newSingleThreadExecutor();
         panel = startPanel(CLOCK, new ApplicationConfigStore(temporaryDirectory.resolve("config.properties")), ioExecutor);
         waitOnEdtUntil(() -> !panel.isBusy(), "the configuration is loaded");
-        // As MainFrame does, but reporting failures to the test instead of a dialog.
-        menuBar = onEdt(() -> new MainMenuBar(theme -> {
+        // As MainFrame does, but without real dialogs and reporting failures to the test.
+        exportAction = onEdt(() -> {
+            PdfExportAction action = new PdfExportAction(panel::exportRequest, new ScriptedExportDialogs(),
+                    (request, destination, replace) -> { }, ioExecutor, message -> { }, message -> { });
+            panel.setActiveScheduleListener(action::refreshEnabled);
+            return action;
+        });
+        menuBar = onEdt(() -> new MainMenuBar(exportAction, theme -> {
             requested.add(theme);
             try {
                 Appearance.changeTheme(theme, () -> {
@@ -102,11 +113,17 @@ class MainMenuBarTest {
     }
 
     @Test
-    @DisplayName("The menu bar holds only View → Appearance with Light and Dark")
+    @DisplayName("The menu bar holds only File → Export to PDF... and View → Appearance with Light and Dark")
     void structure() {
         onEdt(() -> {
-            assertEquals(1, menuBar.getMenuCount(), "no empty File, Edit or Help menus");
-            JMenu view = menuBar.getMenu(0);
+            assertEquals(2, menuBar.getMenuCount(), "no empty Edit or Help menus");
+            JMenu file = menuBar.getMenu(0);
+            assertEquals("File", file.getText());
+            assertEquals(1, file.getMenuComponentCount());
+            JMenuItem export = assertInstanceOf(JMenuItem.class, file.getMenuComponent(0));
+            assertEquals("Export to PDF...", export.getText());
+            assertSame(exportAction, export.getAction(), "one contextual action for both views");
+            JMenu view = menuBar.getMenu(1);
             assertEquals("View", view.getText());
             assertEquals(1, view.getMenuComponentCount());
             JMenu appearance = assertInstanceOf(JMenu.class, view.getMenuComponent(0));
@@ -123,6 +140,12 @@ class MainMenuBarTest {
     @DisplayName("Every menu can be reached with the keyboard and is described for screen readers")
     void keyboardAndAccessibility() {
         onEdt(() -> assertAll(
+                () -> assertEquals(KeyEvent.VK_F, menuBar.getFileMenu().getMnemonic()),
+                () -> assertEquals(KeyEvent.VK_E, menuBar.getExportItem().getMnemonic()),
+                () -> assertEquals(KeyStroke.getKeyStroke(KeyEvent.VK_E, InputEvent.CTRL_DOWN_MASK),
+                        menuBar.getExportItem().getAccelerator()),
+                () -> assertEquals(PdfExportAction.DESCRIPTION,
+                        menuBar.getExportItem().getAccessibleContext().getAccessibleDescription()),
                 () -> assertEquals(KeyEvent.VK_V, menuBar.getViewMenu().getMnemonic()),
                 () -> assertEquals(KeyEvent.VK_A, menuBar.getAppearanceMenu().getMnemonic()),
                 () -> assertEquals(KeyEvent.VK_L, menuBar.getThemeItem(ApplicationTheme.LIGHT).getMnemonic()),
@@ -131,7 +154,9 @@ class MainMenuBarTest {
                         menuBar.getThemeItem(ApplicationTheme.DARK).getAccessibleContext().getAccessibleDescription()),
                 // The panel's own mnemonics (Alt+R, Alt+O, Alt+G) stay free.
                 () -> assertFalse(List.of(KeyEvent.VK_R, KeyEvent.VK_O, KeyEvent.VK_G)
-                        .contains(menuBar.getViewMenu().getMnemonic()))));
+                        .contains(menuBar.getViewMenu().getMnemonic())),
+                () -> assertFalse(List.of(KeyEvent.VK_R, KeyEvent.VK_O, KeyEvent.VK_G, KeyEvent.VK_M, KeyEvent.VK_N)
+                        .contains(menuBar.getFileMenu().getMnemonic()))));
     }
 
     @Test
@@ -238,6 +263,22 @@ class MainMenuBarTest {
                 () -> assertNull(onEdt(panel::getActiveSchedule)),
                 () -> assertEquals(Optional.of(ApplicationTheme.DARK), onEdt(Appearance::activeTheme)),
                 () -> assertSelection(ApplicationTheme.DARK));
+    }
+
+    @Test
+    @DisplayName("Export to PDF is enabled only with an active cycle, in either theme")
+    void exportItemFollowsActiveCycle() {
+        assertFalse(onEdt(() -> menuBar.getExportItem().isEnabled()), "no cycle at first startup");
+        selectWeek(WEEK_OF_DECEMBER_13);
+        assertFalse(onEdt(() -> menuBar.getExportItem().isEnabled()), "a selected week alone is not applied");
+        onEdt(() -> panel.getGenerateButton().doClick(0));
+        waitOnEdtUntil(() -> !panel.isBusy(), "the cycle is saved");
+        assertTrue(onEdt(() -> menuBar.getExportItem().isEnabled()), "enabled once Generate succeeded");
+        choose(ApplicationTheme.DARK);
+        assertTrue(onEdt(() -> menuBar.getExportItem().isEnabled()), "a theme change keeps it");
+        onEdt(() -> panel.getResetButton().doClick(0));
+        waitOnEdtUntil(() -> !panel.isBusy(), "the reset is saved");
+        assertFalse(onEdt(() -> menuBar.getExportItem().isEnabled()), "disabled once Reset succeeded");
     }
 
     // ---- Helpers ---------------------------------------------------------------------------

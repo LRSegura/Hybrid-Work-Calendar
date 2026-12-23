@@ -22,12 +22,13 @@ import com.formdev.flatlaf.util.UIScale;
 
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult;
+import com.github.lrsegura.hybridworkcalendar.export.PdfCalendarExporter;
 import com.github.lrsegura.hybridworkcalendar.ui.Appearance.ThemeChangeException;
 
 /**
  * Main window of the application: the application icon, the menu bar and, as content,
  * {@link MainPanel}, which coordinates the pending, active and persisted cycle and saves the chosen
- * theme.
+ * theme. It connects the PDF export of the File menu to the content and to the file executor.
  */
 public final class MainFrame extends JFrame {
 
@@ -65,8 +66,9 @@ public final class MainFrame extends JFrame {
         // Every available size, so the platform picks the best one for each place it shows the
         // icon. The icon is the same in every theme, so theme changes leave it as it is.
         setIconImages(ApplicationIcons.load());
-        // A single thread runs every file operation in order. It is not a daemon thread, and it is
-        // shut down when the window closes, so a save in progress completes before the JVM exits.
+        // A single thread runs every file operation in order: configuration saves and PDF exports.
+        // It is not a daemon thread, and it is shut down when the window closes, so a save or an
+        // export in progress completes before the JVM exits.
         ExecutorService ioExecutor = Executors.newSingleThreadExecutor(
                 runnable -> new Thread(runnable, "configuration-io"));
         addWindowListener(new WindowAdapter() {
@@ -79,7 +81,14 @@ public final class MainFrame extends JFrame {
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         MainPanel content = new MainPanel(clock, configStore, loaded, ioExecutor);
         setContentPane(content);
-        MainMenuBar menuBar = new MainMenuBar(
+        // The export shares the file executor: its document is written in turn with the
+        // configuration saves, and an accepted export completes before the application exits.
+        PdfCalendarExporter exporter = new PdfCalendarExporter();
+        PdfExportAction exportAction = new PdfExportAction(content::exportRequest,
+                new FileChooserExportDialogs(this), exporter::export, ioExecutor,
+                content::showExportSucceeded, content::showExportFailed);
+        content.setActiveScheduleListener(exportAction::refreshEnabled);
+        MainMenuBar menuBar = new MainMenuBar(exportAction,
                 theme -> chooseTheme(theme, content, Appearance::changeTheme, this::reportThemeFailure));
         setJMenuBar(menuBar);
         setMinimumSize(fitToScreen(minimumSize(menuBar)));

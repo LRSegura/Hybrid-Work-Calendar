@@ -7,20 +7,28 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 
+import javax.swing.Action;
 import javax.swing.ButtonGroup;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
 import javax.swing.JRadioButtonMenuItem;
 
 /**
  * Menu bar of the main window. It holds only what the application offers:
  *
  * <pre>
+ * File
+ * └── Export to PDF...   Ctrl+E
+ *
  * View
  * └── Appearance
  *     ├── Light
  *     └── Dark
  * </pre>
+ *
+ * <p>The export item shows the {@link PdfExportAction}, which enables it, and its shortcut, only
+ * while a cycle is active and no export is under way.
  *
  * <p>The theme items are mutually exclusive and always show the installed theme: after every
  * choice the selection is read back from {@link Appearance}, so a theme that fails to install
@@ -30,16 +38,29 @@ final class MainMenuBar extends JMenuBar {
 
     private final Map<ApplicationTheme, JRadioButtonMenuItem> themeItems = new EnumMap<>(ApplicationTheme.class);
     private final ButtonGroup themeGroup = new ButtonGroup();
+    private final JMenu fileMenu = new JMenu("File");
+    private final JMenuItem exportItem;
     private final JMenu viewMenu = new JMenu("View");
     private final JMenu appearanceMenu = new JMenu("Appearance");
 
     /**
      * Creates the menu bar.
      *
+     * @param exportAction exports the month or year shown to a PDF document
      * @param themeChanger changes to the chosen theme; it is called on the Event Dispatch Thread
      */
-    MainMenuBar(Consumer<ApplicationTheme> themeChanger) {
+    MainMenuBar(Action exportAction, Consumer<ApplicationTheme> themeChanger) {
+        Objects.requireNonNull(exportAction, "Export action must not be null.");
         Objects.requireNonNull(themeChanger, "Theme changer must not be null.");
+        fileMenu.setMnemonic(KeyEvent.VK_F);
+        exportItem = new JMenuItem(exportAction);
+        Object description = exportAction.getValue(Action.LONG_DESCRIPTION);
+        if (description != null) {
+            exportItem.getAccessibleContext().setAccessibleDescription(description.toString());
+        }
+        fileMenu.add(exportItem);
+        add(fileMenu);
+
         viewMenu.setMnemonic(KeyEvent.VK_V);
         appearanceMenu.setMnemonic(KeyEvent.VK_A);
         appearanceMenu.getAccessibleContext().setAccessibleDescription("Choose the theme of the application");
@@ -67,6 +88,14 @@ final class MainMenuBar extends JMenuBar {
 
     JRadioButtonMenuItem getThemeItem(ApplicationTheme theme) {
         return themeItems.get(theme);
+    }
+
+    JMenu getFileMenu() {
+        return fileMenu;
+    }
+
+    JMenuItem getExportItem() {
+        return exportItem;
     }
 
     JMenu getViewMenu() {

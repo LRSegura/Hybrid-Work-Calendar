@@ -4,6 +4,18 @@ https://github.com/LRSegura/Hybrid-Work-Calendar
 Hybrid Work Calendar is licensed under the MIT License;
 see META-INF/LICENSE-hybrid-work-calendar.txt.
 
-This JAR also contains FlatLaf (https://www.formdev.com/flatlaf/),
-Copyright FormDev Software, licensed under the Apache License, Version 2.0;
-see META-INF/LICENSE.
+This JAR also contains the following libraries, each licensed under the
+Apache License, Version 2.0:
+
+- FlatLaf (https://www.formdev.com/flatlaf/), Copyright FormDev Software;
+  see META-INF/LICENSE.
+- Apache PDFBox (https://pdfbox.apache.org/), with Apache PDFBox io and
+  Apache FontBox, Copyright The Apache Software Foundation; see the
+  LICENSE.txt and NOTICE.txt files in META-INF/licenses/pdfbox/,
+  META-INF/licenses/pdfbox-io/ and META-INF/licenses/fontbox/. Those license
+  files also give the terms of the third-party material that PDFBox and
+  FontBox include, such as the Adobe Glyph List, Unicode data and the
+  Liberation Sans font.
+- Apache Commons Logging (https://commons.apache.org/proper/commons-logging/),
+  Copyright The Apache Software Foundation; see
+  META-INF/licenses/commons-logging/LICENSE.txt and NOTICE.txt.

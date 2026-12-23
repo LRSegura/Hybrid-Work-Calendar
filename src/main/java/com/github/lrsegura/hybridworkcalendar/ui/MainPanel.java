@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
@@ -61,6 +62,7 @@ import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
+import com.github.lrsegura.hybridworkcalendar.export.CalendarExportRequest;
 import com.github.lrsegura.hybridworkcalendar.ui.ChevronIcon.Direction;
 
 /**
@@ -189,6 +191,9 @@ final class MainPanel extends JPanel {
     private LocalDate selectedWeekStart;
     /** Cycle applied by the last successful Generate or restored at startup, or null. */
     private WorkSchedule activeSchedule;
+    /** Told whenever the active cycle is applied or removed, such as the PDF export action. */
+    private Runnable activeScheduleListener = () -> {
+    };
     /** True while Generate or Reset is saving; no other one may start meanwhile. */
     private boolean busy;
     /** True while restoring or resetting the controls, whose change events then show no pending hint. */
@@ -426,6 +431,7 @@ final class MainPanel extends JPanel {
             showAnnualYear();
         }
         updateLabels();
+        activeScheduleListener.run();
     }
 
     private void reset() {
@@ -454,6 +460,45 @@ final class MainPanel extends JPanel {
         showMonth(currentMonth());
         updateLabels();
         showInfo(" ");
+        activeScheduleListener.run();
+    }
+
+    // ---- PDF export ------------------------------------------------------------------------
+
+    /**
+     * What a PDF export of the current view would contain: the month shown in the monthly view, or
+     * the year of the navigation cursor in the annual view, whatever part of it is scrolled into
+     * view, with the active cycle. Pending settings and the selected week are never part of it.
+     *
+     * @return the request, or empty when no cycle is active
+     */
+    Optional<CalendarExportRequest> exportRequest() {
+        if (activeSchedule == null) {
+            return Optional.empty();
+        }
+        YearMonth cursor = visibleMonth.getYearMonth();
+        return Optional.of(switch (view) {
+            case MONTHLY -> CalendarExportRequest.forMonth(cursor, activeSchedule);
+            case ANNUAL -> CalendarExportRequest.forYear(Year.of(cursor.getYear()), activeSchedule);
+        });
+    }
+
+    /**
+     * Sets what to tell whenever a cycle is applied or removed: a successful Generate or Reset, or
+     * the cycle restored at startup, which is applied before the listener can be set.
+     */
+    void setActiveScheduleListener(Runnable listener) {
+        activeScheduleListener = Objects.requireNonNull(listener, "Listener must not be null.");
+    }
+
+    /** Shows on the status line that a document was exported. */
+    void showExportSucceeded(String message) {
+        showInfo(message);
+    }
+
+    /** Shows on the status line why a document could not be exported. */
+    void showExportFailed(String message) {
+        showError(message);
     }
 
     private void onWeekSelected(LocalDate weekStart) {

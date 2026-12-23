@@ -171,7 +171,9 @@ class AppearancePreferenceTest {
         void startsWithDark() throws IOException {
             writeConfig(CYCLE + "theme=DARK\n");
             MainPanel panel = start(ioExecutor());
-            MainMenuBar menuBar = onEdt(() -> new MainMenuBar(theme -> { }));
+            MainMenuBar menuBar = onEdt(() -> new MainMenuBar(new PdfExportAction(panel::exportRequest,
+                    new ScriptedExportDialogs(), (request, destination, replace) -> { }, Runnable::run,
+                    message -> { }, message -> { }), theme -> { }));
             DayCell remoteDay = onEdt(() -> cellOf(panel, LocalDate.of(2026, 12, 1)));
             assertAll(
                     () -> assertEquals(Optional.of(ApplicationTheme.DARK), activeTheme()),
