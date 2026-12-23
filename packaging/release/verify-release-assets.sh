@@ -23,6 +23,8 @@ archive="${PACKAGE_NAME}_${version}_linux_${architecture}.tar.gz"
 jar="$PACKAGE_NAME-$version.jar"
 readonly INSTALL_DIR="./opt/$PACKAGE_NAME"
 readonly IMAGE_DIR="$APP_NAME"
+# The build information Maven writes for Help → About.
+readonly INFO_RESOURCE="com/github/lrsegura/hybridworkcalendar/info/application-info.properties"
 
 work_dir="$(mktemp -d)"
 trap 'rm -rf -- "$work_dir"' EXIT
@@ -44,8 +46,8 @@ listed() {
     grep -F -x -q -- "$2" "$1"
 }
 
-# Checks that a JAR is the executable JAR of this version, with FlatLaf, PDFBox, their licenses and
-# the icons.
+# Checks that a JAR is the executable JAR of this version, with FlatLaf, PDFBox, their licenses,
+# the icons and the build information of Help → About.
 check_jar() {
     local file="$1" name="$2" listing="$work_dir/$2.list"
     unzip -Z1 "$file" > "$listing"
@@ -64,6 +66,12 @@ check_jar() {
         listed "$listing" "com/github/lrsegura/hybridworkcalendar/ui/icons/app-icon-512.png"
     check "$name: was built as version $version" grep -F -x -q -- "version=$version" \
         <(unzip -p "$file" "META-INF/maven/com.github.lrsegura/$PACKAGE_NAME/pom.properties")
+    check "$name: holds the build information exactly once" \
+        test "$(grep -c -F -x -- "$INFO_RESOURCE" "$listing")" == 1
+    check "$name: build information says version $version" grep -F -x -q -- "application.version=$version" \
+        <(unzip -p "$file" "$INFO_RESOURCE")
+    check "$name: build information has no unresolved Maven expression" \
+        bash -c '! unzip -p "$1" "$2" | grep -F -q "\${"' _ "$file" "$INFO_RESOURCE"
 }
 
 info "Checking the release files of version $version in $assets_dir"

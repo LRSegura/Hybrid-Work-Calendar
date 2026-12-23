@@ -1,6 +1,8 @@
 package com.github.lrsegura.hybridworkcalendar;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.net.URISyntaxException;
@@ -9,8 +11,10 @@ import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.stream.Stream;
 
+import com.formdev.flatlaf.FlatLaf;
 import org.apache.commons.logging.LogFactory;
 import org.apache.fontbox.ttf.TTFParser;
 import org.apache.pdfbox.io.RandomAccessRead;
@@ -20,6 +24,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+
+import com.github.lrsegura.hybridworkcalendar.info.BundledLibrary;
 
 /**
  * The executable JAR includes the license and notice files of the bundled Apache libraries from
@@ -66,6 +72,61 @@ class ThirdPartyLicensesTest {
                 "META-INF/licenses/commons-logging/"}) {
             assertTrue(notice.contains(expected), () -> "META-INF/NOTICE does not mention " + expected);
         }
+    }
+
+    static Stream<Arguments> bundledLibraries() {
+        return Stream.of(
+                Arguments.of("com.formdev:flatlaf", FlatLaf.class),
+                Arguments.of("org.apache.pdfbox:pdfbox", PDDocument.class),
+                Arguments.of("org.apache.pdfbox:pdfbox-io", RandomAccessRead.class),
+                Arguments.of("org.apache.pdfbox:fontbox", TTFParser.class),
+                Arguments.of("commons-logging:commons-logging", LogFactory.class));
+    }
+
+    @Test
+    @DisplayName("The About dialog lists exactly the libraries bundled in the JAR, test libraries excluded")
+    void aboutListsBundledLibraries() {
+        assertEquals(bundledLibraries().map(arguments -> arguments.get()[0]).toList(),
+                BundledLibrary.ALL.stream().map(BundledLibrary::artifact).toList());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("bundledLibraries")
+    @DisplayName("Each library the About dialog lists is the dependency in use, with its license files in the JAR")
+    void aboutLibraryMatchesDependency(String artifact, Class<?> libraryClass) throws IOException, URISyntaxException {
+        BundledLibrary library = BundledLibrary.ALL.stream().filter(candidate -> candidate.artifact().equals(artifact))
+                .findFirst().orElseThrow();
+        Path jar = Path.of(libraryClass.getProtectionDomain().getCodeSource().getLocation().toURI());
+        String artifactId = artifact.substring(artifact.indexOf(':') + 1);
+        String notice = new String(resource("META-INF/NOTICE"), StandardCharsets.UTF_8);
+        assertAll(
+                () -> assertTrue(jar.getFileName().toString().startsWith(artifactId + "-"), jar::toString),
+                () -> assertEquals("Apache License 2.0", library.license()),
+                () -> assertTrue(notice.contains(library.name()), () -> "META-INF/NOTICE does not name " + library.name()));
+        for (String file : library.licenseFiles()) {
+            if (file.equals("META-INF/LICENSE")) {
+                // FlatLaf's own license, which Shade keeps in the JAR from FlatLaf's JAR.
+                try (FileSystem jarFiles = FileSystems.newFileSystem(jar)) {
+                    assertTrue(Files.isRegularFile(jarFiles.getPath(file)), file);
+                }
+            } else {
+                assertTrue(resource(file).length > 0, file);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("Every folder of META-INF/licenses belongs to a library the About dialog lists")
+    void everyLicenseFolderListed() throws IOException, URISyntaxException {
+        Path classes = Path.of(Main.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        List<String> folders;
+        try (Stream<Path> entries = Files.list(classes.resolve("META-INF/licenses"))) {
+            folders = entries.map(path -> "META-INF/licenses/" + path.getFileName() + "/").sorted().toList();
+        }
+        List<String> listed = BundledLibrary.ALL.stream().flatMap(library -> library.licenseFiles().stream())
+                .filter(file -> file.startsWith("META-INF/licenses/"))
+                .map(file -> file.substring(0, file.lastIndexOf('/') + 1)).distinct().sorted().toList();
+        assertEquals(folders, listed);
     }
 
     /**

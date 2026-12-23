@@ -25,8 +25,8 @@ Hybrid Work Calendar shows a large monthly calendar in which every working day i
 The application then classifies any past or future date. An **annual view** shows the twelve
 months of a year at a glance with the same colors, and opens any of them in the monthly calendar.
 The month or year shown can be **exported to PDF**, as a one-page A4 document ready to print or
-share. It runs entirely offline and keeps only the last applied schedule and the chosen theme in a
-small local file.
+share. **Help → About** tells which version is running. It runs entirely offline and keeps only
+the last applied schedule and the chosen theme in a small local file.
 
 It is not an appointment, attendance or HR tool: there are no holidays, vacations, exceptions,
 accounts or synchronization.
@@ -391,6 +391,12 @@ The version in `pom.xml` is the only source of the application version:
 The build never changes the version and never creates tags: every version change is a reviewed
 commit, and every tag is created by hand.
 
+The application learns its version from that same place: when Maven builds it, it fills in
+`src/main/resources/com/github/lrsegura/hybridworkcalendar/info/application-info.properties`
+(name, version, project address and FlatLaf version) from `pom.xml`, and **Help → About** reads
+it. That file is the only one Maven alters while copying resources; there is no version written in
+the Java code.
+
 ### Release automation
 
 The [release workflow](.github/workflows/release.yml) runs when a tag starting with `v` is pushed.
@@ -599,6 +605,44 @@ months' days are left blank, and today is not marked.
 - Exporting changes nothing in the application and saves nothing in the configuration file; the
   last folder used is remembered only until the application closes. Exporting works offline.
 
+### About
+
+**Help → About** (with the keyboard: Alt+H, then A) opens a small window about the application.
+It is available at any time, with or without a schedule, in both views and while a document is
+being exported, and it changes nothing: closing it returns to the calendar exactly as it was.
+
+- It shows the icon, the name, the **version** of the running build, such as `Version
+  0.2.0-SNAPSHOT`, with `Development build` underneath for a development version (one ending in
+  `-SNAPSHOT`; a released version such as `0.2.0` has no such line), and the description, author,
+  copyright and license (`MIT License`).
+- **GitHub** opens the project page and **Report an issue** its issue list in your default
+  browser. Nothing is opened until you click; if no browser can be opened from the application,
+  the address is shown, so that you can select it and open it yourself.
+- **System information**, collapsed at first, lists the application version, the Java version,
+  the operating system, the architecture and the FlatLaf version. **Copy information** copies them
+  as text for an issue report, for example:
+
+  ```text
+  Hybrid Work Calendar
+  Application version: 0.2.0-SNAPSHOT
+  Java version: 25.0.1
+  Operating system: Linux 6.8.0-generic
+  Architecture: amd64
+  FlatLaf version: 3.8
+  ```
+
+  It holds no user name, folder, host name or schedule, and is copied only when you ask and never
+  sent anywhere. If the clipboard is unavailable, the text is shown so that you can select it.
+- **Third-party licenses**, collapsed at first, lists the libraries the application includes and
+  their license (see [Third-party software](#third-party-software)); the complete license texts
+  stay in the JAR file.
+- Close it with **Close**, Escape or the window's close button. Showing it needs no internet
+  connection: everything it shows is part of the application.
+
+The version shown is the one in `pom.xml`, which Maven writes into the application when it builds
+it (see [Versioning](#versioning)); the Debian package's own version (`0.2.0~SNAPSHOT`) is not
+used. A copy started from source files that Maven has not built shows `Version Unknown`.
+
 ### Themes
 
 The application has two themes, **Light** and **Dark**, chosen in **View → Appearance** (with the
@@ -793,12 +837,17 @@ src/main/java/com/github/lrsegura/hybridworkcalendar/
 │                (ThemePreference), without Swing
 ├── export/      The PDF document of a month or a year (PdfCalendarExporter, with Apache PDFBox)
 │                and its safe writing (ExportFiles), without Swing
+├── info/        Build information (ApplicationInfo), runtime facts and bundled libraries for
+│                Help → About, without Swing
 └── ui/          Swing window, monthly calendar grid, annual overview, controls, the PDF export
-                 action and dialogs, and the FlatLaf appearance
+                 action and dialogs, the About dialog, and the FlatLaf appearance
 
 src/main/resources/META-INF/
 ├── NOTICE       Licenses of this project and of every bundled library
 └── licenses/    License and notice files of PDFBox, PDFBox io, FontBox and Commons Logging
+
+src/main/resources/com/github/lrsegura/hybridworkcalendar/info/
+└── application-info.properties  Name, version, address and FlatLaf version, filled in by Maven
 
 src/main/resources/com/github/lrsegura/hybridworkcalendar/ui/
 ├── icons/                   The application icon (see Application icon below)
@@ -812,7 +861,7 @@ The look of the application lives in these theme files, which FlatLaf loads on t
 defaults; the two color files define the same keys, and the Java code only refers to those keys and
 to the style classes. In `ui/`, `Appearance` installs and changes the theme (it never reads or
 writes files), `ApplicationTheme` links each saved `ThemePreference` to its FlatLaf look and feel,
-and `MainMenuBar` holds the File → Export to PDF... and View → Appearance menus. The theme files are unrelated to the user
+and `MainMenuBar` holds the File → Export to PDF..., View → Appearance and Help → About menus. The theme files are unrelated to the user
 configuration file.
 
 [`CHANGELOG.md`](CHANGELOG.md) lists the changes of every version. [`SPECIFICATION.md`](SPECIFICATION.md) describes the requirements, current architecture, and completed development phases; [`AGENTS.md`](AGENTS.md) defines the development conventions and constraints. All three project documents are maintained in English.
@@ -891,4 +940,6 @@ The JAR keeps FlatLaf's license as `META-INF/LICENSE`, the license of this proje
 `META-INF/LICENSE-hybrid-work-calendar.txt`, the unchanged license and notice files of the other
 libraries in `META-INF/licenses/<library>/`, and a `META-INF/NOTICE` that describes them all.
 After updating one of these libraries, copy its new license and notice files into
-`src/main/resources/META-INF/licenses/`; `ThirdPartyLicensesTest` fails until they match.
+`src/main/resources/META-INF/licenses/`; `ThirdPartyLicensesTest` fails until they match. **Help →
+About → Third-party licenses** summarizes the same list (`info/BundledLibrary`), which the same
+test keeps equal to the libraries actually bundled.

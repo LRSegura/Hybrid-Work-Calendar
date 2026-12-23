@@ -27,6 +27,7 @@ After the 0.1.0 release, the user requested a second schedule type (RF-11): a si
 - As of RF-11, alternatively apply one on-site day every four weeks, chosen as a weekday of the selected week.
 - As of RF-12, also view the twelve months of a year at a glance, with the same active schedule, and open any month from it.
 - As of RF-13, export the month or year shown, with the active schedule, as a one-page A4 landscape PDF document.
+- As of RF-14, identify the running build in `Help → About`: name, exact Maven version, author, copyright, license, project and issue links, copyable system information, and the third-party licenses.
 - Restore the last applied cycle when the application restarts (and, as of RF-10, the last saved theme).
 - Calculate the work mode for any date before or after the reference.
 - Visually distinguish remote and on-site weeks using colors and a legend.
@@ -304,6 +305,55 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 - On POSIX file systems the temporary file is created readable and writable by its owner only (the default of `Files.createTempFile`), and the published document, which is that file, keeps those permissions: exporting, and replacing a private document in particular, never widens access to a document. A document that was readable by others before a confirmed replacement becomes owner-only; earlier permissions are not copied.
 - The export makes no network connection and does not read or scan the system's fonts.
 
+### RF-14. About dialog
+
+Requirement added after the 0.1.0 release at the user's explicit request. It supersedes the exclusion of an About window in 11.12. It adds no update check, telemetry, issue submission, or network access by the application; following a link is the only way the user may reach an online service from it, and only on request.
+
+**Entry point and lifecycle.**
+
+- A `Help` menu (mnemonic `Alt+H`), to the right of `View`, holds one item, `About` (mnemonic `A`), without a global shortcut. The existing mnemonics and `Ctrl+E` keep working.
+- `About` is always enabled: before a schedule is configured, in both views, and while a configuration save or a PDF export is in progress, which complete normally.
+- It opens an application-modal `JDialog` owned by the main window, titled `About Hybrid Work Calendar`, sized to its content (`pack()`), centered on the main window, and kept within the usable screen area; when its content is taller, it scrolls vertically, and the `Close` button stays outside the scrolling area. Expanding a section resizes the dialog in the same way.
+- `Close`, Escape (bound in the dialog's window only), and the window manager's close control dispose of the dialog; focus returns to the main window. `Close` is the default button and has the initial focus; Enter on another focused button activates that button. A new dialog is created at each opening, in the installed theme; while one is open, another request only brings it to the front.
+- Opening or closing it changes nothing in the main window: size, period, view, selection, pending controls, active schedule, theme, status message, or configuration file.
+
+**Identity.**
+
+- The application icon (the existing PNGs, drawn at 64 pixels from the nearest larger size, with the larger sizes kept for displays Java scales itself), the name, `Version <version>` with the exact Maven project version of the running build, and `Development build` for a version ending in `-SNAPSHOT` only (never for a stable or unknown version).
+- `A desktop application for planning and visualizing hybrid work schedules.`, `Developed by Luis Rafael Segura`, `Copyright © 2026 Luis Rafael Segura` (the year and owner of the copyright notice in `LICENSE`, not the current year), and `MIT License`.
+- The version is never the latest release on GitHub, the Java version, or the Debian package version (`0.2.0~SNAPSHOT`).
+
+**Links.**
+
+- `GitHub` (mnemonic `G`) opens the project page and `Report an issue` (mnemonic `R`) its `/issues` page, in the default browser through `java.awt.Desktop`, after checking `Desktop` and `BROWSE` support, on a short-lived thread of their own (never the file executor). Their addresses come from the build information; a missing or invalid address falls back to `https://github.com/LRSegura/Hybrid-Work-Calendar`. No shell command, no browser is assumed, and nothing opens without a click.
+- If browsing is unsupported or fails, a selectable message under the content says so and gives the address to open by hand: `This system cannot open a web browser from the application. Open this address in your browser:` or `The web browser could not be opened (<reason>). Open this address in your browser:`. There is no success message, since the browser's own window shows the result.
+
+**System information** (expandable section, collapsed at each opening, mnemonic `S`).
+
+- `Application version` (as in the identity), `Java version` (`java.version`), `Operating system` (`os.name` and `os.version`), `Architecture` (`os.arch`), and `FlatLaf version` (from the build information). A missing value is `Unknown`, never empty, `null`, or a Maven expression.
+- `Copy information` (mnemonic `C`) copies, only when pressed, this plain text, one line each and a final line feed:
+
+  ```text
+  Hybrid Work Calendar
+  Application version: 0.2.0-SNAPSHOT
+  Java version: 25.0.1
+  Operating system: Linux 6.8.0
+  Architecture: amd64
+  FlatLaf version: 3.8
+  ```
+
+  It then shows `System information copied to the clipboard.`; if the clipboard is missing, busy, or refused, it shows `Could not copy the system information (<reason>). Select the text below and copy it:` followed by the same text, selectable. The report never contains user names, folders, host names, addresses, environment variables, machine identifiers, configuration contents, or schedules, and is never sent anywhere.
+
+**Third-party licenses** (expandable section, collapsed at each opening, mnemonic `T`).
+
+- Each library distributed in the executable JAR with its license: FlatLaf, Apache PDFBox, Apache PDFBox io, Apache FontBox, and Apache Commons Logging, all `Apache License 2.0`; then `Hybrid Work Calendar itself is under the MIT License.` and where the complete texts are (`META-INF/NOTICE`, `META-INF/LICENSE`, and `META-INF/licenses/` in the JAR). It is a summary: the legal source remains the distributed license and notice files, which are unchanged. Test libraries are not listed.
+
+**Build information.**
+
+- `pom.xml` stays the only source of the version. Maven resource filtering completes `com/github/lrsegura/hybridworkcalendar/info/application-info.properties` (`application.name`, `application.version`, `application.url`, `flatlaf.version`) from the POM; only that resource is filtered, and it is excluded from the unfiltered resources, so it is in the JAR once and every other resource (icons, themes, licenses, notices) is copied unchanged. No version constant in Java, no reading of the POM, JAR name, or manifest at runtime, no Maven or network call.
+- `ApplicationInfo` reads it once at startup on the main thread, before the window exists, with UTF-8. A missing, unreadable, blank, malformed, or unresolved value (a launch from sources Maven did not process) is not shown as real: the version and FlatLaf version are `Unknown` (without the development indicator), the name falls back to `Hybrid Work Calendar`, the project page to the address above; the problems are logged as a warning and the application starts. A normal Maven build never shows this fallback.
+- Expanded sections are session-only and never saved; the configuration file is not read or written.
+
 ## 5. Business rules and algorithm
 
 ### 5.1. Principles
@@ -489,6 +539,7 @@ The cell must determine whether it belongs to the visible month by comparing `Ye
 - FlatLaf (`com.formdev:flatlaf`, version 3.8, Apache 2.0) for the FlatLaf Light and FlatLaf Dark themes (RF-09), by the user's explicit decision after the MVP.
 - Apache PDFBox (`org.apache.pdfbox:pdfbox`, version 3.0.8, Apache 2.0) for PDF export (RF-13), with the dependencies it requires at runtime: `pdfbox-io` and `fontbox` 3.0.8 and `commons-logging` 1.4.0, all Apache 2.0. Authorized by the user for RF-13 only.
 - Both are included in a self-contained executable JAR using Maven Shade, with their license and notice files. Do not introduce other external runtime dependencies.
+- Build information for `Help → About` (RF-14) comes from Maven resource filtering of one properties file, with the existing `maven-resources-plugin`; no plugin is added.
 - No Spring, Quarkus, ORM, external dependency injection, or distributed architecture.
 - A small monolithic desktop application, modularized by packages.
 
@@ -532,15 +583,18 @@ hybrid-work-calendar/
     │   │   ├── META-INF/
     │   │   │   ├── NOTICE
     │   │   │   └── licenses/{pdfbox,pdfbox-io,fontbox,commons-logging}/{LICENSE,NOTICE}.txt
-    │   │   └── com/github/lrsegura/hybridworkcalendar/ui/
-    │   │       ├── icons/
-    │   │       │   ├── app-icon.svg
-    │   │       │   ├── app-icon-16.svg
-    │   │       │   └── app-icon-{16,32,48,64,128,256,512}.png
-    │   │       └── theme/
-    │   │           ├── FlatLaf.properties
-    │   │           ├── FlatLightLaf.properties
-    │   │           └── FlatDarkLaf.properties
+    │   │   └── com/github/lrsegura/hybridworkcalendar/
+    │   │       ├── info/
+    │   │       │   └── application-info.properties   (completed by Maven resource filtering)
+    │   │       └── ui/
+    │   │           ├── icons/
+    │   │           │   ├── app-icon.svg
+    │   │           │   ├── app-icon-16.svg
+    │   │           │   └── app-icon-{16,32,48,64,128,256,512}.png
+    │   │           └── theme/
+    │   │               ├── FlatLaf.properties
+    │   │               ├── FlatLightLaf.properties
+    │   │               └── FlatDarkLaf.properties
     │   └── java/
     │       └── com/github/lrsegura/hybridworkcalendar/
     │           ├── Main.java
@@ -553,6 +607,11 @@ hybrid-work-calendar/
     │           │   ├── ApplicationConfigStore.java
     │           │   ├── ConfigLoadResult.java
     │           │   └── ThemePreference.java
+    │           ├── info/
+    │           │   ├── ApplicationInfo.java
+    │           │   ├── SystemInformation.java
+    │           │   ├── DiagnosticReport.java
+    │           │   └── BundledLibrary.java
     │           ├── export/
     │           │   ├── CalendarExportRequest.java
     │           │   ├── ExportScope.java
@@ -579,6 +638,8 @@ hybrid-work-calendar/
     │               ├── CompactDayCell.java
     │               ├── PdfExportAction.java
     │               ├── FileChooserExportDialogs.java
+    │               ├── AboutPanel.java
+    │               ├── AboutDialog.java
     │               ├── CalendarStyle.java
     │               ├── ChevronIcon.java
     │               ├── IndicatorIcon.java
@@ -594,6 +655,9 @@ hybrid-work-calendar/
                 │   └── CalendarMonthTest.java
                 ├── config/
                 │   └── ApplicationConfigStoreTest.java
+                ├── info/
+                │   ├── ApplicationInfoTest.java
+                │   └── DiagnosticReportTest.java
                 ├── export/
                 │   ├── CalendarExportRequestTest.java
                 │   ├── PrintedMonthTest.java
@@ -601,6 +665,7 @@ hybrid-work-calendar/
                 │   ├── PdfCalendarExporterTest.java
                 │   └── PdfWords.java
                 └── ui/
+                    ├── AboutPanelTest.java
                     ├── AnnualCalendarPanelTest.java
                     ├── AppearancePreferenceTest.java
                     ├── AppearanceTest.java
@@ -623,13 +688,13 @@ hybrid-work-calendar/
                     └── WrapLayoutTest.java
 ```
 
-Classes in `ui` other than `Appearance`, `MainFrame`, `MainPanel`, and `CalendarPanel` are presentation helpers and are declared with package visibility. In `export`, only `CalendarExportRequest`, `ExportScope`, `PdfCalendarExporter`, and `ExportFiles` are public; the page layout classes are package-private. `export` depends on `domain` and PDFBox, never on Swing, `ui`, or `config`, and only `export` uses PDFBox.
+Classes in `ui` other than `Appearance`, `MainFrame`, `MainPanel`, and `CalendarPanel` are presentation helpers and are declared with package visibility. In `export`, only `CalendarExportRequest`, `ExportScope`, `PdfCalendarExporter`, and `ExportFiles` are public; the page layout classes are package-private. `export` depends on `domain` and PDFBox, never on Swing, `ui`, or `config`, and only `export` uses PDFBox. `info` (RF-14) holds the build and runtime information of `Help → About`; its classes are public, immutable, and independent of Swing, the domain, and the configuration.
 
 `Appearance` registers resources from `ui/theme` as a source of FlatLaf defaults and installs the saved theme on the EDT before creating the window, falling back to Light if needed; it is the only class that installs a look and feel. `FlatLaf.properties` contains radii, sizes, typography, and style classes shared by all themes; `FlatLightLaf.properties` and `FlatDarkLaf.properties` define the same `HybridWorkCalendar.*` keys with each theme's colors. `ApplicationTheme` enumerates the themes. `CalendarStyle` retains only the keys, reads values through `UIManager` when needed, and does not store colors in static fields. These resources are independent of the user's configuration file.
 
 Runtime theme switching: `Appearance.changeTheme` ignores the active theme; installs and validates the requested theme; updates delegates in all windows using `FlatLaf.updateUI()`; and performs an application presentation refresh (`MainPanel.refreshTheme()`, which refreshes cells, day names, the legend, icons, the cycle indicator, the status message according to severity, and font-measured sizes). The refresh does not call `showMonth()`, execute actions, read or write files, or change window size. If installation fails, reinstall the previous theme and refresh with it. Colors and margins set by the application are not `UIResource` objects because Swing replaces such values when updating delegates.
 
-Application icon: `app-icon.svg` is the primary vector source (256-unit grid) and `app-icon-16.svg` is its simplified version for 16 × 16 pixels. PNGs from 16 to 512 pixels are generated from these sources using librsvg (`rsvg-convert`) and included in the repository and JAR; SVG is not rendered and images are not scaled at runtime. `ApplicationIcons` loads them from the classpath with `ImageIO`, and `MainFrame` passes them to `Window#setIconImages` before becoming visible so the operating system can choose the size. A missing or unreadable file is logged as a warning and skipped; if none is available, the platform's default icon is retained. The icon is the same in both themes, and switching themes neither modifies nor reloads it.
+Application icon: `app-icon.svg` is the primary vector source (256-unit grid) and `app-icon-16.svg` is its simplified version for 16 × 16 pixels. PNGs from 16 to 512 pixels are generated from these sources using librsvg (`rsvg-convert`) and included in the repository and JAR; SVG is not rendered, and only the About dialog (RF-14) draws a PNG at another size, from the nearest larger one. `ApplicationIcons` loads them from the classpath with `ImageIO`, and `MainFrame` passes them to `Window#setIconImages` before becoming visible so the operating system can choose the size. A missing or unreadable file is logged as a warning and skipped; if none is available, the platform's default icon is retained. The icon is the same in both themes, and switching themes neither modifies nor reloads it.
 
 `com.github.lrsegura.hybridworkcalendar` is the current Java package namespace; Maven coordinates are `com.github.lrsegura:hybrid-work-calendar`. Preserve the namespace. Do not use default packages in a new implementation.
 
@@ -637,7 +702,7 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 
 | Class | Responsibility |
 | --- | --- |
-| `Main` | Entry point; read configuration off the EDT and, on the EDT, install the saved theme and create the window. |
+| `Main` | Entry point; read configuration and the build information (`ApplicationInfo`) off the EDT and, on the EDT, install the saved theme and create the window. |
 | `WorkMode` | Enum with `REMOTE` and `ON_SITE`. |
 | `ScheduleType` | Enum with `WEEKLY` and `SINGLE_DAY_EVERY_FOUR_WEEKS`; its names are persisted (RF-08). |
 | `WorkSchedule` | Immutable model of the active configuration of either type, invariant validation, and work-mode calculation by date. Does not depend on Swing. |
@@ -645,8 +710,13 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | `Appearance` | Installation of the saved theme at startup (with `Light` as a fallback) and runtime theme switching with validation and recovery; registers resources from `ui/theme`. Does not read or write files. |
 | `ApplicationTheme` | Enum with `LIGHT` and `DARK`, their display name, FlatLaf look and feel, and `ThemePreference`. |
 | `ApplicationIcons` | Loads the application icon from PNGs in `ui/icons` in all sizes, skipping missing or unreadable files with a warning. Does not generate or transform images. |
-| `MainFrame` | Main window (title, icon, size, closing behavior, and menu bar); contains `MainPanel` and connects the menu to `Appearance` and theme saving. |
-| `MainMenuBar` | `File → Export to PDF...` and `View → Appearance → Light/Dark` menu bar, synchronized with the installed theme. |
+| `MainFrame` | Main window (title, icon, size, closing behavior, and menu bar); contains `MainPanel`, connects the menu to `Appearance` and theme saving, and opens one `AboutDialog` at a time with the build information. |
+| `MainMenuBar` | `File → Export to PDF...`, `View → Appearance → Light/Dark` (synchronized with the installed theme), and `Help → About` (always enabled, runs the handler it is given). |
+| `AboutDialog` | `Help → About` (RF-14): application-modal dialog owned by the main window, sized to its content within the usable screen, centered, closed by `Close`, Escape, or the window control; uses `Desktop` and the system clipboard through `AboutPanel`'s production adapters. |
+| `AboutPanel` | Content of the About dialog, testable headless: identity, `GitHub` and `Report an issue`, the collapsed `System information` (with `Copy information`) and `Third-party licenses` sections, messages, and `Close`. The browser opener, its executor, and the clipboard are injected; nothing happens without a click. |
+| `ApplicationInfo` | Immutable build information from the Maven-filtered `application-info.properties`: name, exact version, development indicator, project and issue addresses, FlatLaf version; validates every value and falls back to `Unknown` or the established name and address. In `info`, without Swing. |
+| `SystemInformation`, `DiagnosticReport` | Runtime facts (Java version, operating system, architecture) and the labeled entries shown and copied as plain text by the About dialog; nothing personal. In `info`. |
+| `BundledLibrary` | The third-party libraries distributed in the JAR, with their license and license files, as the About dialog summarizes them; `ThirdPartyLicensesTest` checks the list against the dependencies. In `info`. |
 | `MainPanel` | Window content: controls (shown according to the schedule type), input validation, construction of the candidate schedule, coordination of pending, active, and persisted states (cycle and theme), the view selector, and navigation with a single cursor for both views. Separated from `MainFrame` so this coordination can be tested without a graphical environment. |
 | `CalendarPanel` | Display 42 cells, manage row hover and selection, and notify the chosen reference without duplicating the work-cycle algorithm. |
 | `CalendarView` | Enum with `MONTHLY` and `ANNUAL`: the calendar shown in the central area, for the session only (RF-12). |
@@ -723,6 +793,7 @@ CompactMonthPanel -- classification --> WorkSchedule
 Main -- one-time startup load --> ApplicationConfigStore
 Main -- saved theme --> Appearance (before creating the window)
 Main -- loaded configuration --> MainFrame / MainPanel
+Main -- build information (application-info.properties) --> MainFrame --> AboutDialog / AboutPanel
 MainPanel -- period shown + active schedule --> PdfExportAction (CalendarExportRequest, captured on the EDT)
 PdfExportAction -- request + chosen file (background) --> PdfCalendarExporter --> ExportFiles (user's file)
 PdfCalendarExporter -- classification --> WorkSchedule (via PrintedMonth)
@@ -743,15 +814,16 @@ public static void main(String[] args) {
     ApplicationConfigStore configStore = new ApplicationConfigStore(
             ApplicationConfigStore.defaultConfigFile());
     ConfigLoadResult loaded = configStore.load();
+    ApplicationInfo applicationInfo = ApplicationInfo.load();
     SwingUtilities.invokeLater(() -> {
         Appearance.installAtStartup(loaded.startupTheme());
-        MainFrame frame = new MainFrame(configStore, loaded);
+        MainFrame frame = new MainFrame(configStore, loaded, applicationInfo);
         frame.setVisible(true);
     });
 }
 ```
 
-All mutations of Swing components must occur on the EDT. Calculating 42 dates is lightweight and can be performed directly in event handlers. The calculation does not require `SwingWorker`; file reading and writing must run off the EDT. The implementation loads configuration on the main thread at startup, then uses a single-thread executor owned by `MainFrame` for file operations, configuration saves and PDF exports (RF-13) alike, and updates the UI on the EDT. Closing the window lets queued saves and exports finish.
+All mutations of Swing components must occur on the EDT. Calculating 42 dates is lightweight and can be performed directly in event handlers. The calculation does not require `SwingWorker`; file reading and writing must run off the EDT. The implementation loads configuration on the main thread at startup, then uses a single-thread executor owned by `MainFrame` for file operations, configuration saves and PDF exports (RF-13) alike, and updates the UI on the EDT. Closing the window lets queued saves and exports finish. The About dialog (RF-14) reads no file: its build information was read at startup, and a link is handed to the browser on a short-lived virtual thread, so it never waits behind a save or an export; its failure is shown on the EDT.
 
 ## 8. Non-functional requirements
 
@@ -764,7 +836,7 @@ All mutations of Swing components must occur on the EDT. Calculating 42 dates is
 | RNF-05 | Separate domain logic and the graphical UI to allow testing without a graphical environment. |
 | RNF-06 | Use English class, method, variable, and package names; all user-visible text must be in English (including month and day names, tooltips, messages, and dialogs; use `Locale.ENGLISH` where appropriate). |
 | RNF-07 | Keep dates as `LocalDate` or `YearMonth`, not strings or timestamps, for cycle calculation. |
-| RNF-08 | Persist only the valid cycle and theme (RF-10) in the local file defined in RF-08; do not send data outside the application. A PDF document (RF-13) is written only where and when the user chooses. |
+| RNF-08 | Persist only the valid cycle and theme (RF-10) in the local file defined in RF-08; do not send data outside the application. A PDF document (RF-13) is written only where and when the user chooses. The About dialog (RF-14) sends nothing and copies its system information only on request; its links open in the browser only when clicked. |
 | RNF-09 | Maintain readable contrast, keyboard navigation, and standard Swing controls whenever possible. In both themes, text maintains at least 4.5:1 contrast against its actual backgrounds (including translucent hover and selection overlays), and essential outlines and indicators, as well as muted text for days in adjacent months, maintain at least 3:1. |
 | RNF-10 | Provide reproducible build, test, and execution instructions in `README.md`. |
 
@@ -845,6 +917,7 @@ Use temporary directories (JUnit `@TempDir`), never the actual home directory.
 - Resize/maximize; test `Today`, `Reset`, and restart after generating and after resetting.
 - Annual view (RF-12): with an isolated configuration, switch to `Annual` and check twelve legible months and the weekday columns; compare 3×1, 2×2, and Wednesday every 4 weeks from the week of November 29, 2026 (December 2 and 30; January 27, 2027) with the monthly view; previous/next year, `Today` in both views, opening months with the mouse and the keyboard, focus after opening; pending edits, `Generate` from Annual, `Reset`, restart; Light↔Dark in both views; initial, minimum, and maximized sizes and 100–200% scales, with scrolling where needed and nothing clipped.
 - PDF export (RF-13): with an isolated configuration, `File → Export to PDF...` and `Ctrl+E` are unavailable without a cycle and available after `Generate` or restart; export January 2027 (3×1 from the week of January 3) in Monthly and 2027 in Annual and compare them with the views; export 2024 and the Wednesday every four weeks example; open the files in a PDF reader at 100% and fit-to-page, and in grayscale; navigate, scroll, edit settings without applying, and switch themes before exporting; cancel, other extensions, paths with spaces, refuse and confirm replacement, an unwritable folder and retry; from the JAR and the application image.
+- About (RF-14): `Help → About` with the mouse and with `Alt+H`, `A`; exact version, icon, author, copyright, and license; modal, centered, closed by `Close`, Escape, and the window control, and reopened without leftovers; from Monthly and Annual, with and without a cycle, and the window unchanged afterwards; expand both sections with the keyboard, Tab and Shift+Tab order, copy the information and paste it in a text editor (nothing private); both links open the right pages when a browser is available, and the dialog works offline; Light and Dark, larger fonts or 125–200% scales, and a small screen (the content scrolls, `Close` stays visible); the application image or Debian package shows the same Maven version as the JAR.
 - Themes (RF-09): start in `Light`; switch to `Dark` and back several times; menu checkmarks; switch while viewing another month, with pending settings and a visible error; today and selected week overlapping; colors and legend; menus, tooltips, dialogs, and focus; initial, minimum, and maximized sizes; 100%, 125%, 150%, and 200% scales when available; `Generate` and `Reset` in both themes; execution from the JAR.
 
 Run the full automated Maven suite in CI/headless environments, including headless Swing component tests; record pending manual visual verifications when no graphical environment is available.
@@ -871,6 +944,18 @@ Generated documents are opened with PDFBox and inspected: page count and size, e
 | T49 | Export action | Enabled only with an active schedule; mnemonic and `Ctrl+E`; cancel, other extension, missing folder, folder, refused and confirmed replacement; capture before the dialog; one export at a time under repeated commands; `Reset` during an export; failure then retry; a file system that cannot publish safely; a temporary file left after publication reported as success with a warning, never `No document was saved`; unexpected error; work done off the EDT. |
 | T50 | Window content | Restored cycle exportable; `Generate` enables and `Reset` in Annual disables export; month and year shown after navigation and opening a month; pending edits ignored, also during a save; failed `Generate` or `Reset`; full export leaves the configuration bytes, timestamp, view, period, selection, and controls unchanged; failure on the status line and retry; same page in both themes. |
 | T51 | Third-party licenses | The license and notice copies in `META-INF/licenses/` equal those in the dependency JARs; `META-INF/NOTICE` names every bundled library. |
+
+### 9.7. About dialog tests (RF-14)
+
+Headless: the panel is tested without a dialog, the browser opener and clipboard are scripted, and no browser or real clipboard is used; the expected version is the Maven project version passed by Surefire, not a copy of it.
+
+| ID | Scenario | Expected result |
+| --- | --- | --- |
+| T52 | Build information | The filtered resource holds the POM's exact version and FlatLaf version and no Maven expression; SNAPSHOT and stable examples; blank, unresolved, malformed versions, invalid project addresses, missing, empty, unreadable, and malformed resources fall back as RF-14 describes and are reported. |
+| T53 | Runtime information and report | Fields from injected system properties, `Unknown` for missing ones; exact deterministic text; no user name or folder, even when the properties hold them. |
+| T54 | About panel | Icon, name, version, development indicator (SNAPSHOT only), description, author, copyright matching `LICENSE`, license; both sections collapsed with accessible collapsed/expanded states, toggled by their headers; system values equal the report; every bundled library and the project's license; fixed link destinations, nothing opened or copied at creation, link opened by the given executor off the EDT, unsupported and failed browser with the address shown, exact copied text, busy, missing, and refused clipboard with the text shown; `Close` and Escape; focusable named buttons in a logical order; both themes' styles; nothing cut at the preferred size, collapsed or expanded. |
+| T55 | Menu and window | Exactly `File`, `View`, `Help`; `Help → About` with its mnemonics and description and no accelerator; enabled without a cycle, in both views, and during an export; one handler call per click; using every About action leaves the configuration file's bytes and timestamp, the cycle, view, period, selection, pending values, status, and theme unchanged. |
+| T56 | Bundled libraries | The About list equals the runtime libraries in the JAR, each matching its dependency JAR, named in `META-INF/NOTICE`, with its license files present; every `META-INF/licenses/` folder is listed. The release check (`verify-release-assets.sh`) finds the build information once in the executable JAR and in the application image's JAR, with the POM version and no Maven expression. |
 
 ## 10. MVP acceptance criteria
 
@@ -914,6 +999,16 @@ Acceptance criteria for RF-13 (post-MVP, version 0.2.0 development; see 11.19):
 - [x] Only the active schedule captured at the start is exported; exporting changes no state or configuration file.
 - [x] Generation is off the EDT, one export at a time, with outcomes reported on the EDT.
 - [x] PDFBox 3.0.8 with only its required runtime dependencies; the executable JAR includes their licenses and notices, FlatLaf, and the MIT license.
+- [ ] Manual graphical verification (section 9.4) in a desktop session.
+
+Acceptance criteria for RF-14 (post-MVP, version 0.2.0 development; see 11.20):
+
+- [x] `Help → About` exists (`Alt+H`, `A`), is always enabled, and opens one application-modal dialog owned by the main window, titled `About Hybrid Work Calendar`, closed by `Close`, Escape, or the window control.
+- [x] The icon, name, exact Maven version, author, copyright, `MIT License`, and description are shown; a SNAPSHOT build shows `Development build`, a stable or unknown one does not.
+- [x] The version comes only from `pom.xml` through one filtered resource, present once in the executable JAR and the application image's JAR; no version is written in Java.
+- [x] `GitHub` and `Report an issue` open the project's pages through `Desktop` only on request; unsupported or failed browsing shows the address to open by hand.
+- [x] `System information` and `Third-party licenses` start collapsed; the information is copied only on request, without personal data, and clipboard failures show the text; the license summary matches the bundled libraries, whose legal files are unchanged.
+- [x] Using About writes nothing and changes no window state, cycle, theme, or configuration.
 - [ ] Manual graphical verification (section 9.4) in a desktop session.
 
 ## 11. Incremental development plan
@@ -1129,7 +1224,7 @@ A phase is considered closed when its deliverables and criteria are satisfied an
 
 **Acceptance criteria:** the house and building are recognizable at 16 and 32 pixels as well; the icon is the same in both themes; resources are included in the JAR; no dependencies are added; tests pass.
 
-**Out of scope:** `.ico` and `.icns` files, `jpackage`, installers, `.desktop` files, splash screen, About window, system tray icon, and changes to the calendar palette.
+**Out of scope:** `.ico` and `.icns` files, `jpackage`, installers, `.desktop` files, splash screen, About window (added later as RF-14, see 11.20), system tray icon, and changes to the calendar palette.
 
 ### 11.13. Post-MVP iteration — Native packaging and operating system integration
 
@@ -1268,6 +1363,29 @@ The contents of version 0.2.0 are not defined: any new functionality requires an
 - [ ] Manual graphical verification (section 9.4) in a desktop session.
 
 **Out of scope:** printing or print dialogs, PDF preview or opening the file, CSV, ICS, or other formats, custom periods, paper sizes, orientations, or styles, export preferences or history, password protection or PDF/A, statistics, and new schedule types.
+
+### 11.20. Post-0.1.0 iteration — About dialog
+
+**Objective:** identify the running build and its legal attribution in `Help → About` (RF-14), with links to the project and copyable system information, without changing the calendar, the configuration, the dependencies, or the version. No release.
+
+**Decisions:**
+
+- Build information: one Maven-filtered resource, `info/application-info.properties`, read once by `ApplicationInfo` at startup on the main thread. Not the JAR manifest, which a run from compiled classes does not have and which Shade merges from dependencies. Invalid or unresolved values are `Unknown` or fall back, and are logged.
+- Package `info` for the build and runtime information, independent of Swing, the domain, and the configuration; `AboutPanel` is the testable content and `AboutDialog` only places and closes it.
+- Browser and clipboard behind two small interfaces of `AboutPanel`, with production adapters over `Desktop` and the system clipboard that check support first (and, headless, never touch the platform); a link opens on a short-lived virtual thread, not the file executor.
+- Expandable sections: borderless header buttons with FlatLaf's tree arrows, whose accessible state set reports `EXPANDABLE` and `EXPANDED` or `COLLAPSED`; messages in a non-editable, selectable text area so that an address or the report can be copied by hand.
+- Appearance: four style classes in `FlatLaf.properties` (`aboutTitle`, `aboutSecondary`, `aboutBadge`, `aboutSection`) that reuse existing color keys; no new color key, so the theme files are unchanged.
+- The release check verifies the build information in the executable JAR and in the application image's JAR.
+
+**Tasks:**
+
+- [x] Build: scoped resource filtering, Surefire properties with the expected versions, release asset checks.
+- [x] `info` package and tests (T52, T53, T56).
+- [x] UI: `AboutPanel`, `AboutDialog`, `Help` menu, `MainFrame` and `Main` wiring, and tests (T54, T55).
+- [x] Documentation: this specification, `AGENTS.md`, `README.md`, and `CHANGELOG.md`.
+- [ ] Manual graphical verification (section 9.4) in a desktop session.
+
+**Out of scope:** update checks or notifications, telemetry or crash reports, automatic issue submission, build timestamps or commit hashes, a license text viewer, new artwork, new themes, preferences, and Windows or macOS packaging.
 
 ## 12. Possible future enhancements (not committed)
 

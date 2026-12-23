@@ -9,6 +9,7 @@ import java.awt.Toolkit;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.time.Clock;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -23,12 +24,14 @@ import com.formdev.flatlaf.util.UIScale;
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult;
 import com.github.lrsegura.hybridworkcalendar.export.PdfCalendarExporter;
+import com.github.lrsegura.hybridworkcalendar.info.ApplicationInfo;
 import com.github.lrsegura.hybridworkcalendar.ui.Appearance.ThemeChangeException;
 
 /**
  * Main window of the application: the application icon, the menu bar and, as content,
  * {@link MainPanel}, which coordinates the pending, active and persisted cycle and saves the chosen
- * theme. It connects the PDF export of the File menu to the content and to the file executor.
+ * theme. It connects the PDF export of the File menu to the content and to the file executor, and
+ * Help → About to the {@link AboutDialog}.
  */
 public final class MainFrame extends JFrame {
 
@@ -43,26 +46,34 @@ public final class MainFrame extends JFrame {
      */
     private static final Dimension MINIMUM_SIZE = new Dimension(1000, 560);
 
+    private final ApplicationInfo applicationInfo;
+    /** The About dialog while it is open; null otherwise. */
+    private AboutDialog aboutDialog;
+
     /**
      * Creates the window with the system clock. The theme saved in the configuration must be
      * installed already.
      *
-     * @param configStore where the cycle and the theme are saved
-     * @param loaded      the configuration read at startup
+     * @param configStore     where the cycle and the theme are saved
+     * @param loaded          the configuration read at startup
+     * @param applicationInfo the build information read at startup, for Help → About
      */
-    public MainFrame(ApplicationConfigStore configStore, ConfigLoadResult loaded) {
-        this(Clock.systemDefaultZone(), configStore, loaded);
+    public MainFrame(ApplicationConfigStore configStore, ConfigLoadResult loaded, ApplicationInfo applicationInfo) {
+        this(Clock.systemDefaultZone(), configStore, loaded, applicationInfo);
     }
 
     /**
      * Creates the window.
      *
-     * @param clock       source of the current date
-     * @param configStore where the cycle and the theme are saved
-     * @param loaded      the configuration read at startup
+     * @param clock           source of the current date
+     * @param configStore     where the cycle and the theme are saved
+     * @param loaded          the configuration read at startup
+     * @param applicationInfo the build information read at startup, for Help → About
      */
-    MainFrame(Clock clock, ApplicationConfigStore configStore, ConfigLoadResult loaded) {
+    MainFrame(Clock clock, ApplicationConfigStore configStore, ConfigLoadResult loaded,
+            ApplicationInfo applicationInfo) {
         super(TITLE);
+        this.applicationInfo = Objects.requireNonNull(applicationInfo, "Application information must not be null.");
         // Every available size, so the platform picks the best one for each place it shows the
         // icon. The icon is the same in every theme, so theme changes leave it as it is.
         setIconImages(ApplicationIcons.load());
@@ -88,7 +99,7 @@ public final class MainFrame extends JFrame {
                 new FileChooserExportDialogs(this), exporter::export, ioExecutor,
                 content::showExportSucceeded, content::showExportFailed);
         content.setActiveScheduleListener(exportAction::refreshEnabled);
-        MainMenuBar menuBar = new MainMenuBar(exportAction,
+        MainMenuBar menuBar = new MainMenuBar(exportAction, this::showAbout,
                 theme -> chooseTheme(theme, content, Appearance::changeTheme, this::reportThemeFailure));
         setJMenuBar(menuBar);
         setMinimumSize(fitToScreen(minimumSize(menuBar)));
@@ -114,6 +125,27 @@ public final class MainFrame extends JFrame {
             return;
         }
         content.saveTheme(theme.getPreference());
+    }
+
+    /**
+     * Shows the About dialog. It is modal, so this returns once it is closed; an About request
+     * while it is open (which its modality prevents from the menu) only brings it to the front, so
+     * there is never more than one.
+     */
+    private void showAbout() {
+        if (aboutDialog != null && aboutDialog.isDisplayable()) {
+            aboutDialog.toFront();
+            return;
+        }
+        AboutDialog dialog = new AboutDialog(this, applicationInfo);
+        aboutDialog = dialog;
+        try {
+            dialog.setVisible(true);
+        } finally {
+            if (aboutDialog == dialog) {
+                aboutDialog = null;
+            }
+        }
     }
 
     private void reportThemeFailure(ThemeChangeException failure) {
