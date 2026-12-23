@@ -20,13 +20,16 @@ import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.apache.pdfbox.Loader;
@@ -492,16 +495,86 @@ class ExportFilesTest {
                     () -> assertEquals(List.of(), filesInFolder()));
         }
 
+        @Test
+        @DisplayName("On POSIX, a new document is not accessible to the group or other users")
+        void newDocumentIsPrivate() throws IOException {
+            assumePosix();
+            Path file = folder.resolve("calendar.pdf");
+            ExportFiles.write(file, false, output -> output.write(NEW_CONTENT));
+            assertAll(
+                    () -> assertArrayEquals(NEW_CONTENT, Files.readAllBytes(file)),
+                    () -> assertOwnerOnly(file));
+        }
+
+        @Test
+        @DisplayName("On POSIX, replacing a private document keeps it private")
+        void replacedPrivateDocumentStaysPrivate() throws IOException {
+            assumePosix();
+            Set<PosixFilePermission> ownerReadWrite = PosixFilePermissions.fromString("rw-------");
+            Path file = Files.write(folder.resolve("calendar.pdf"), OLD_CONTENT);
+            Files.setPosixFilePermissions(file, ownerReadWrite);
+            ExportFiles.write(file, true, output -> output.write(NEW_CONTENT));
+            Set<PosixFilePermission> after = Files.getPosixFilePermissions(file);
+            assertAll(
+                    () -> assertArrayEquals(NEW_CONTENT, Files.readAllBytes(file)),
+                    () -> assertTrue(ownerReadWrite.containsAll(after), "access did not widen: " + PosixFilePermissions.toString(after)),
+                    () -> assertEquals(List.of(file), filesInFolder()));
+        }
+
         @ParameterizedTest(name = "replace existing: {0}")
         @CsvSource({"false", "true"})
-        @DisplayName("On POSIX, the document has the permissions of any new file in the folder, not owner-only ones")
-        void ordinaryPermissions(boolean replaceExisting) throws IOException {
-            assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"), "POSIX permissions");
-            Path reference = Files.createFile(folder.resolve("reference"));
+        @DisplayName("On POSIX, the temporary file is owner-only while written and when published")
+        void temporaryFileIsPrivate(boolean replaceExisting) throws IOException {
+            assumePosix();
             Path file = replaceExisting ? existing("calendar.pdf") : folder.resolve("calendar.pdf");
-            ExportFiles.write(file, replaceExisting, output -> output.write(NEW_CONTENT));
-            assertEquals(Files.getPosixFilePermissions(reference), Files.getPosixFilePermissions(file));
+            List<String> checked = new ArrayList<>();
+            ExportFiles.write(file, replaceExisting, output -> {
+                output.write(NEW_CONTENT);
+                Path temporary = temporaryFileOf(file);
+                assertOwnerOnly(temporary);
+                checked.add("while written");
+            }, new Delegating() {
+                @Override
+                public void createLink(Path link, Path existing) throws IOException {
+                    assertArrayEquals(NEW_CONTENT, Files.readAllBytes(existing));
+                    assertOwnerOnly(existing);
+                    checked.add("before publication");
+                    super.createLink(link, existing);
+                }
+
+                @Override
+                public void replaceAtomically(Path source, Path target) throws IOException {
+                    assertArrayEquals(NEW_CONTENT, Files.readAllBytes(source));
+                    assertOwnerOnly(source);
+                    checked.add("before publication");
+                    super.replaceAtomically(source, target);
+                }
+            });
+            assertEquals(List.of("while written", "before publication"), checked);
         }
+    }
+
+    private static void assumePosix() {
+        assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"), "POSIX permissions");
+    }
+
+    /** No group or other-user permission at all, whatever the process's umask. */
+    private static void assertOwnerOnly(Path file) throws IOException {
+        Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(file);
+        Set<PosixFilePermission> shared = EnumSet.complementOf(
+                EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE));
+        shared.retainAll(permissions);
+        assertEquals(Set.of(), shared, file.getFileName() + " is " + PosixFilePermissions.toString(permissions));
+    }
+
+    /** The one hidden temporary file of a destination being written. */
+    private Path temporaryFileOf(Path file) throws IOException {
+        String prefix = "." + file.getFileName() + ".";
+        List<Path> temporary = filesInFolder().stream()
+                .filter(path -> path.getFileName().toString().startsWith(prefix) && path.toString().endsWith(".tmp"))
+                .toList();
+        assertEquals(1, temporary.size(), temporary::toString);
+        return temporary.getFirst();
     }
 
     /** The real file operations; a test overrides the one it makes fail or watches. */

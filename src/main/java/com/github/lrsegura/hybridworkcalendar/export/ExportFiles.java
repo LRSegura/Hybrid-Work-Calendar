@@ -17,7 +17,6 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -194,7 +193,9 @@ public final class ExportFiles {
             throw new FileAlreadyExistsException(file.toString(), null, "the file already exists");
         }
 
-        Path temporary = createTemporaryFile(folder, file);
+        // Hidden, and named after the destination, so that a leftover is recognizable; it is in
+        // the same folder, and so on the same file system, for a hard link or an atomic replacement.
+        Path temporary = Files.createTempFile(folder, "." + file.getFileName() + ".", ".tmp");
         try {
             writeCompletely(temporary, content);
             if (replaceExisting) {
@@ -215,24 +216,6 @@ public final class ExportFiles {
         }
         // The document is published: from here on, a failure only leaves the temporary file.
         return new Publication(file, removeAfterPublication(temporary, file, operations));
-    }
-
-    /**
-     * Creates the empty temporary file, hidden and named after the destination so that a leftover
-     * is recognizable. It is in the same folder, and so on the same file system, for a hard link
-     * or an atomic replacement. On a POSIX file system it receives the permissions any new file
-     * receives there (read and write for everyone, less the process's umask), rather than the
-     * owner-only permissions of {@link Files#createTempFile(Path, String, String,
-     * java.nio.file.attribute.FileAttribute[])} by default, because the published document is this
-     * very file.
-     */
-    private static Path createTemporaryFile(Path folder, Path file) throws IOException {
-        String prefix = "." + file.getFileName() + ".";
-        if (folder.getFileSystem().supportedFileAttributeViews().contains("posix")) {
-            return Files.createTempFile(folder, prefix, ".tmp",
-                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-rw-rw-")));
-        }
-        return Files.createTempFile(folder, prefix, ".tmp");
     }
 
     /** Writes the content and forces it to the storage device before it is published. */
