@@ -24,8 +24,9 @@ Hybrid Work Calendar shows a large monthly calendar in which every working day i
 
 The application then classifies any past or future date. An **annual view** shows the twelve
 months of a year at a glance with the same colors, and opens any of them in the monthly calendar.
-It runs entirely offline and keeps only the last applied schedule and the chosen theme in a small
-local file.
+The month or year shown can be **exported to PDF**, as a one-page A4 document ready to print or
+share. It runs entirely offline and keeps only the last applied schedule and the chosen theme in a
+small local file.
 
 It is not an appointment, attendance or HR tool: there are no holidays, vacations, exceptions,
 accounts or synchronization.
@@ -96,9 +97,14 @@ To build from source and run the JAR:
 - A graphical desktop to run the application (verified on Linux; the code uses only portable Java
   APIs, but Windows and macOS have not been tested)
 
-The only runtime dependency is [FlatLaf](https://www.formdev.com/flatlaf/) 3.8, which gives the
-interface its look; the build bundles it into the executable JAR, so running the application needs
-only a compatible Java runtime and a graphical desktop. JUnit Jupiter (JUnit BOM 6.1.3) is used for tests only.
+The runtime dependencies, all under the Apache License 2.0, are:
+
+- [FlatLaf](https://www.formdev.com/flatlaf/) 3.8, which gives the interface its look;
+- [Apache PDFBox](https://pdfbox.apache.org/) 3.0.8, which writes the PDF export, with the libraries
+  it requires: Apache PDFBox io and Apache FontBox 3.0.8, and Apache Commons Logging 1.4.0.
+
+The build bundles them into the executable JAR, so running the application needs only a compatible
+Java runtime and a graphical desktop. JUnit Jupiter (JUnit BOM 6.1.3) is used for tests only.
 
 To use the application without Java or Maven, download the Debian package or the portable Linux
 archive instead; see [Download and install](#download-and-install).
@@ -111,7 +117,7 @@ mvn clean verify
 
 This compiles the code, runs all automated tests and builds
 `target/hybrid-work-calendar-0.2.0-SNAPSHOT.jar`, a self-contained executable JAR that includes
-FlatLaf (the Maven Shade plugin also leaves the JAR without dependencies as
+FlatLaf, PDFBox and their licenses (the Maven Shade plugin also leaves the JAR without dependencies as
 `target/original-hybrid-work-calendar-0.2.0-SNAPSHOT.jar`). Once Maven has downloaded the
 dependencies, later builds also work offline (`mvn -o clean verify`). The build fails early with a
 clear message if it is not run on JDK 25 or newer. Tests run headless (`java.awt.headless=true`), never open windows,
@@ -134,10 +140,12 @@ After building:
 java -jar target/hybrid-work-calendar-0.2.0-SNAPSHOT.jar
 ```
 
-or, from the compiled classes, with FlatLaf from the local Maven repository:
+or, from the compiled classes, with the dependencies from the local Maven repository:
 
 ```bash
-java -cp target/classes:$HOME/.m2/repository/com/formdev/flatlaf/3.8/flatlaf-3.8.jar com.github.lrsegura.hybridworkcalendar.Main
+repo="$HOME/.m2/repository"
+java -cp "target/classes:$repo/com/formdev/flatlaf/3.8/flatlaf-3.8.jar:$repo/org/apache/pdfbox/pdfbox/3.0.8/pdfbox-3.0.8.jar:$repo/org/apache/pdfbox/pdfbox-io/3.0.8/pdfbox-io-3.0.8.jar:$repo/org/apache/pdfbox/fontbox/3.0.8/fontbox-3.0.8.jar:$repo/commons-logging/commons-logging/1.4.0/commons-logging-1.4.0.jar" \
+  com.github.lrsegura.hybridworkcalendar.Main
 ```
 
 (on Windows, separate the classpath entries with `;` instead of `:`).
@@ -169,7 +177,7 @@ Hybrid Work Calendar can be packaged as a native Linux application with the JDK'
 `packaging/linux/` build:
 
 - a **native application image**: a folder with a native launcher, a private Java runtime, the
-  executable JAR (FlatLaf included), the icon and the launcher configuration, which runs without
+  executable JAR (FlatLaf and PDFBox included), the icon and the launcher configuration, which runs without
   installation;
 - a **Debian package** (`.deb`) that installs that application under
   `/opt/hybrid-work-calendar` and adds it to the desktop menu.
@@ -550,6 +558,47 @@ fonts or scaling, the months scroll vertically (and fewer fit side by side if ne
 the year shown and the scroll position are not saved: the application always starts in the monthly
 view of the current month.
 
+### Export to PDF
+
+**File → Export to PDF...** (or `Ctrl+E`; with the keyboard, Alt+F then E) saves what the calendar
+shows as a one-page PDF document:
+
+- in the **Monthly** view, the month shown, with every date labeled `Remote`, `On-site` or
+  `Non-working day`;
+- in the **Annual** view, the twelve months of the year shown, four by three, with `R` or `O` next
+  to every working day, whatever part of the year is scrolled into view.
+
+The document is an A4 landscape page with white background and the light colors, whatever the
+theme. It names the period, describes the active schedule and its reference (for example
+`Weekly cycle: 3 remote weeks + 1 on-site week, repeating` and `Reference: week starting Sunday
+2027-01-03, the first on-site week of the cycle`), and has a legend. Its text is real, selectable
+text, and the labels and letters keep it readable when printed in black and white. Neighboring
+months' days are left blank, and today is not marked.
+
+- Export is available once a schedule is active: after **Generate**, or at start with a saved
+  schedule. Without one, the menu item is disabled. It always exports the **active** schedule:
+  changes not yet applied with **Generate** are never exported.
+- The save dialog suggests `hybrid-work-calendar-2027-01.pdf` for January 2027 or
+  `hybrid-work-calendar-2027.pdf` for 2027. A name without an extension gets `.pdf`; a name with
+  another extension, such as `.txt`, is refused so that you can correct it.
+- Choosing an existing file asks whether to **Replace** it; the default is **Cancel**, which lets
+  you pick another name. Cancelling the save dialog does nothing.
+- The document is written in the background; the message below the settings says where it was
+  saved, or why it could not be saved. The file appears under its name only once complete: if
+  saving fails, no partial file is left behind and a replaced document stays as it was, so you
+  can simply try again.
+- A new file is created as a hard link to the finished document, which most Linux, macOS and
+  Windows drives support. Drives formatted as FAT or exFAT, such as many USB sticks and memory
+  cards, and some network shares, do not: exporting a new file there fails with "this folder's
+  file system cannot create the file safely" and saves nothing. Export to another folder and copy
+  the file there instead.
+- The document is written first to a hidden file named after it, such as
+  `.hybrid-work-calendar-2027-01.pdf.1234.tmp`, which is removed afterwards. If that removal fails
+  after the document is saved, the message still reports the export and names the hidden file,
+  which you can delete.
+- Exporting changes nothing in the application and saves nothing in the configuration file; the
+  last folder used is remembered only until the application closes. Exporting works offline.
+
 ### Themes
 
 The application has two themes, **Light** and **Dark**, chosen in **View → Appearance** (with the
@@ -634,7 +683,8 @@ The last applied schedule and the chosen theme are stored locally in a Java prop
 | Windows | `%USERPROFILE%\.hybrid-work-calendar\config.properties` |
 
 The location is derived from the Java `user.home` property. No other data is stored (no window
-size, visited month, history or personal data), and nothing is sent over the network.
+size, visited month, export folder, history or personal data), and nothing is sent over the network.
+Exported PDF documents are written only where you choose to save them.
 
 With an active weekly cycle and the Dark theme:
 
@@ -741,7 +791,14 @@ src/main/java/com/github/lrsegura/hybridworkcalendar/
 ├── domain/      Schedule types, date classification and month dates, without Swing or file I/O
 ├── config/      The configuration file (ApplicationConfigStore) and the saved theme
 │                (ThemePreference), without Swing
-└── ui/          Swing window, monthly calendar grid, annual overview, controls and the FlatLaf appearance
+├── export/      The PDF document of a month or a year (PdfCalendarExporter, with Apache PDFBox)
+│                and its safe writing (ExportFiles), without Swing
+└── ui/          Swing window, monthly calendar grid, annual overview, controls, the PDF export
+                 action and dialogs, and the FlatLaf appearance
+
+src/main/resources/META-INF/
+├── NOTICE       Licenses of this project and of every bundled library
+└── licenses/    License and notice files of PDFBox, PDFBox io, FontBox and Commons Logging
 
 src/main/resources/com/github/lrsegura/hybridworkcalendar/ui/
 ├── icons/                   The application icon (see Application icon below)
@@ -755,7 +812,7 @@ The look of the application lives in these theme files, which FlatLaf loads on t
 defaults; the two color files define the same keys, and the Java code only refers to those keys and
 to the style classes. In `ui/`, `Appearance` installs and changes the theme (it never reads or
 writes files), `ApplicationTheme` links each saved `ThemePreference` to its FlatLaf look and feel,
-and `MainMenuBar` holds the View → Appearance menu. The theme files are unrelated to the user
+and `MainMenuBar` holds the File → Export to PDF... and View → Appearance menus. The theme files are unrelated to the user
 configuration file.
 
 [`CHANGELOG.md`](CHANGELOG.md) lists the changes of every version. [`SPECIFICATION.md`](SPECIFICATION.md) describes the requirements, current architecture, and completed development phases; [`AGENTS.md`](AGENTS.md) defines the development conventions and constraints. All three project documents are maintained in English.
@@ -820,8 +877,18 @@ MIT — see [LICENSE](LICENSE).
 
 ### Third-party software
 
-The executable JAR bundles [FlatLaf](https://github.com/JFormDesigner/FlatLaf)
-(Copyright FormDev Software), licensed under the
-[Apache License, Version 2.0](https://www.apache.org/licenses/LICENSE-2.0). The JAR keeps its license
-as `META-INF/LICENSE`, the license of this project as `META-INF/LICENSE-hybrid-work-calendar.txt`, and
-a `META-INF/NOTICE` that describes both.
+The executable JAR bundles these libraries, each licensed under the
+[Apache License, Version 2.0](https://www.apache.org/licenses/LICENSE-2.0):
+
+- [FlatLaf](https://github.com/JFormDesigner/FlatLaf) (Copyright FormDev Software);
+- [Apache PDFBox](https://pdfbox.apache.org/), Apache PDFBox io and Apache FontBox, and
+  [Apache Commons Logging](https://commons.apache.org/proper/commons-logging/)
+  (Copyright The Apache Software Foundation). PDFBox and FontBox include third-party material, such
+  as the Adobe Glyph List, Unicode data and the Liberation Sans font, under the terms given in their
+  license files.
+
+The JAR keeps FlatLaf's license as `META-INF/LICENSE`, the license of this project as
+`META-INF/LICENSE-hybrid-work-calendar.txt`, the unchanged license and notice files of the other
+libraries in `META-INF/licenses/<library>/`, and a `META-INF/NOTICE` that describes them all.
+After updating one of these libraries, copy its new license and notice files into
+`src/main/resources/META-INF/licenses/`; `ThirdPartyLicensesTest` fails until they match.

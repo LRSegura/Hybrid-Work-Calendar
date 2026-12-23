@@ -44,7 +44,8 @@ listed() {
     grep -F -x -q -- "$2" "$1"
 }
 
-# Checks that a JAR is the executable JAR of this version, with FlatLaf and the icons.
+# Checks that a JAR is the executable JAR of this version, with FlatLaf, PDFBox, their licenses and
+# the icons.
 check_jar() {
     local file="$1" name="$2" listing="$work_dir/$2.list"
     unzip -Z1 "$file" > "$listing"
@@ -52,6 +53,13 @@ check_jar() {
         grep -F -x -q -- "Main-Class: $MAIN_CLASS" <(unzip -p "$file" META-INF/MANIFEST.MF | tr -d '\r')
     check "$name: contains the application" listed "$listing" "${MAIN_CLASS//.//}.class"
     check "$name: bundles FlatLaf" listed "$listing" "com/formdev/flatlaf/FlatLaf.class"
+    check "$name: bundles Apache PDFBox" listed "$listing" "org/apache/pdfbox/pdmodel/PDDocument.class"
+    local license
+    for license in pdfbox/LICENSE.txt pdfbox/NOTICE.txt pdfbox-io/LICENSE.txt pdfbox-io/NOTICE.txt \
+        fontbox/LICENSE.txt fontbox/NOTICE.txt commons-logging/LICENSE.txt commons-logging/NOTICE.txt; do
+        check "$name: includes META-INF/licenses/$license" listed "$listing" "META-INF/licenses/$license"
+    done
+    check "$name: has no module descriptor" bash -c '! grep -E -q "(^|/)module-info\.class$" "$1"' _ "$listing"
     check "$name: contains the application icon" \
         listed "$listing" "com/github/lrsegura/hybridworkcalendar/ui/icons/app-icon-512.png"
     check "$name: was built as version $version" grep -F -x -q -- "version=$version" \

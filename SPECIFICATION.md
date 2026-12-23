@@ -26,6 +26,7 @@ After the 0.1.0 release, the user requested a second schedule type (RF-11): a si
 - Allow selection of an entire calendar week as the start of the on-site block.
 - As of RF-11, alternatively apply one on-site day every four weeks, chosen as a weekday of the selected week.
 - As of RF-12, also view the twelve months of a year at a glance, with the same active schedule, and open any month from it.
+- As of RF-13, export the month or year shown, with the active schedule, as a one-page A4 landscape PDF document.
 - Restore the last applied cycle when the application restarts (and, as of RF-10, the last saved theme).
 - Calculate the work mode for any date before or after the reference.
 - Visually distinguish remote and on-site weeks using colors and a legend.
@@ -38,7 +39,7 @@ After the 0.1.0 release, the user requested a second schedule type (RF-11): a si
 - Users, authentication, backend, REST APIs, cloud services, or synchronization.
 - Integration with Google Calendar, Outlook, or other calendars.
 - Vacations, holidays, leave, absences, exceptional changes, or different patterns for historical periods.
-- Export to PDF, CSV, or ICS, annual view, notifications, and advanced theme customization. (The user subsequently requested an annual view, see RF-12 and 11.18; the other items remain out of scope.)
+- Export to PDF, CSV, or ICS, annual view, notifications, and advanced theme customization. (The user subsequently requested an annual view, see RF-12 and 11.18, and PDF export of the month or year shown, see RF-13 and 11.19; CSV and ICS export, printing, and the other items remain out of scope.)
 - Native installers and package publication for each operating system. (The user subsequently requested a Debian package for Linux, see 11.13, and automated release publication on GitHub Releases, see 11.14. Windows and macOS installers remain out of scope.)
 
 These features may be considered later but must not be implemented as part of the MVP without an explicit request.
@@ -263,6 +264,46 @@ In Annual, the title shows only the year (for example `2027`) and the arrows and
 - Theme changes refresh both views (the hidden one included) without changing the view, period, scroll position, selection, controls, or active schedule.
 - Nothing about the annual view is persisted: the view, cursor, and scroll position are session-only. The file format (`schemaVersion=2`, version 1 compatibility), path, and saving rules are unchanged (RF-08).
 
+### RF-13. PDF export
+
+Requirement added after the 0.1.0 release at the user's explicit request. It supersedes the exclusion of PDF export from the MVP (section 2.2) and authorizes Apache PDFBox for it (section 7.1). It does not add printing, CSV, ICS, or any other export.
+
+**Action.**
+
+- A `File` menu (mnemonic `Alt+F`), placed before `View`, holds `Export to PDF...` (mnemonic `E`, accelerator `Ctrl+E`, or the platform's menu shortcut key), with the description `Save the month or year shown, with the active cycle, as a PDF document` as its accessible description.
+- The action is enabled only while a schedule is active (restored at startup or applied by a successful `Generate`) and no export is in progress; a successful `Reset` disables it. The action checks both conditions again when it runs, so a stale menu item or accelerator never opens a dialog or writes a file.
+
+**What is exported.**
+
+- `Monthly` exports the month shown; `Annual` exports the twelve months of the year shown, whatever its scroll position.
+- The period and the active `WorkSchedule` are captured on the EDT when the action starts, before the save dialog opens. Pending controls (schedule type, spinners, on-site day, selected week) are never exported, not even while a `Generate` is saving: until it succeeds, the previous active schedule is exported. Navigation, a new active schedule, or a `Reset` after the capture do not change that export.
+- Exporting changes nothing else: no setting, view, period, scroll position, selection, theme, or configuration file entry. No export folder, file name, or history is saved; the last folder is remembered for the session only.
+
+**Save dialog and file names.**
+
+- A standard save dialog titled `Export calendar to PDF`, with a `PDF documents (*.pdf)` filter, suggests `hybrid-work-calendar-2027-01.pdf` for a month and `hybrid-work-calendar-2027.pdf` for a year (zero-padded month, independent of the locale).
+- Cancelling it does nothing. A name without an extension receives `.pdf`; `.pdf` in any letter case is kept; another extension (`notes.txt`) is refused with an explanation and the dialog opens again, rather than writing a PDF under a misleading name.
+- An existing file is replaced only after an explicit `Replace` confirmation (`Cancel` is the default); refusing reopens the dialog. A missing folder or a folder chosen as the file is explained and the dialog opens again; folders are never created.
+
+**Document.**
+
+- One A4 landscape page (841.89 × 595.28 points) with 10 mm margins, white background, and the Light print palette whatever the installed theme: green remote, orange on-site, and gray non-working days. Vector shapes and real, selectable text in the standard Helvetica fonts (not embedded); no screen capture or image. The metadata hold only the title (`Hybrid Work Calendar - January 2027` or `Hybrid Work Calendar - 2027`) and the creator `Hybrid Work Calendar`: no author, date, or personal data. There is no today marker.
+- Header: the period title (`January 2027` or `2027`), the application name, and two lines describing the active schedule and its reference, for example `Weekly cycle: 3 remote weeks + 1 on-site week, repeating` and `Reference: week starting Sunday 2027-01-03, the first on-site week of the cycle`, or `One on-site day every 4 weeks: Wednesday; every other working day is remote` and `Reference: on-site on Wednesday 2026-12-02 (week starting Sunday 2026-11-29), then every 28 days`.
+- Monthly: `Sunday` to `Saturday` headings and six rows of seven cells from `CalendarMonth`. Each date shows its number and the label `Remote`, `On-site` (bold), or `Non-working day`; adjacent-month slots are blank. Legend: `Remote`, `On-site`, `Non-working day (Saturday and Sunday)`.
+- Annual: the twelve months, four columns by three rows in reading order, each with its name, `Su`–`Sa` headings, and a six-by-seven grid in which only its own dates appear (365 or 366 in all). Working days carry the mark `R` or `O` next to the number; weekends carry none. Legend: `Remote (R)`, `On-site (O)`, `Non-working day (Saturday and Sunday)`.
+- Classification comes only from `WorkSchedule`; Saturdays and Sundays are always printed as non-working days. The text labels and marks keep the document unambiguous in grayscale.
+
+**Execution and file safety.**
+
+- The document is generated and written off the EDT, on the single executor that serializes the configuration file operations; one export at a time. The outcome is shown on the status line: `Exported January 2027 to <file>.` or `Could not export January 2027 (<reason>). No document was saved.`, never as success after a failure. Closing the window lets a queued export finish.
+- The document is written completely to a hidden temporary file in the destination folder, flushed to disk, and closed before publication, which is a single file system operation, so the destination never holds an incomplete document:
+  - A new file is published as a hard link to the temporary file (`Files.createLink`), which fails if a file with that name exists, so a file another program creates meanwhile is never overwritten. File systems without hard links (for example FAT, exFAT, and some network shares) cannot publish a new file this way: the export fails with `this folder's file system cannot create the file safely` and the file system's own reason, and nothing is saved. There is no fallback to a copy, which would expose a partial file, or to a move without replacement, which some file systems may perform by replacing.
+  - A confirmed replacement uses an atomic move with replacement; if the file system cannot do that, the export fails and the existing document is left intact.
+- On a failure of generation or publication, the temporary file is removed (a removal failure is attached to the original error, not reported instead of it), nothing is published, and an existing document is left intact; the user may retry.
+- Once the document is published, the export has succeeded. If its temporary file then cannot be removed, the status line still reports the export, followed by `Its temporary file <file> could not be removed (<reason>); you can delete it.`; the failure is logged, and the published document is never deleted. It is never reported as `No document was saved`.
+- On POSIX file systems the temporary file is created readable and writable by its owner only (the default of `Files.createTempFile`), and the published document, which is that file, keeps those permissions: exporting, and replacing a private document in particular, never widens access to a document. A document that was readable by others before a confirmed replacement becomes owner-only; earlier permissions are not copied.
+- The export makes no network connection and does not read or scan the system's fonts.
+
 ## 5. Business rules and algorithm
 
 ### 5.1. Principles
@@ -445,7 +486,9 @@ The cell must determine whether it belongs to the visible month by comparing `Ye
 - Maven 3.9.0 or newer with standard structure, JAR packaging, and `maven.compiler.release=25`.
 - Public repository under the MIT license; retain `LICENSE` and include its metadata in the POM.
 - JUnit Jupiter as a test-only dependency (JUnit BOM 6.1.3); Maven Surefire runs the Java tests headlessly.
-- FlatLaf (`com.formdev:flatlaf`, version 3.8, Apache 2.0) as the only runtime dependency, with FlatLaf Light and FlatLaf Dark themes (RF-09), by the user's explicit decision after the MVP. It is included in a self-contained executable JAR using Maven Shade. Do not introduce other external runtime dependencies.
+- FlatLaf (`com.formdev:flatlaf`, version 3.8, Apache 2.0) for the FlatLaf Light and FlatLaf Dark themes (RF-09), by the user's explicit decision after the MVP.
+- Apache PDFBox (`org.apache.pdfbox:pdfbox`, version 3.0.8, Apache 2.0) for PDF export (RF-13), with the dependencies it requires at runtime: `pdfbox-io` and `fontbox` 3.0.8 and `commons-logging` 1.4.0, all Apache 2.0. Authorized by the user for RF-13 only.
+- Both are included in a self-contained executable JAR using Maven Shade, with their license and notice files. Do not introduce other external runtime dependencies.
 - No Spring, Quarkus, ORM, external dependency injection, or distributed architecture.
 - A small monolithic desktop application, modularized by packages.
 
@@ -486,7 +529,9 @@ hybrid-work-calendar/
 └── src/
     ├── main/
     │   ├── resources/
-    │   │   ├── META-INF/NOTICE
+    │   │   ├── META-INF/
+    │   │   │   ├── NOTICE
+    │   │   │   └── licenses/{pdfbox,pdfbox-io,fontbox,commons-logging}/{LICENSE,NOTICE}.txt
     │   │   └── com/github/lrsegura/hybridworkcalendar/ui/
     │   │       ├── icons/
     │   │       │   ├── app-icon.svg
@@ -508,6 +553,17 @@ hybrid-work-calendar/
     │           │   ├── ApplicationConfigStore.java
     │           │   ├── ConfigLoadResult.java
     │           │   └── ThemePreference.java
+    │           ├── export/
+    │           │   ├── CalendarExportRequest.java
+    │           │   ├── ExportScope.java
+    │           │   ├── PdfCalendarExporter.java
+    │           │   ├── ExportFiles.java
+    │           │   ├── PrintedMonth.java
+    │           │   ├── ScheduleDescription.java
+    │           │   ├── CalendarPages.java
+    │           │   ├── PdfCanvas.java
+    │           │   ├── PdfStyle.java
+    │           │   └── BundledFontMapper.java
     │           └── ui/
     │               ├── Appearance.java
     │               ├── ApplicationTheme.java
@@ -521,6 +577,8 @@ hybrid-work-calendar/
     │               ├── AnnualCalendarPanel.java
     │               ├── CompactMonthPanel.java
     │               ├── CompactDayCell.java
+    │               ├── PdfExportAction.java
+    │               ├── FileChooserExportDialogs.java
     │               ├── CalendarStyle.java
     │               ├── ChevronIcon.java
     │               ├── IndicatorIcon.java
@@ -530,11 +588,18 @@ hybrid-work-calendar/
     └── test/
         └── java/
             └── com/github/lrsegura/hybridworkcalendar/
+                ├── ThirdPartyLicensesTest.java
                 ├── domain/
                 │   ├── WorkScheduleTest.java
                 │   └── CalendarMonthTest.java
                 ├── config/
                 │   └── ApplicationConfigStoreTest.java
+                ├── export/
+                │   ├── CalendarExportRequestTest.java
+                │   ├── PrintedMonthTest.java
+                │   ├── ExportFilesTest.java
+                │   ├── PdfCalendarExporterTest.java
+                │   └── PdfWords.java
                 └── ui/
                     ├── AnnualCalendarPanelTest.java
                     ├── AppearancePreferenceTest.java
@@ -544,10 +609,13 @@ hybrid-work-calendar/
                     ├── CalendarPanelInteractionTest.java
                     ├── FlatLafExtension.java
                     ├── MainPanelTest.java
+                    ├── MainPanelExportTest.java
                     ├── ManualExecutor.java
                     ├── MainPanelLayoutTest.java
                     ├── MainMenuBarTest.java
                     ├── MainPanelPersistenceTest.java
+                    ├── PdfExportActionTest.java
+                    ├── ScriptedExportDialogs.java
                     ├── SwingTestSupport.java
                     ├── ThemeContrastTest.java
                     ├── ThemeSwitchTest.java
@@ -555,7 +623,7 @@ hybrid-work-calendar/
                     └── WrapLayoutTest.java
 ```
 
-Classes in `ui` other than `Appearance`, `MainFrame`, `MainPanel`, and `CalendarPanel` are presentation helpers and are declared with package visibility.
+Classes in `ui` other than `Appearance`, `MainFrame`, `MainPanel`, and `CalendarPanel` are presentation helpers and are declared with package visibility. In `export`, only `CalendarExportRequest`, `ExportScope`, `PdfCalendarExporter`, and `ExportFiles` are public; the page layout classes are package-private. `export` depends on `domain` and PDFBox, never on Swing, `ui`, or `config`, and only `export` uses PDFBox.
 
 `Appearance` registers resources from `ui/theme` as a source of FlatLaf defaults and installs the saved theme on the EDT before creating the window, falling back to Light if needed; it is the only class that installs a look and feel. `FlatLaf.properties` contains radii, sizes, typography, and style classes shared by all themes; `FlatLightLaf.properties` and `FlatDarkLaf.properties` define the same `HybridWorkCalendar.*` keys with each theme's colors. `ApplicationTheme` enumerates the themes. `CalendarStyle` retains only the keys, reads values through `UIManager` when needed, and does not store colors in static fields. These resources are independent of the user's configuration file.
 
@@ -578,13 +646,19 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | `ApplicationTheme` | Enum with `LIGHT` and `DARK`, their display name, FlatLaf look and feel, and `ThemePreference`. |
 | `ApplicationIcons` | Loads the application icon from PNGs in `ui/icons` in all sizes, skipping missing or unreadable files with a warning. Does not generate or transform images. |
 | `MainFrame` | Main window (title, icon, size, closing behavior, and menu bar); contains `MainPanel` and connects the menu to `Appearance` and theme saving. |
-| `MainMenuBar` | `View → Appearance → Light/Dark` menu bar, synchronized with the installed theme. |
+| `MainMenuBar` | `File → Export to PDF...` and `View → Appearance → Light/Dark` menu bar, synchronized with the installed theme. |
 | `MainPanel` | Window content: controls (shown according to the schedule type), input validation, construction of the candidate schedule, coordination of pending, active, and persisted states (cycle and theme), the view selector, and navigation with a single cursor for both views. Separated from `MainFrame` so this coordination can be tested without a graphical environment. |
 | `CalendarPanel` | Display 42 cells, manage row hover and selection, and notify the chosen reference without duplicating the work-cycle algorithm. |
 | `CalendarView` | Enum with `MONTHLY` and `ANNUAL`: the calendar shown in the central area, for the session only (RF-12). |
 | `AnnualCalendarPanel` | Annual overview: shows the twelve months of a year for a given current date and active schedule, lays them out and scrolls them, and reports only the month the user opens. Reads and writes no file and keeps no schedule of its own. |
 | `CompactMonthPanel` | One miniature month: heading button, weekday headings, and 42 slots from `CalendarMonth`; adjacent-month slots are placeholders. Work modes come from `WorkSchedule`. |
 | `CompactDayCell` | One compact slot: day number on the work-mode color with today's outline, description as tooltip and accessible name, or an empty placeholder. Not focusable. |
+| `PdfExportAction` | `Export to PDF...` action (RF-13): enabled with an active schedule and no export in progress; captures the request, runs the save dialog loop (extension, folder, and replacement checks), queues one export on the shared executor, and reports the outcome on the EDT. Dialogs and the exporter are injected. |
+| `FileChooserExportDialogs` | The Swing dialogs of the export: `JFileChooser` save dialog, replacement confirmation, and problem messages; remembers the last folder for the session. |
+| `CalendarExportRequest` | Immutable export request: scope (`ExportScope.MONTH` or `YEAR`), period, and the captured active `WorkSchedule`; English period title and default file name. |
+| `PdfCalendarExporter` | Writes the one-page A4 landscape document of a request with PDFBox, to a stream or, through `ExportFiles`, to a file. No Swing, no configuration access. |
+| `ExportFiles` | PDF file name rule and safe publication: complete temporary file in the destination folder, a hard link for a new file (never overwriting a file that appeared meanwhile, and refused on file systems without hard links) or an atomic move for a confirmed replacement, cleanup on failure, and a cleanup failure after publication reported in the `Publication` result rather than as a failed export. File system operations are replaceable in tests only. |
+| `PrintedMonth` / `CalendarPages` | The 42 printed slots of a month (blank, non-working, remote, on-site) from `CalendarMonth` and `WorkSchedule`, and their monthly and annual page layout. |
 | `ApplicationConfigStore` | Read (schema versions 1 and 2), validate, and save the cycle of either type and the theme using a properties file; solely responsible for writing it; injectable path. Does not depend on Swing. |
 | `ConfigLoadResult` | Immutable load result: file created, no cycle, cycle restored, invalid or inaccessible file, with the corresponding warning, and the saved theme with its possible warning. |
 | `ThemePreference` | `LIGHT`/`DARK` enum for the saved theme, without Swing or FlatLaf dependencies. |
@@ -649,6 +723,9 @@ CompactMonthPanel -- classification --> WorkSchedule
 Main -- one-time startup load --> ApplicationConfigStore
 Main -- saved theme --> Appearance (before creating the window)
 Main -- loaded configuration --> MainFrame / MainPanel
+MainPanel -- period shown + active schedule --> PdfExportAction (CalendarExportRequest, captured on the EDT)
+PdfExportAction -- request + chosen file (background) --> PdfCalendarExporter --> ExportFiles (user's file)
+PdfCalendarExporter -- classification --> WorkSchedule (via PrintedMonth)
 ```
 
 - Separate pending state (schedule type, spinners, on-site day, `selectedWeekStart`), active state (`WorkSchedule`), presentation state (`visibleMonth`, the navigation cursor shared by both views, the `CalendarView`, `hoveredWeekStart`, and the annual scroll position, none of them saved), and persisted state (last valid cycle).
@@ -674,7 +751,7 @@ public static void main(String[] args) {
 }
 ```
 
-All mutations of Swing components must occur on the EDT. Calculating 42 dates is lightweight and can be performed directly in event handlers. The calculation does not require `SwingWorker`; file reading and writing must run off the EDT. The implementation loads configuration on the main thread at startup, then uses a single-thread executor owned by `MainFrame` for file operations and updates the UI on the EDT. Closing the window lets queued saves finish.
+All mutations of Swing components must occur on the EDT. Calculating 42 dates is lightweight and can be performed directly in event handlers. The calculation does not require `SwingWorker`; file reading and writing must run off the EDT. The implementation loads configuration on the main thread at startup, then uses a single-thread executor owned by `MainFrame` for file operations, configuration saves and PDF exports (RF-13) alike, and updates the UI on the EDT. Closing the window lets queued saves and exports finish.
 
 ## 8. Non-functional requirements
 
@@ -687,7 +764,7 @@ All mutations of Swing components must occur on the EDT. Calculating 42 dates is
 | RNF-05 | Separate domain logic and the graphical UI to allow testing without a graphical environment. |
 | RNF-06 | Use English class, method, variable, and package names; all user-visible text must be in English (including month and day names, tooltips, messages, and dialogs; use `Locale.ENGLISH` where appropriate). |
 | RNF-07 | Keep dates as `LocalDate` or `YearMonth`, not strings or timestamps, for cycle calculation. |
-| RNF-08 | Persist only the valid cycle and theme (RF-10) in the local file defined in RF-08; do not send data outside the application. |
+| RNF-08 | Persist only the valid cycle and theme (RF-10) in the local file defined in RF-08; do not send data outside the application. A PDF document (RF-13) is written only where and when the user chooses. |
 | RNF-09 | Maintain readable contrast, keyboard navigation, and standard Swing controls whenever possible. In both themes, text maintains at least 4.5:1 contrast against its actual backgrounds (including translucent hover and selection overlays), and essential outlines and indicators, as well as muted text for days in adjacent months, maintain at least 3:1. |
 | RNF-10 | Provide reproducible build, test, and execution instructions in `README.md`. |
 
@@ -767,6 +844,7 @@ Use temporary directories (JUnit `@TempDir`), never the actual home directory.
 - Test invalid spinners, generation without selection, and file errors; verify that they do not change the previous cycle.
 - Resize/maximize; test `Today`, `Reset`, and restart after generating and after resetting.
 - Annual view (RF-12): with an isolated configuration, switch to `Annual` and check twelve legible months and the weekday columns; compare 3×1, 2×2, and Wednesday every 4 weeks from the week of November 29, 2026 (December 2 and 30; January 27, 2027) with the monthly view; previous/next year, `Today` in both views, opening months with the mouse and the keyboard, focus after opening; pending edits, `Generate` from Annual, `Reset`, restart; Light↔Dark in both views; initial, minimum, and maximized sizes and 100–200% scales, with scrolling where needed and nothing clipped.
+- PDF export (RF-13): with an isolated configuration, `File → Export to PDF...` and `Ctrl+E` are unavailable without a cycle and available after `Generate` or restart; export January 2027 (3×1 from the week of January 3) in Monthly and 2027 in Annual and compare them with the views; export 2024 and the Wednesday every four weeks example; open the files in a PDF reader at 100% and fit-to-page, and in grayscale; navigate, scroll, edit settings without applying, and switch themes before exporting; cancel, other extensions, paths with spaces, refuse and confirm replacement, an unwritable folder and retry; from the JAR and the application image.
 - Themes (RF-09): start in `Light`; switch to `Dark` and back several times; menu checkmarks; switch while viewing another month, with pending settings and a visible error; today and selected week overlapping; colors and legend; menus, tooltips, dialogs, and focus; initial, minimum, and maximized sizes; 100%, 125%, 150%, and 200% scales when available; `Generate` and `Reset` in both themes; execution from the JAR.
 
 Run the full automated Maven suite in CI/headless environments, including headless Swing component tests; record pending manual visual verifications when no graphical environment is available.
@@ -780,6 +858,19 @@ Run the full automated Maven suite in CI/headless environments, including headle
 - Preserve cycle (of either type), selection, month, focused week, schedule type, on-site day, spinners (including uncommitted text), message and severity, ongoing operations, and buttons; no cycle changes or duplicate listeners. As of RF-10, only the theme preference is written. `Reset` does not change the theme. An operation that finishes after a change uses the active theme.
 - A simulated installation failure restores the previous theme, its menu option, and state.
 - Annual view (RF-12): compact cells, outlines, headings, and weekday names take the installed theme, also when the annual view was hidden during the change; the view, year, scroll position, and legend are kept; geometry is identical in both themes.
+
+### 9.6. PDF export tests (RF-13)
+
+Generated documents are opened with PDFBox and inspected: page count and size, extracted text with its font size and position, and the colors of the rendered page. Expected classifications come from worked examples and from `WorkSchedule`, not from the renderer. Files are written to `@TempDir`; dialogs are scripted and the export executor is run by the test.
+
+| ID | Scenario | Expected result |
+| --- | --- | --- |
+| T46 | Requests and file names for months and years, nulls, another default locale | Period title, zero-padded default names, equality; null period or schedule rejected. |
+| T47 | Monthly and annual documents for 3×1, 2×2, 1×1, 5×3, 52×52, and the single-day schedule on each weekday, months and years before and after the reference | One A4 landscape page; title, schedule lines, headings, and legend as real text; each date once under its weekday and in its week (365/366 in a year, February 29); label or mark equal to `WorkSchedule`, weekends non-working; monthly and annual agree; worked examples of RF-13; text inside the margins and never overlapping; work colors behind dates, blank slots white; metadata only title and creator; PDFBox's font mapper does not scan system fonts. |
+| T48 | File names and writing | `.pdf` appended or kept, other extensions refused; new file, refused and confirmed replacement, a file created meanwhile kept, generation and unexpected failures, missing folder, folder chosen as file, unwritable folder and retry: existing documents intact and no temporary file left. With simulated file operations: a new file appears only as a link to the complete temporary file, a replacement is one atomic move of it, a file created just before publication is kept, failed publication and replacement, hard links unsupported or refused (no copy or move fallback), permission denied, a cleanup failure after publication (success, document kept, leftover reported), and cleanup failing after a failed publication (original error with the cleanup failure attached); on POSIX, owner-only temporary file while written and before publication, owner-only new documents, and a private (0600) document still private after a confirmed replacement. |
+| T49 | Export action | Enabled only with an active schedule; mnemonic and `Ctrl+E`; cancel, other extension, missing folder, folder, refused and confirmed replacement; capture before the dialog; one export at a time under repeated commands; `Reset` during an export; failure then retry; a file system that cannot publish safely; a temporary file left after publication reported as success with a warning, never `No document was saved`; unexpected error; work done off the EDT. |
+| T50 | Window content | Restored cycle exportable; `Generate` enables and `Reset` in Annual disables export; month and year shown after navigation and opening a month; pending edits ignored, also during a save; failed `Generate` or `Reset`; full export leaves the configuration bytes, timestamp, view, period, selection, and controls unchanged; failure on the status line and retry; same page in both themes. |
+| T51 | Third-party licenses | The license and notice copies in `META-INF/licenses/` equal those in the dependency JARs; `META-INF/NOTICE` names every bundled library. |
 
 ## 10. MVP acceptance criteria
 
@@ -812,6 +903,17 @@ Acceptance criteria for RF-12 (post-MVP, version 0.2.0 development; see 11.18):
 - [x] Active and pending settings stay separate; `Generate`, `Reset`, and theme persistence keep their guarantees.
 - [x] No file format or schema change; the view, year, cursor, scroll position, and drafts are not saved.
 - [x] Both themes and the initial and constrained sizes remain usable in automated layout checks, without clipped or overlapping content.
+- [ ] Manual graphical verification (section 9.4) in a desktop session.
+
+Acceptance criteria for RF-13 (post-MVP, version 0.2.0 development; see 11.19):
+
+- [x] `File → Export to PDF...` and `Ctrl+E` are accessible, and enabled only with an active schedule and no export in progress.
+- [x] Monthly exports the month shown and Annual the twelve months of the year shown, each as one A4 landscape page, for both schedule types, with correct dates and classifications from `WorkSchedule` and neutral weekends.
+- [x] The document is print-friendly real text and vector shapes, with the schedule, its reference, labels or marks, and a legend, independent of the theme.
+- [x] Naming, cancel, extension checks, explicit replacement, and failure cleanup never lose an existing document; outputs open in PDF readers.
+- [x] Only the active schedule captured at the start is exported; exporting changes no state or configuration file.
+- [x] Generation is off the EDT, one export at a time, with outcomes reported on the EDT.
+- [x] PDFBox 3.0.8 with only its required runtime dependencies; the executable JAR includes their licenses and notices, FlatLaf, and the MIT license.
 - [ ] Manual graphical verification (section 9.4) in a desktop session.
 
 ## 11. Incremental development plan
@@ -1144,11 +1246,34 @@ The contents of version 0.2.0 are not defined: any new functionality requires an
 
 **Out of scope:** exports, printing, statistics or totals, events, holidays and exceptions, alerts, localization, other schedule types, schedule history, a direct year input, new preferences, new dependencies, and notifications.
 
+### 11.19. Post-0.1.0 iteration — PDF export
+
+**Objective:** export the month or year shown, with the active schedule, as a one-page PDF document (RF-13), for both schedule types and both views, without changing the domain rules, the configuration file, or the existing interactions. No version change or release.
+
+**Decisions:**
+
+- Dependency: Apache PDFBox 3.0.8, the latest 3.x release, and its required runtime dependencies (`pdfbox-io`, `fontbox`, `commons-logging`), authorized for this feature only. No other library.
+- Fonts: the standard Helvetica and Helvetica-Bold fonts, not embedded, which every PDF reader provides. PDFBox's default font mapper would scan the system fonts and write a cache file in the user's home on first use; `BundledFontMapper` replaces it with the Liberation Sans font shipped inside PDFBox, used only for internal metrics, so export reads no system font and writes nothing but the chosen document.
+- Layout: monthly cells with text labels and annual cells with `R`/`O` marks, so that the document reads without color; fixed sizes checked to fit the page (`IllegalStateException` otherwise), never shrunk except for the schedule lines.
+- Snapshot: `MainPanel.exportRequest()` gives the period shown and the active schedule; `PdfExportAction` captures it before the dialog. Export shares the configuration executor, so a queued export runs after a save in progress, with the schedule captured before it.
+- Files: write to a temporary file in the destination folder, then an atomic move for a confirmed replacement or a hard link for a new file, which exposes only the complete document and never replaces a file created meanwhile; no non-atomic fallback, which could expose a partial file or lose the existing document, so file systems without hard links cannot receive new exports. A temporary file that cannot be removed after publication is a warning, not a failure. (The first version published a new file with an exclusive creation followed by a copy, which could expose a partial document if interrupted; corrected before merging.)
+- Packaging: the dependencies' license and notice files would overwrite one another in the executable JAR, so Shade leaves them out and identical copies are included from `META-INF/licenses/<artifact>/`, checked by `ThirdPartyLicensesTest`; their manifests and module descriptors are left out. The executable JAR grows from about 1.3 MB to about 5.1 MB.
+
+**Tasks:**
+
+- [x] `export` package: request, printed month, schedule description, page layout, exporter, safe file writing, and tests (T46–T48).
+- [x] UI: `File` menu, `PdfExportAction`, Swing dialogs, `MainPanel` and `MainFrame` wiring, and tests (T49, T50, menu tests).
+- [x] Build: dependency, Shade filters, license copies and notice (T51), release asset checks for PDFBox and its licenses.
+- [x] Documentation: this specification, `AGENTS.md`, `README.md`, and `CHANGELOG.md`.
+- [ ] Manual graphical verification (section 9.4) in a desktop session.
+
+**Out of scope:** printing or print dialogs, PDF preview or opening the file, CSV, ICS, or other formats, custom periods, paper sizes, orientations, or styles, export preferences or history, password protection or PDF/A, statistics, and new schedule types.
+
 ## 12. Possible future enhancements (not committed)
 
 - Indicator of the next on-site week and countdown.
 - Direct month and year selector.
-- Export to PDF or ICS.
+- Export to ICS or CSV (PDF export was added as RF-13).
 - Additional themes, system theme detection, and custom colors.
 - Additional preferences (window size or position, last visited month) in the existing local file.
 - Exceptions for holidays, vacations, or cycle changes from a specified date.
