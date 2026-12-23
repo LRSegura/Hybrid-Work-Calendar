@@ -10,6 +10,7 @@ import javax.swing.SwingUtilities;
 
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult;
+import com.github.lrsegura.hybridworkcalendar.info.ApplicationInfo;
 import com.github.lrsegura.hybridworkcalendar.ui.Appearance;
 import com.github.lrsegura.hybridworkcalendar.ui.MainFrame;
 
@@ -34,6 +35,8 @@ public final class Main {
         ApplicationConfigStore configStore = new ApplicationConfigStore(ApplicationConfigStore.defaultConfigFile());
         ConfigLoadResult loaded = configStore.load();
         loaded.themeWarning().ifPresent(warning -> LOGGER.log(Level.WARNING, warning));
+        // The build information for Help → About is a resource read once, here as well.
+        ApplicationInfo applicationInfo = ApplicationInfo.load();
         SwingUtilities.invokeLater(() -> {
             try {
                 Appearance.installAtStartup(loaded.startupTheme());
@@ -41,7 +44,7 @@ public final class Main {
                 reportStartupFailure(exception);
                 return;
             }
-            MainFrame frame = new MainFrame(configStore, loaded);
+            MainFrame frame = new MainFrame(configStore, loaded, applicationInfo);
             frame.setVisible(true);
         });
     }

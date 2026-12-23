@@ -77,6 +77,28 @@
   </dependencies>
 
   <build>
+    <!--
+      Resources are copied unchanged, except application-info.properties, which Maven completes
+      with the name, version, URL and FlatLaf version of this POM (RF-14). Only that one text file
+      is filtered, so icons, themes, licenses and notices are never altered; it is excluded from
+      the unfiltered set, so it is copied once.
+    -->
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>false</filtering>
+        <excludes>
+          <exclude>com/github/lrsegura/hybridworkcalendar/info/application-info.properties</exclude>
+        </excludes>
+      </resource>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>true</filtering>
+        <includes>
+          <include>com/github/lrsegura/hybridworkcalendar/info/application-info.properties</include>
+        </includes>
+      </resource>
+    </resources>
     <pluginManagement><!-- lock down plugin versions to avoid using Maven defaults -->
       <plugins>
         <!-- clean lifecycle -->
@@ -214,6 +236,9 @@
           <systemPropertyVariables>
             <java.awt.headless>true</java.awt.headless>
             <pdfbox.fontcache>${project.build.directory}</pdfbox.fontcache>
+            <!-- What the filtered build information must say, checked by ApplicationInfoTest. -->
+            <hybridworkcalendar.test.projectVersion>${project.version}</hybridworkcalendar.test.projectVersion>
+            <hybridworkcalendar.test.flatlafVersion>${flatlaf.version}</hybridworkcalendar.test.flatlafVersion>
           </systemPropertyVariables>
         </configuration>
       </plugin>

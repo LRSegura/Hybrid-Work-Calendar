@@ -31,6 +31,16 @@ with its files; see "Releasing a new version" in the README.
   confirmation, a new file appears only once complete, and a failed export leaves no partial
   file; folders on file systems without hard links (such as FAT or exFAT drives) cannot receive a
   new export. Nothing is saved in the configuration file.
+- **Help → About**: shows the icon, name and exact version of the running build (with
+  `Development build` for a SNAPSHOT version), the description, author, copyright and MIT license,
+  and buttons that open the project page and its issue list in the default browser. Two sections,
+  collapsed at first, list the system information (application, Java, operating system,
+  architecture and FlatLaf versions), which **Copy information** copies as text for an issue
+  report, and the bundled third-party libraries with their licenses. It works offline and changes
+  nothing in the application.
+- The version shown comes from `pom.xml`, which Maven writes into the application at build time
+  (`application-info.properties`); the release checks verify it in the JAR and the application
+  image.
 
 ### Changed
 

@@ -100,6 +100,10 @@ final class CalendarStyle {
     static final String STYLE_COMPACT_DAY_NAME = "compactDayName";
     static final String STYLE_COMPACT_DAY_NUMBER = "compactDayNumber";
     static final String STYLE_COMPACT_TODAY_NUMBER = "compactTodayNumber";
+    static final String STYLE_ABOUT_TITLE = "aboutTitle";
+    static final String STYLE_ABOUT_SECONDARY = "aboutSecondary";
+    static final String STYLE_ABOUT_BADGE = "aboutBadge";
+    static final String STYLE_ABOUT_SECTION = "aboutSection";
 
     private static final List<String> COLOR_KEYS = List.of(
             WORKING_DAY_BACKGROUND, NON_WORKING_DAY_BACKGROUND, REMOTE_BACKGROUND, ON_SITE_BACKGROUND,
@@ -121,7 +125,9 @@ final class CalendarStyle {
             "[style]Label." + STYLE_WORK_MODE, "[style]Label." + STYLE_LEGEND,
             "[style]ToggleButton." + STYLE_VIEW_TOGGLE, "[style]Button." + STYLE_MONTH_HEADING,
             "[style]Label." + STYLE_COMPACT_DAY_NAME, "[style]Label." + STYLE_COMPACT_DAY_NUMBER,
-            "[style]Label." + STYLE_COMPACT_TODAY_NUMBER);
+            "[style]Label." + STYLE_COMPACT_TODAY_NUMBER, "[style]Label." + STYLE_ABOUT_TITLE,
+            "[style]Label." + STYLE_ABOUT_SECONDARY, "[style]Label." + STYLE_ABOUT_BADGE,
+            "[style]Button." + STYLE_ABOUT_SECTION);
 
     private CalendarStyle() {
     }

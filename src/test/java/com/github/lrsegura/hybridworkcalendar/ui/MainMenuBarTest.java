@@ -1,6 +1,7 @@
 package com.github.lrsegura.hybridworkcalendar.ui;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -15,7 +16,11 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
+import java.io.IOException;
+import java.net.URI;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -51,11 +56,14 @@ import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.export.ExportFiles;
+import com.github.lrsegura.hybridworkcalendar.info.ApplicationInfo;
+import com.github.lrsegura.hybridworkcalendar.info.SystemInformation;
 import com.github.lrsegura.hybridworkcalendar.ui.Appearance.ThemeChangeException;
 
 /**
- * The View → Appearance menu: its structure, its selection, which always shows the installed
- * theme, and the theme changes it starts on a running panel.
+ * The menu bar: its File, View and Help menus, the View → Appearance selection, which always
+ * shows the installed theme, the theme changes it starts on a running panel, and Help → About,
+ * which is always available and changes nothing in the window.
  */
 @ExtendWith(FlatLafExtension.class)
 class MainMenuBarTest {
@@ -73,6 +81,9 @@ class MainMenuBarTest {
     private MainMenuBar menuBar;
     private final List<ApplicationTheme> requested = new ArrayList<>();
     private final AtomicInteger refreshes = new AtomicInteger();
+    private final AtomicInteger aboutRequests = new AtomicInteger();
+    /** What Help → About does besides counting; MainFrame opens the About dialog. */
+    private Runnable aboutHandler = () -> { };
     private Consumer<ApplicationTheme> installer = Appearance::install;
     private PdfExportAction exportAction;
 
@@ -88,7 +99,10 @@ class MainMenuBarTest {
             panel.setActiveScheduleListener(action::refreshEnabled);
             return action;
         });
-        menuBar = onEdt(() -> new MainMenuBar(exportAction, theme -> {
+        menuBar = onEdt(() -> new MainMenuBar(exportAction, () -> {
+            aboutRequests.incrementAndGet();
+            aboutHandler.run();
+        }, theme -> {
             requested.add(theme);
             try {
                 Appearance.changeTheme(theme, () -> {
@@ -114,10 +128,10 @@ class MainMenuBarTest {
     }
 
     @Test
-    @DisplayName("The menu bar holds only File → Export to PDF... and View → Appearance with Light and Dark")
+    @DisplayName("The menu bar holds only File → Export to PDF..., View → Appearance with Light and Dark, and Help → About")
     void structure() {
         onEdt(() -> {
-            assertEquals(2, menuBar.getMenuCount(), "no empty Edit or Help menus");
+            assertEquals(3, menuBar.getMenuCount(), "no empty Edit menu");
             JMenu file = menuBar.getMenu(0);
             assertEquals("File", file.getText());
             assertEquals(1, file.getMenuComponentCount());
@@ -134,6 +148,13 @@ class MainMenuBarTest {
             JRadioButtonMenuItem dark = assertInstanceOf(JRadioButtonMenuItem.class, appearance.getMenuComponent(1));
             assertEquals("Light", light.getText());
             assertEquals("Dark", dark.getText());
+            JMenu help = menuBar.getMenu(2);
+            assertSame(menuBar.getHelp(), help);
+            assertEquals("Help", help.getText());
+            assertEquals(1, help.getMenuComponentCount());
+            JMenuItem about = assertInstanceOf(JMenuItem.class, help.getMenuComponent(0));
+            assertSame(menuBar.getAboutItem(), about);
+            assertEquals("About", about.getText());
         });
     }
 
@@ -157,7 +178,15 @@ class MainMenuBarTest {
                 () -> assertFalse(List.of(KeyEvent.VK_R, KeyEvent.VK_O, KeyEvent.VK_G)
                         .contains(menuBar.getViewMenu().getMnemonic())),
                 () -> assertFalse(List.of(KeyEvent.VK_R, KeyEvent.VK_O, KeyEvent.VK_G, KeyEvent.VK_M, KeyEvent.VK_N)
-                        .contains(menuBar.getFileMenu().getMnemonic()))));
+                        .contains(menuBar.getFileMenu().getMnemonic())),
+                () -> assertEquals(KeyEvent.VK_H, menuBar.getHelp().getMnemonic()),
+                () -> assertEquals(KeyEvent.VK_A, menuBar.getAboutItem().getMnemonic()),
+                () -> assertNull(menuBar.getAboutItem().getAccelerator(), "no global shortcut"),
+                () -> assertEquals("Show the version, author and licenses of Hybrid Work Calendar",
+                        menuBar.getAboutItem().getAccessibleContext().getAccessibleDescription()),
+                () -> assertFalse(List.of(KeyEvent.VK_S, KeyEvent.VK_D, KeyEvent.VK_R, KeyEvent.VK_O, KeyEvent.VK_G,
+                        KeyEvent.VK_M, KeyEvent.VK_N, KeyEvent.VK_F, KeyEvent.VK_V)
+                        .contains(menuBar.getHelp().getMnemonic()), "Alt+H is free")));
     }
 
     @Test
@@ -282,7 +311,87 @@ class MainMenuBarTest {
         assertFalse(onEdt(() -> menuBar.getExportItem().isEnabled()), "disabled once Reset succeeded");
     }
 
+    @Test
+    @DisplayName("About is available without a cycle, in both views and during an export, and runs once per click")
+    void aboutAlwaysAvailable() {
+        assertTrue(onEdt(() -> menuBar.getAboutItem().isEnabled()), "no cycle at first startup");
+        onEdt(() -> menuBar.getAboutItem().doClick(0));
+        assertEquals(1, aboutRequests.get());
+        onEdt(() -> panel.getAnnualViewButton().doClick(0));
+        assertTrue(onEdt(() -> menuBar.getAboutItem().isEnabled()), "in the annual view");
+        onEdt(() -> menuBar.getAboutItem().doClick(0));
+        assertEquals(2, aboutRequests.get());
+        // An export waiting for its dialog leaves the export item disabled, never About.
+        ScriptedExportDialogs blockingDialogs = new ScriptedExportDialogs();
+        onEdt(() -> panel.getMonthlyViewButton().doClick(0));
+        selectWeek(WEEK_OF_DECEMBER_13);
+        onEdt(() -> panel.getGenerateButton().doClick(0));
+        waitOnEdtUntil(() -> !panel.isBusy(), "the cycle is saved");
+        ManualExecutor exportExecutor = new ManualExecutor();
+        PdfExportAction busyExport = onEdt(() -> new PdfExportAction(panel::exportRequest, blockingDialogs,
+                (request, destination, replace) -> new ExportFiles.Publication(destination, Optional.empty()),
+                exportExecutor, message -> { }, message -> { }));
+        blockingDialogs.choose(temporaryDirectory.resolve("december.pdf"));
+        onEdt(busyExport::start);
+        assertAll(
+                () -> assertTrue(onEdt(busyExport::isBusy)),
+                () -> assertTrue(onEdt(() -> menuBar.getAboutItem().isEnabled()), "during an export"));
+        onEdt(() -> menuBar.getAboutItem().doClick(0));
+        assertEquals(3, aboutRequests.get());
+        exportExecutor.runNext();
+        waitOnEdtUntil(() -> !busyExport.isBusy(), "the export finishes");
+    }
+
+    @Test
+    @DisplayName("Using About changes nothing: configuration file, cycle, view, period, selection, pending values, theme")
+    void aboutChangesNothing() throws IOException {
+        selectWeek(WEEK_OF_DECEMBER_13);
+        onEdt(() -> panel.getGenerateButton().doClick(0));
+        waitOnEdtUntil(() -> !panel.isBusy(), "the cycle is saved");
+        onEdt(() -> panel.getAnnualViewButton().doClick(0));
+        onEdt(() -> panel.getNextMonthButton().doClick(0));
+        onEdt(() -> panel.getRemoteWeeksSpinner().setValue(5));
+        Path configFile = temporaryDirectory.resolve("config.properties");
+        byte[] configBefore = Files.readAllBytes(configFile);
+        FileTime modifiedBefore = Files.getLastModifiedTime(configFile);
+        List<Object> before = state();
+        List<URI> opened = new ArrayList<>();
+        List<String> copied = new ArrayList<>();
+        AtomicInteger closed = new AtomicInteger();
+        aboutHandler = () -> {
+            // As AboutDialog does, with the browser and clipboard replaced and no window.
+            AboutPanel about = new AboutPanel(ApplicationInfo.load(), SystemInformation.current(), List.of(),
+                    opened::add, Runnable::run, copied::add, closed::incrementAndGet);
+            about.getSystemSection().getHeader().doClick(0);
+            about.getLicensesSection().getHeader().doClick(0);
+            about.getCopyButton().doClick(0);
+            about.getGitHubButton().doClick(0);
+            about.getIssueButton().doClick(0);
+            about.getCloseButton().doClick(0);
+        };
+        onEdt(() -> menuBar.getAboutItem().doClick(0));
+        onEdt(() -> { });
+        assertAll(
+                () -> assertEquals(2, opened.size()),
+                () -> assertEquals(1, copied.size()),
+                () -> assertEquals(1, closed.get()),
+                () -> assertFalse(onEdt(panel::isBusy), "nothing was queued"),
+                () -> assertArrayEquals(configBefore, Files.readAllBytes(configFile)),
+                () -> assertEquals(modifiedBefore, Files.getLastModifiedTime(configFile)),
+                () -> assertEquals(before, state()));
+    }
+
     // ---- Helpers ---------------------------------------------------------------------------
+
+    /** What a user sees and has entered in the window. */
+    private List<Object> state() {
+        return onEdt(() -> List.of(String.valueOf(panel.getActiveSchedule()), panel.getView(),
+                panel.getNavigationCursor(), String.valueOf(panel.getSelectedWeekStart()),
+                panel.getRemoteWeeksSpinner().getValue(), panel.getOnSiteWeeksSpinner().getValue(),
+                String.valueOf(panel.getScheduleTypeComboBox().getSelectedItem()),
+                String.valueOf(panel.getOnSiteDayComboBox().getSelectedItem()), panel.getStatusText(),
+                Appearance.activeTheme(), UIManager.getLookAndFeel().getClass()));
+    }
 
     private void choose(ApplicationTheme theme) {
         onEdt(() -> menuBar.getThemeItem(theme).doClick(0));
