@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -12,6 +13,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileSystemException;
 import java.nio.file.FileSystems;
@@ -21,7 +23,10 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import org.apache.pdfbox.Loader;
@@ -217,6 +222,304 @@ class ExportFilesTest {
                 assertEquals(1, document.getNumberOfPages());
             }
             assertTrue(Files.readString(file, StandardCharsets.ISO_8859_1).startsWith("%PDF-"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Publication")
+    class Publication {
+
+        @Test
+        @DisplayName("A new file appears only once complete, as a link to the finished temporary file, which then goes")
+        void newFileAppearsComplete() throws IOException {
+            Path file = folder.resolve("calendar.pdf");
+            List<String> steps = new ArrayList<>();
+            ExportFiles.Publication published = ExportFiles.write(file, false, output -> {
+                output.write(NEW_CONTENT);
+                steps.add("writing, destination exists: " + Files.exists(file));
+            }, new Delegating() {
+                @Override
+                public void createLink(Path link, Path existing) throws IOException {
+                    steps.add("linking, destination exists: " + Files.exists(link));
+                    steps.add("temporary file complete: " + Arrays.equals(NEW_CONTENT, Files.readAllBytes(existing)));
+                    super.createLink(link, existing);
+                }
+
+                @Override
+                public void replaceAtomically(Path source, Path target) {
+                    throw new AssertionError("a new file is not moved into place");
+                }
+            });
+            assertAll(
+                    () -> assertEquals(List.of("writing, destination exists: false", "linking, destination exists: false",
+                            "temporary file complete: true"), steps),
+                    () -> assertEquals(new ExportFiles.Publication(file, Optional.empty()), published),
+                    () -> assertArrayEquals(NEW_CONTENT, Files.readAllBytes(file)),
+                    () -> assertEquals(List.of(file), filesInFolder()));
+        }
+
+        @Test
+        @DisplayName("A file another program creates just before publication is kept, and the temporary file removed")
+        void fileCreatedJustBeforePublication() throws IOException {
+            Path file = folder.resolve("calendar.pdf");
+            byte[] otherProgram = "written by another program".getBytes(StandardCharsets.US_ASCII);
+            FileAlreadyExistsException refused = assertThrows(FileAlreadyExistsException.class,
+                    () -> ExportFiles.write(file, false, output -> output.write(NEW_CONTENT), new Delegating() {
+                        @Override
+                        public void createLink(Path link, Path existing) throws IOException {
+                            Files.write(link, otherProgram);
+                            super.createLink(link, existing);
+                        }
+                    }));
+            assertAll(
+                    () -> assertEquals(file.toString(), refused.getFile()),
+                    () -> assertTrue(refused.getMessage().contains("another program created the file meanwhile"),
+                            refused.getMessage()),
+                    () -> assertArrayEquals(otherProgram, Files.readAllBytes(file)),
+                    () -> assertEquals(List.of(file), filesInFolder()));
+        }
+
+        @Test
+        @DisplayName("A confirmed replacement is one atomic move of the complete file, and leaves nothing behind")
+        void confirmedReplacementIsAtomicMove() throws IOException {
+            Path file = existing("calendar.pdf");
+            List<String> steps = new ArrayList<>();
+            ExportFiles.Publication published = ExportFiles.write(file, true, output -> output.write(NEW_CONTENT),
+                    new Delegating() {
+                        @Override
+                        public void createLink(Path link, Path existing) {
+                            throw new AssertionError("a replacement is not linked");
+                        }
+
+                        @Override
+                        public void replaceAtomically(Path source, Path target) throws IOException {
+                            steps.add("old file kept until the move: " + Arrays.equals(OLD_CONTENT, Files.readAllBytes(target)));
+                            steps.add("temporary file complete: " + Arrays.equals(NEW_CONTENT, Files.readAllBytes(source)));
+                            super.replaceAtomically(source, target);
+                        }
+                    });
+            assertAll(
+                    () -> assertEquals(List.of("old file kept until the move: true", "temporary file complete: true"), steps),
+                    () -> assertEquals(new ExportFiles.Publication(file, Optional.empty()), published),
+                    () -> assertArrayEquals(NEW_CONTENT, Files.readAllBytes(file)),
+                    () -> assertEquals(List.of(file), filesInFolder()));
+        }
+
+        @Test
+        @DisplayName("A failed atomic replacement keeps the existing document whole and removes the temporary file")
+        void failedReplacementKeepsDocument() throws IOException {
+            Path file = existing("calendar.pdf");
+            AtomicMoveNotSupportedException failure = new AtomicMoveNotSupportedException("a", "b", "simulated");
+            IOException thrown = assertThrows(IOException.class,
+                    () -> ExportFiles.write(file, true, output -> output.write(NEW_CONTENT), new Delegating() {
+                        @Override
+                        public void replaceAtomically(Path source, Path target) throws IOException {
+                            throw failure;
+                        }
+                    }));
+            assertAll(
+                    () -> assertSame(failure, thrown),
+                    () -> assertArrayEquals(OLD_CONTENT, Files.readAllBytes(file)),
+                    () -> assertEquals(List.of(file), filesInFolder()));
+        }
+
+        @Test
+        @DisplayName("A failed publication of a new file publishes nothing and removes the temporary file")
+        void failedNewPublication() throws IOException {
+            Path file = folder.resolve("calendar.pdf");
+            Path other = existing("other.pdf");
+            IOException failure = new IOException("simulated disk failure");
+            IOException thrown = assertThrows(IOException.class,
+                    () -> ExportFiles.write(file, false, output -> output.write(NEW_CONTENT), new Delegating() {
+                        @Override
+                        public void createLink(Path link, Path existing) throws IOException {
+                            throw failure;
+                        }
+                    }));
+            assertAll(
+                    () -> assertSame(failure, thrown),
+                    () -> assertArrayEquals(OLD_CONTENT, Files.readAllBytes(other)),
+                    () -> assertEquals(List.of(other), filesInFolder()));
+        }
+
+        @Test
+        @DisplayName("Permission denied while publishing is reported as it is, for the destination")
+        void accessDeniedWhilePublishing() throws IOException {
+            Path file = folder.resolve("calendar.pdf");
+            AccessDeniedException failure = new AccessDeniedException(file.toString());
+            IOException thrown = assertThrows(IOException.class,
+                    () -> ExportFiles.write(file, false, output -> output.write(NEW_CONTENT), new Delegating() {
+                        @Override
+                        public void createLink(Path link, Path existing) throws IOException {
+                            throw failure;
+                        }
+                    }));
+            assertAll(
+                    () -> assertSame(failure, thrown),
+                    () -> assertEquals(List.of(), filesInFolder()));
+        }
+
+        @Test
+        @DisplayName("Without hard links, a new file is refused with a clear reason, never copied or moved into place")
+        void hardLinksUnsupported() throws IOException {
+            Path file = folder.resolve("calendar.pdf");
+            UnsupportedOperationException unsupported = new UnsupportedOperationException("no links here");
+            FileSystemException thrown = assertThrows(FileSystemException.class,
+                    () -> ExportFiles.write(file, false, output -> output.write(NEW_CONTENT), new Delegating() {
+                        @Override
+                        public void createLink(Path link, Path existing) {
+                            throw unsupported;
+                        }
+
+                        @Override
+                        public void replaceAtomically(Path source, Path target) {
+                            throw new AssertionError("no fallback to a move");
+                        }
+                    }));
+            assertAll(
+                    () -> assertEquals(file.toString(), thrown.getFile()),
+                    () -> assertEquals(ExportFiles.CANNOT_PUBLISH_NEW, thrown.getReason()),
+                    () -> assertSame(unsupported, thrown.getCause()),
+                    () -> assertEquals(List.of(), filesInFolder()));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({"Operation not permitted", "Operation not supported"})
+        @DisplayName("A file system that refuses hard links is reported with its own reason, and nothing is published")
+        void hardLinksRefused(String reason) throws IOException {
+            Path file = folder.resolve("calendar.pdf");
+            FileSystemException refusal = new FileSystemException(file.toString(), "temporary", reason);
+            FileSystemException thrown = assertThrows(FileSystemException.class,
+                    () -> ExportFiles.write(file, false, output -> output.write(NEW_CONTENT), new Delegating() {
+                        @Override
+                        public void createLink(Path link, Path existing) throws IOException {
+                            throw refusal;
+                        }
+                    }));
+            assertAll(
+                    () -> assertEquals(file.toString(), thrown.getFile()),
+                    () -> assertEquals(ExportFiles.CANNOT_PUBLISH_NEW + ", " + reason, thrown.getReason()),
+                    () -> assertNull(thrown.getOtherFile(), "the temporary file is not the user's concern"),
+                    () -> assertSame(refusal, thrown.getCause()),
+                    () -> assertEquals(List.of(), filesInFolder()));
+        }
+
+        @Test
+        @DisplayName("A temporary file that cannot be removed after publication is reported, and the document kept")
+        void cleanupFailureAfterPublication() throws IOException {
+            Path file = folder.resolve("calendar.pdf");
+            AccessDeniedException cleanupFailure = new AccessDeniedException("temporary");
+            List<Path> temporaryFiles = new ArrayList<>();
+            ExportFiles.Publication published = ExportFiles.write(file, false, output -> output.write(NEW_CONTENT),
+                    new Delegating() {
+                        @Override
+                        public void deleteIfExists(Path temporary) throws IOException {
+                            temporaryFiles.add(temporary);
+                            throw cleanupFailure;
+                        }
+                    });
+            Path temporary = temporaryFiles.getFirst();
+            assertAll(
+                    () -> assertEquals(1, temporaryFiles.size()),
+                    () -> assertEquals(file, published.file()),
+                    () -> assertEquals(Optional.of(new ExportFiles.CleanupFailure(temporary, cleanupFailure)),
+                            published.cleanupFailure()),
+                    () -> assertArrayEquals(NEW_CONTENT, Files.readAllBytes(file)),
+                    () -> assertTrue(temporary.getFileName().toString().startsWith(".calendar.pdf."), temporary.toString()),
+                    () -> assertEquals(List.of(temporary, file), filesInFolder()),
+                    () -> assertTrue(Files.isSameFile(file, temporary), "both names refer to the one document"));
+        }
+
+        @Test
+        @DisplayName("An unexpected error while removing the temporary file still leaves a successful export")
+        void unexpectedCleanupErrorAfterPublication() throws IOException {
+            Path file = folder.resolve("calendar.pdf");
+            SecurityException denied = new SecurityException("simulated");
+            ExportFiles.Publication published = ExportFiles.write(file, false, output -> output.write(NEW_CONTENT),
+                    new Delegating() {
+                        @Override
+                        public void deleteIfExists(Path temporary) {
+                            throw denied;
+                        }
+                    });
+            assertAll(
+                    () -> assertSame(denied, published.cleanupFailure().orElseThrow().cause().getCause()),
+                    () -> assertArrayEquals(NEW_CONTENT, Files.readAllBytes(file)));
+        }
+
+        @Test
+        @DisplayName("When both publication and cleanup fail, the publication failure is thrown with the cleanup one")
+        void cleanupFailureAfterFailedPublication() throws IOException {
+            Path file = existing("calendar.pdf");
+            IOException failure = new IOException("simulated move failure");
+            IOException cleanupFailure = new IOException("simulated cleanup failure");
+            IOException thrown = assertThrows(IOException.class,
+                    () -> ExportFiles.write(file, true, output -> output.write(NEW_CONTENT), new Delegating() {
+                        @Override
+                        public void replaceAtomically(Path source, Path target) throws IOException {
+                            throw failure;
+                        }
+
+                        @Override
+                        public void deleteIfExists(Path temporary) throws IOException {
+                            throw cleanupFailure;
+                        }
+                    }));
+            assertAll(
+                    () -> assertSame(failure, thrown),
+                    () -> assertArrayEquals(new Throwable[] {cleanupFailure}, thrown.getSuppressed()),
+                    () -> assertArrayEquals(OLD_CONTENT, Files.readAllBytes(file)));
+        }
+
+        @Test
+        @DisplayName("A generation failure removes the temporary file before anything is published")
+        void generationFailurePublishesNothing() throws IOException {
+            Path file = folder.resolve("calendar.pdf");
+            IOException failure = new IOException("simulated generation failure");
+            List<String> published = new ArrayList<>();
+            IOException thrown = assertThrows(IOException.class, () -> ExportFiles.write(file, false, output -> {
+                output.write(NEW_CONTENT);
+                throw failure;
+            }, new Delegating() {
+                @Override
+                public void createLink(Path link, Path existing) {
+                    published.add("linked");
+                }
+            }));
+            assertAll(
+                    () -> assertSame(failure, thrown),
+                    () -> assertEquals(List.of(), published),
+                    () -> assertEquals(List.of(), filesInFolder()));
+        }
+
+        @ParameterizedTest(name = "replace existing: {0}")
+        @CsvSource({"false", "true"})
+        @DisplayName("On POSIX, the document has the permissions of any new file in the folder, not owner-only ones")
+        void ordinaryPermissions(boolean replaceExisting) throws IOException {
+            assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"), "POSIX permissions");
+            Path reference = Files.createFile(folder.resolve("reference"));
+            Path file = replaceExisting ? existing("calendar.pdf") : folder.resolve("calendar.pdf");
+            ExportFiles.write(file, replaceExisting, output -> output.write(NEW_CONTENT));
+            assertEquals(Files.getPosixFilePermissions(reference), Files.getPosixFilePermissions(file));
+        }
+    }
+
+    /** The real file operations; a test overrides the one it makes fail or watches. */
+    private static class Delegating implements ExportFiles.FileOperations {
+
+        @Override
+        public void createLink(Path link, Path existing) throws IOException {
+            ExportFiles.SYSTEM_OPERATIONS.createLink(link, existing);
+        }
+
+        @Override
+        public void replaceAtomically(Path source, Path target) throws IOException {
+            ExportFiles.SYSTEM_OPERATIONS.replaceAtomically(source, target);
+        }
+
+        @Override
+        public void deleteIfExists(Path file) throws IOException {
+            ExportFiles.SYSTEM_OPERATIONS.deleteIfExists(file);
         }
     }
 

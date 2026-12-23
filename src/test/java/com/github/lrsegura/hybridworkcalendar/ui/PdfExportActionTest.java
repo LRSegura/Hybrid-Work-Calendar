@@ -13,6 +13,7 @@ import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.export.CalendarExportRequest;
+import com.github.lrsegura.hybridworkcalendar.export.ExportFiles;
 
 /**
  * The File → Export to PDF... action on its own: when it is enabled, the save dialog loop with its
@@ -56,6 +58,7 @@ class PdfExportActionTest {
     private final List<String> successes = new ArrayList<>();
     private final List<String> failures = new ArrayList<>();
     private IOException nextFailure;
+    private ExportFiles.CleanupFailure nextCleanupFailure;
 
     private record Export(CalendarExportRequest request, Path file, boolean replaceExisting, boolean onEdt) {
     }
@@ -68,6 +71,9 @@ class PdfExportActionTest {
                 nextFailure = null;
                 throw failure;
             }
+            ExportFiles.CleanupFailure cleanupFailure = nextCleanupFailure;
+            nextCleanupFailure = null;
+            return new ExportFiles.Publication(file, Optional.ofNullable(cleanupFailure));
         }, executor, successes::add, failures::add));
     }
 
@@ -265,6 +271,42 @@ class PdfExportActionTest {
     }
 
     @Test
+    @DisplayName("A temporary file left behind after publication is a success with a warning, never a failure")
+    void cleanupFailureAfterPublication() {
+        PdfExportAction action = createAction();
+        Path leftover = folder.resolve(".january.pdf.123.tmp");
+        nextCleanupFailure = new ExportFiles.CleanupFailure(leftover, new AccessDeniedException(leftover.toString()));
+        dialogs.choose(folder.resolve("january.pdf"));
+        onEdt(action::start);
+        executor.runNext();
+        waitOnEdtUntil(() -> !action.isBusy(), "the export finishes");
+        assertAll(
+                () -> assertEquals(List.of("Exported January 2027 to " + folder.resolve("january.pdf") + ". Its temporary file "
+                        + leftover + " could not be removed (permission denied); you can delete it."),
+                        onEdt(() -> List.copyOf(successes))),
+                () -> assertEquals(List.of(), failures),
+                () -> assertFalse(onEdt(() -> String.join("", successes)).contains("No document was saved")),
+                () -> assertTrue(onEdt(action::isEnabled)));
+    }
+
+    @Test
+    @DisplayName("A file system that cannot publish a new file safely is a failure: nothing was saved")
+    void unsupportedPublication() {
+        PdfExportAction action = createAction();
+        nextFailure = new FileSystemException(folder.resolve("january.pdf").toString(), null,
+                "this folder's file system cannot create the file safely, Operation not permitted");
+        dialogs.choose(folder.resolve("january.pdf"));
+        onEdt(action::start);
+        executor.runNext();
+        waitOnEdtUntil(() -> !action.isBusy(), "the export fails");
+        assertAll(
+                () -> assertEquals(List.of("Could not export January 2027 (this folder's file system cannot create "
+                        + "the file safely, Operation not permitted: " + folder.resolve("january.pdf")
+                        + "). No document was saved."), onEdt(() -> List.copyOf(failures))),
+                () -> assertEquals(List.of(), successes));
+    }
+
+    @Test
     @DisplayName("An unexpected error is reported briefly, without its details in the window")
     void unexpectedError() {
         PdfExportAction action = onEdt(() -> new PdfExportAction(current::get, dialogs, (request, file, replace) -> {
@@ -287,7 +329,10 @@ class PdfExportActionTest {
         try {
             List<Boolean> onEventThread = new ArrayList<>();
             PdfExportAction action = onEdt(() -> new PdfExportAction(current::get, dialogs,
-                    (request, file, replace) -> onEventThread.add(SwingUtilities.isEventDispatchThread()),
+                    (request, file, replace) -> {
+                        onEventThread.add(SwingUtilities.isEventDispatchThread());
+                        return new ExportFiles.Publication(file, Optional.empty());
+                    },
                     realExecutor, successes::add, failures::add));
             dialogs.choose(folder.resolve("january.pdf"));
             onEdt(action::start);

@@ -28,8 +28,9 @@ with its files; see "Releasing a new version" in the README.
   active schedule of either type, its reference, a text label or `R`/`O` mark for every working
   day and a legend, in print-friendly light colors whatever the theme. Available once a schedule
   is active; unapplied changes are never exported. An existing file is replaced only after
-  confirmation, and a failed export leaves no partial file. Nothing is saved in the configuration
-  file.
+  confirmation, a new file appears only once complete, and a failed export leaves no partial
+  file; folders on file systems without hard links (such as FAT or exFAT drives) cannot receive a
+  new export. Nothing is saved in the configuration file.
 
 ### Changed
 

@@ -51,6 +51,7 @@ import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult;
 import com.github.lrsegura.hybridworkcalendar.config.ThemePreference;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
+import com.github.lrsegura.hybridworkcalendar.export.ExportFiles;
 import com.github.lrsegura.hybridworkcalendar.ui.Appearance.ThemeChangeException;
 import com.github.lrsegura.hybridworkcalendar.ui.MainPanel.StatusSeverity;
 
@@ -172,7 +173,8 @@ class AppearancePreferenceTest {
             writeConfig(CYCLE + "theme=DARK\n");
             MainPanel panel = start(ioExecutor());
             MainMenuBar menuBar = onEdt(() -> new MainMenuBar(new PdfExportAction(panel::exportRequest,
-                    new ScriptedExportDialogs(), (request, destination, replace) -> { }, Runnable::run,
+                    new ScriptedExportDialogs(),
+                    (request, destination, replace) -> new ExportFiles.Publication(destination, Optional.empty()), Runnable::run,
                     message -> { }, message -> { }), theme -> { }));
             DayCell remoteDay = onEdt(() -> cellOf(panel, LocalDate.of(2026, 12, 1)));
             assertAll(

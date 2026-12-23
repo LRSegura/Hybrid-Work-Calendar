@@ -8,6 +8,8 @@ import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -75,11 +77,15 @@ final class PdfExportAction extends AbstractAction {
         void showProblem(String message);
     }
 
-    /** Creates a document and writes it; it runs on the file executor. */
+    /**
+     * Creates a document and writes it; it runs on the file executor. It returns once the document
+     * is published, and throws if nothing was published.
+     */
     @FunctionalInterface
     interface Exporter {
 
-        void export(CalendarExportRequest request, Path destination, boolean replaceExisting) throws IOException;
+        ExportFiles.Publication export(CalendarExportRequest request, Path destination, boolean replaceExisting)
+                throws IOException;
     }
 
     /**
@@ -88,7 +94,8 @@ final class PdfExportAction extends AbstractAction {
      * @param requests  what to export now: the period shown and the active schedule, or empty
      *                  without an active schedule
      * @param executor  runs file operations one at a time, off the Event Dispatch Thread
-     * @param onSuccess receives a sentence that tells which document was saved where
+     * @param onSuccess receives a sentence that tells which document was saved where, and, if
+     *                  its temporary file could not be removed, which file the user can delete
      * @param onFailure receives a sentence that tells why no document was saved
      */
     PdfExportAction(Supplier<Optional<CalendarExportRequest>> requests, Dialogs dialogs, Exporter exporter,
@@ -193,18 +200,18 @@ final class PdfExportAction extends AbstractAction {
     }
 
     private void queue(CalendarExportRequest request, Destination destination) {
-        SwingWorker<Void, Void> worker = new SwingWorker<>() {
+        SwingWorker<ExportFiles.Publication, Void> worker = new SwingWorker<>() {
             @Override
-            protected Void doInBackground() throws IOException {
-                exporter.export(request, destination.file(), destination.replaceExisting());
-                return null;
+            protected ExportFiles.Publication doInBackground() throws IOException {
+                return exporter.export(request, destination.file(), destination.replaceExisting());
             }
 
             @Override
             protected void done() {
                 setBusy(false);
+                ExportFiles.Publication publication;
                 try {
-                    get();
+                    publication = get();
                 } catch (InterruptedException exception) {
                     Thread.currentThread().interrupt();
                     return;
@@ -212,10 +219,36 @@ final class PdfExportAction extends AbstractAction {
                     onFailure.accept(failureMessage(request, exception.getCause()));
                     return;
                 }
-                onSuccess.accept("Exported " + request.getPeriodTitle() + " to " + destination.file() + ".");
+                onSuccess.accept(successMessage(request, destination.file(), publication));
             }
         };
         executor.execute(worker);
+    }
+
+    /**
+     * The document is saved whatever happened to its temporary file, so the export is reported as
+     * a success; a temporary file left behind is mentioned so that the user can delete it.
+     */
+    private static String successMessage(CalendarExportRequest request, Path file,
+            ExportFiles.Publication publication) {
+        String exported = "Exported " + request.getPeriodTitle() + " to " + file + ".";
+        if (publication.cleanupFailure().isEmpty()) {
+            return exported;
+        }
+        ExportFiles.CleanupFailure leftover = publication.cleanupFailure().get();
+        return exported + " Its temporary file " + leftover.temporaryFile() + " could not be removed ("
+                + cleanupReason(leftover.cause()) + "); you can delete it.";
+    }
+
+    /** Why a file could not be removed, without repeating its name, which the message gives. */
+    private static String cleanupReason(IOException cause) {
+        if (cause instanceof AccessDeniedException) {
+            return "permission denied";
+        }
+        if (cause instanceof FileSystemException fileSystem && fileSystem.getReason() != null) {
+            return fileSystem.getReason();
+        }
+        return ApplicationConfigStore.describe(cause);
     }
 
     private static String failureMessage(CalendarExportRequest request, Throwable cause) {

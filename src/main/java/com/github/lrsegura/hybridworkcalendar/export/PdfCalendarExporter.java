@@ -64,11 +64,14 @@ public final class PdfCalendarExporter {
      *
      * @param destination     the PDF file to write, in an existing folder
      * @param replaceExisting true if the user agreed to replace an existing file
-     * @throws IOException if the document cannot be written; an existing file is left unchanged
+     * @return the published document, and whether its temporary file was left behind
+     * @throws IOException if the document cannot be written; nothing is published, and an existing
+     *                     file is left unchanged
      */
-    public void export(CalendarExportRequest request, Path destination, boolean replaceExisting) throws IOException {
+    public ExportFiles.Publication export(CalendarExportRequest request, Path destination, boolean replaceExisting)
+            throws IOException {
         Objects.requireNonNull(request, "Request must not be null.");
-        ExportFiles.write(destination, replaceExisting, output -> writeTo(request, output));
+        return ExportFiles.write(destination, replaceExisting, output -> writeTo(request, output));
     }
 
     private static List<PrintedMonth> printedYear(CalendarExportRequest request) {

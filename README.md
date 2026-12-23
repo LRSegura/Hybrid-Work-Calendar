@@ -584,8 +584,18 @@ months' days are left blank, and today is not marked.
 - Choosing an existing file asks whether to **Replace** it; the default is **Cancel**, which lets
   you pick another name. Cancelling the save dialog does nothing.
 - The document is written in the background; the message below the settings says where it was
-  saved, or why it could not be saved. If saving fails, no partial file is left behind and a
-  replaced document stays as it was, so you can simply try again.
+  saved, or why it could not be saved. The file appears under its name only once complete: if
+  saving fails, no partial file is left behind and a replaced document stays as it was, so you
+  can simply try again.
+- A new file is created as a hard link to the finished document, which most Linux, macOS and
+  Windows drives support. Drives formatted as FAT or exFAT, such as many USB sticks and memory
+  cards, and some network shares, do not: exporting a new file there fails with "this folder's
+  file system cannot create the file safely" and saves nothing. Export to another folder and copy
+  the file there instead.
+- The document is written first to a hidden file named after it, such as
+  `.hybrid-work-calendar-2027-01.pdf.1234.tmp`, which is removed afterwards. If that removal fails
+  after the document is saved, the message still reports the export and names the hidden file,
+  which you can delete.
 - Exporting changes nothing in the application and saves nothing in the configuration file; the
   last folder used is remembered only until the application closes. Exporting works offline.
 

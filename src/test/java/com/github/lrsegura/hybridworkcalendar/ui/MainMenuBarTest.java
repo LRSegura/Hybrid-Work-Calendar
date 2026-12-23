@@ -50,6 +50,7 @@ import com.formdev.flatlaf.util.UIScale;
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
+import com.github.lrsegura.hybridworkcalendar.export.ExportFiles;
 import com.github.lrsegura.hybridworkcalendar.ui.Appearance.ThemeChangeException;
 
 /**
@@ -83,7 +84,7 @@ class MainMenuBarTest {
         // As MainFrame does, but without real dialogs and reporting failures to the test.
         exportAction = onEdt(() -> {
             PdfExportAction action = new PdfExportAction(panel::exportRequest, new ScriptedExportDialogs(),
-                    (request, destination, replace) -> { }, ioExecutor, message -> { }, message -> { });
+                    (request, destination, replace) -> new ExportFiles.Publication(destination, Optional.empty()), ioExecutor, message -> { }, message -> { });
             panel.setActiveScheduleListener(action::refreshEnabled);
             return action;
         });
