@@ -35,7 +35,7 @@ accounts or synchronization.
 
 ## Download and install
 
-The current public release is [0.1.0](https://github.com/LRSegura/Hybrid-Work-Calendar/releases/tag/v0.1.0), published on 2026-12-14. The source branch for the next development cycle uses `0.2.0-SNAPSHOT`; it is not a published release. The public release provides these files:
+The current public release is [0.1.0](https://github.com/LRSegura/Hybrid-Work-Calendar/releases/tag/v0.1.0), published on 2026-12-14. The source now sets version `0.2.0`, the candidate for the next release; it is not published until the maintainer tags it, and once published it appears on the [Releases page](https://github.com/LRSegura/Hybrid-Work-Calendar/releases) with the same files under 0.2.0 names (`hybrid-work-calendar_0.2.0_amd64.deb`, `hybrid-work-calendar_0.2.0_linux_amd64.tar.gz`, `hybrid-work-calendar-0.2.0.jar` and `SHA256SUMS`). The 0.1.0 release provides these files:
 
 | File | For |
 | --- | --- |
@@ -118,9 +118,9 @@ mvn clean verify
 ```
 
 This compiles the code, runs all automated tests and builds
-`target/hybrid-work-calendar-0.2.0-SNAPSHOT.jar`, a self-contained executable JAR that includes
+`target/hybrid-work-calendar-0.2.0.jar`, a self-contained executable JAR that includes
 FlatLaf, PDFBox and their licenses (the Maven Shade plugin also leaves the JAR without dependencies as
-`target/original-hybrid-work-calendar-0.2.0-SNAPSHOT.jar`). Once Maven has downloaded the
+`target/original-hybrid-work-calendar-0.2.0.jar`). Once Maven has downloaded the
 dependencies, later builds also work offline (`mvn -o clean verify`). The build fails early with a
 clear message if it is not run on JDK 25 or newer. Tests run headless (`java.awt.headless=true`), never open windows,
 and never touch your real configuration: every file test uses a temporary directory.
@@ -139,7 +139,7 @@ The [CI workflow](#continuous-integration) runs exactly the same build,
 After building:
 
 ```bash
-java -jar target/hybrid-work-calendar-0.2.0-SNAPSHOT.jar
+java -jar target/hybrid-work-calendar-0.2.0.jar
 ```
 
 or, from the compiled classes, with the dependencies from the local Maven repository:
@@ -162,7 +162,7 @@ FlatLaf follows the scale factor of the desktop. To force one, for example on Li
 do not report it, start the application with `-Dflatlaf.uiScale`:
 
 ```bash
-java -Dflatlaf.uiScale=1.5 -jar target/hybrid-work-calendar-0.2.0-SNAPSHOT.jar
+java -Dflatlaf.uiScale=1.5 -jar target/hybrid-work-calendar-0.2.0.jar
 ```
 
 Window sizes grow with the scale factor (the initial size is 1000×760 and the minimum 1000×560 plus
@@ -231,7 +231,8 @@ packaging/linux/build-deb.sh
 ```
 
 The result is `target/jpackage/deb/hybrid-work-calendar_<version>_<architecture>.deb`, for example
-`hybrid-work-calendar_0.2.0~SNAPSHOT_amd64.deb`. Other files of the process stay in
+`hybrid-work-calendar_0.2.0_amd64.deb` (`hybrid-work-calendar_0.2.0~SNAPSHOT_amd64.deb` for a
+development version). Other files of the process stay in
 `target/jpackage/`: `input/` holds only the executable JAR given to `jpackage` (never the whole
 `target/` folder, which also holds classes, test reports and the JAR without dependencies), and
 `resources/` the desktop entry template. Everything is under `target/`, which Git ignores.
@@ -264,7 +265,7 @@ services or reflection are not always detected, and stability comes first.
 ### Installation
 
 ```bash
-sudo apt install ./target/jpackage/deb/hybrid-work-calendar_0.2.0~SNAPSHOT_amd64.deb
+sudo apt install ./target/jpackage/deb/hybrid-work-calendar_0.2.0_amd64.deb
 ```
 
 `apt` also installs the few system libraries the runtime needs (X11, ALSA and `xdg-utils`). The
@@ -385,10 +386,13 @@ fixes. The first release, `0.1.0`, was published on 2026-12-14.
 
 The version in `pom.xml` is the only source of the application version:
 
-- Between releases it is a development version, `<next version>-SNAPSHOT` (now `0.2.0-SNAPSHOT`).
-  Development builds, including the Debian packages built locally (`0.2.0~SNAPSHOT`), carry it.
-- A release is the commit that sets the plain version (`<version>0.1.0</version>`) and is tagged
-  `v` plus that version (`v0.1.0`). Pre-release versions such as `0.2.0-rc.1` are not used.
+- Between releases it is a development version, `<next version>-SNAPSHOT` (`0.2.0-SNAPSHOT` during
+  the 0.2.0 cycle). Development builds, including the Debian packages built locally
+  (`0.2.0~SNAPSHOT`), carry it.
+- A release is the commit that sets the plain version (`<version>0.2.0</version>`) and is tagged
+  `v` plus that version (`v0.2.0`). Pre-release versions such as `0.2.0-rc.1` are not used.
+- The source now sets `0.2.0`, the release candidate; it becomes the release only when the
+  maintainer tags it and the release workflow publishes it.
 
 The build never changes the version and never creates tags: every version change is a reviewed
 commit, and every tag is created by hand.
@@ -431,7 +435,7 @@ A dry run builds and checks the release files without publishing anything:
 - **On GitHub**: **Actions → Release → Run workflow**, on any branch. The files are kept as a
   workflow artifact (`release-<version>`, 14 days) together with the release notes. Enter a tag such
   as `v0.2.0` to also run the tag and version checks exactly as a real release would; leave it
-  empty to build the current (SNAPSHOT) version. Pull requests to `main` that change the packaging,
+  empty to build the version in `pom.xml` without them. Pull requests to `main` that change the packaging,
   `pom.xml`, `CHANGELOG.md` or the release workflow get a dry run automatically.
 - **Locally**, with the [packaging requirements](#packaging-requirements):
 
@@ -443,7 +447,8 @@ A dry run builds and checks the release files without publishing anything:
 
   The first command runs both packaging scripts, so it takes about as long as both, and replaces
   only the release files in `dist/` (ignored by Git; any folder outside `target/` can be given
-  instead). The last one only checks; it fails, as it should, while the version is a SNAPSHOT.
+  instead). The last one only checks; it fails, as it should, while the version is a SNAPSHOT, and
+  passes for a stable version with its dated changelog entry, such as `0.2.0`.
 
 The release notes take the changes from `CHANGELOG.md`. For a development (SNAPSHOT) version they
 come from the entry of the version it leads to (`0.2.0` for `0.2.0-SNAPSHOT`) or, if it has none,
@@ -681,14 +686,14 @@ being exported, and it changes nothing: closing it returns to the calendar exact
 
   ```text
   Hybrid Work Calendar
-  Application version: 0.2.0-SNAPSHOT
+  Application version: 0.2.0
   Java version: 25.0.1
   Operating system: Linux 6.8.0-generic
   Architecture: amd64
   FlatLaf version: 3.8
   ```
 
-  In Spanish, the labels are in Spanish (`Versión de la aplicación: 0.2.0-SNAPSHOT`, and
+  In Spanish, the labels are in Spanish (`Versión de la aplicación: 0.2.0`, and
   `Desconocido` for an unknown version), with the same facts in the same order. It holds no user
   name, folder, host name or schedule, and is copied only when you ask and never sent anywhere. If the clipboard is unavailable, the text is shown so that you can select it.
 - **Third-party licenses**, collapsed at first, lists the libraries the application includes and
@@ -698,8 +703,8 @@ being exported, and it changes nothing: closing it returns to the calendar exact
   connection: everything it shows is part of the application.
 
 The version shown is the one in `pom.xml`, which Maven writes into the application when it builds
-it (see [Versioning](#versioning)); the Debian package's own version (`0.2.0~SNAPSHOT`) is not
-used. A copy started from source files that Maven has not built shows `Version Unknown`.
+it (see [Versioning](#versioning)); the Debian package's own version (such as `0.2.0~SNAPSHOT` for a
+development build) is not used. A copy started from source files that Maven has not built shows `Version Unknown`.
 
 ### Themes
 
@@ -868,7 +873,8 @@ is not rewritten at startup. Choosing a theme keeps it in version 1; the next **
 **Reset** converts it to version 2, keeping the theme. Version 0.1.0 does not understand version 2
 files: if you go back to it after saving with a newer version, it reports an unknown
 `schemaVersion` and starts without a cycle, leaving the file unchanged until you press
-**Generate** or **Reset** there.
+**Generate** or **Reset** there. Going back is not supported: if you may need 0.1.0 again, keep a
+copy of the file before upgrading and restore it instead.
 
 The file is written by **Generate**, **Reset**, a theme change and a language change, immediately, and never when the
 application closes. **Generate** and **Reset** save before the new state is shown. Every save reads

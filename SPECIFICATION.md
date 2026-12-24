@@ -1,6 +1,6 @@
 # Hybrid Work Calendar — Functional and Technical Specification
 
-- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14; development in progress on `0.2.0-SNAPSHOT`.
+- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are implemented, and version 0.2.0 is being prepared for release (section 11.23): the source sets `0.2.0`, while the manual verification and the publication are pending.
 - **Application type:** desktop, Java Swing.
 - **Objective:** visualize a hybrid work calendar based on a configurable cycle of on-site and remote weeks, or on one on-site day every four weeks (RF-11).
 - **Persistence:** local properties file; no database.
@@ -1667,6 +1667,27 @@ The contents of version 0.2.0 are not defined: any new functionality requires an
 - [ ] Manual graphical verification (section 9.4) in a desktop session.
 
 **Out of scope:** other languages or variants, detecting the system language, translating the documentation or license texts, right-to-left layouts, downloadable translations, and changes to schedules, export formats, or themes.
+
+### 11.23. Release 0.2.0 preparation
+
+**Objective:** turn the completed 0.2.0 development (RF-11 to RF-16, sections 11.17 through 11.22) into a stable release candidate on `release/0.2.0`, without changing the application, its dependencies, the configuration schema, the workflows, or the release scripts. The maintainer reviews, merges, tags, and publishes it.
+
+**Decisions:**
+
+- POM version `0.2.0`, still the single source of the version; its description also names iCalendar export and English/Spanish. The filtered `application-info.properties` therefore gives About `0.2.0` without `Development build`.
+- `CHANGELOG.md`: the `Unreleased` changes move to `## [0.2.0] - 2026-12-24` (the proposed release date, to be corrected before tagging if publication moves), with a one-line summary and an explicit compatibility note: schema 1 files load unchanged, `Generate` or `Reset` converts them to schema 2, `language` is an optional entry rather than a third schema version, and 0.1.0 does not read schema 2 files. `Unreleased` stays empty and compares `v0.2.0` with `HEAD`.
+- README and `AGENTS.md`: build, run, and packaging examples use `0.2.0`; download instructions keep 0.1.0 as the current public release and name the planned 0.2.0 files without describing them as published; SNAPSHOT examples remain where they explain version qualifiers.
+- The public download references and `0.3.0-SNAPSHOT` belong to a separate change after publication.
+
+**Tasks:**
+
+- [x] POM version and description, `CHANGELOG.md` entry and links, README, `AGENTS.md`, and this specification.
+- [x] Local validation: `mvn clean verify`, release notes regression checks, version validation for `v0.2.0`, release files built and verified, and their checksums.
+- [ ] CI and the release dry run on the pull request, and a manual dry run with the tag `v0.2.0`.
+- [ ] Manual verification of the release candidate in a desktop session (section 9.4 and the earlier iterations' pending checks), including the upgrade from the 0.1.0 Debian package and the packaged builds.
+- [ ] Tag `v0.2.0` and publication by the maintainer, then the post-publication documentation and `0.3.0-SNAPSHOT` in a separate change.
+
+**Out of scope:** new features, dependency upgrades, schema changes, workflow or script changes, and the next development version.
 
 ## 12. Possible future enhancements (not committed)
 
