@@ -549,13 +549,24 @@ class LanguageSwitchTest {
         void loadWarningFollowsLanguage() throws IOException {
             writeConfig("schemaVersion=3\nlanguage=SPANISH\n");
             ConfigLoadResult loaded = store().load();
-            Window window = new Window(ioExecutor(), Messages.of(loaded.startupLanguage()));
+            // The language save runs when the test says so, after the warning has been read.
+            ManualExecutor files = new ManualExecutor();
+            Window window = new Window(files, Messages.of(loaded.startupLanguage()));
+            files.runAll();
             String english = ENGLISH.render(loaded.warning().orElseThrow());
             assertEquals(english, onEdt(window.panel::getStatusText), "an unreliable file opens in English");
             window.chooseOnEdt(ApplicationLanguage.SPANISH);
             assertAll(
                     () -> assertEquals(SPANISH.render(loaded.warning().orElseThrow()), onEdt(window.panel::getStatusText)),
                     () -> assertEquals(StatusSeverity.ERROR, onEdt(window.panel::getStatusSeverity)));
+            // The file cannot be kept as it is, so the language is not saved, and the window says so.
+            files.runAll();
+            window.waitForSaves();
+            assertAll(
+                    () -> assertTrue(onEdt(window.panel::getStatusText).startsWith(
+                            "Se aplicó el idioma, pero no se pudo guardar tu preferencia de idioma ("),
+                            () -> onEdt(window.panel::getStatusText)),
+                    () -> assertEquals("schemaVersion=3\nlanguage=SPANISH\n", readConfig()));
         }
 
         @Test
