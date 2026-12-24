@@ -6,10 +6,8 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.Month;
 import java.time.YearMonth;
-import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -23,6 +21,7 @@ import com.formdev.flatlaf.FlatClientProperties;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 import com.github.lrsegura.hybridworkcalendar.ui.ChevronIcon.Direction;
 
 /**
@@ -47,6 +46,7 @@ final class CompactMonthPanel extends JPanel {
     private final List<CompactDayCell> cells = new ArrayList<>(CalendarMonth.CELL_COUNT);
 
     private CalendarMonth calendarMonth;
+    private Messages messages = Messages.english();
 
     /**
      * Creates the miniature of a month of the year; {@link #showMonth} gives it its year.
@@ -60,7 +60,6 @@ final class CompactMonthPanel extends JPanel {
         Objects.requireNonNull(openAction, "Open action must not be null.");
         setOpaque(false);
 
-        headingButton.setText(month.getDisplayName(TextStyle.FULL, Locale.ENGLISH));
         headingButton.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_MONTH_HEADING);
         headingButton.putClientProperty(FlatClientProperties.BUTTON_TYPE, FlatClientProperties.BUTTON_TYPE_BORDERLESS);
         // The chevron after the name tells that the heading opens the month.
@@ -84,6 +83,36 @@ final class CompactMonthPanel extends JPanel {
 
         add(heading, BorderLayout.NORTH);
         add(grid, BorderLayout.CENTER);
+        applyTexts();
+    }
+
+    /** Shows the texts of the month in another language, keeping what is shown. */
+    void applyLanguage(Messages messages) {
+        this.messages = Objects.requireNonNull(messages, "Messages must not be null.");
+        for (CompactDayCell cell : cells) {
+            cell.applyLanguage(messages);
+        }
+        applyTexts();
+    }
+
+    private void applyTexts() {
+        headingButton.setText(messages.standaloneMonthName(month));
+        for (int column = 0; column < dayNameLabels.size(); column++) {
+            DayOfWeek dayOfWeek = DayOfWeek.SUNDAY.plus(column);
+            JLabel label = dayNameLabels.get(column);
+            label.setText(messages.compactDayName(dayOfWeek));
+            String fullName = messages.standaloneDayName(dayOfWeek);
+            label.setToolTipText(isWeekend(dayOfWeek) ? messages.format("calendar.weekday.weekend", fullName) : fullName);
+            label.getAccessibleContext().setAccessibleName(fullName);
+        }
+        if (calendarMonth != null) {
+            String name = messages.monthInSentence(calendarMonth.getYearMonth());
+            headingButton.setToolTipText(messages.format("annual.month.open.tooltip", name));
+            headingButton.getAccessibleContext().setAccessibleName(messages.format("annual.month.open.accessibleName", name));
+            headingButton.getAccessibleContext().setAccessibleDescription(
+                    messages.format("annual.month.open.accessibleDescription", name));
+            getAccessibleContext().setAccessibleName(messages.monthTitle(calendarMonth.getYearMonth()));
+        }
     }
 
     /**
@@ -112,12 +141,7 @@ final class CompactMonthPanel extends JPanel {
             }
         }
 
-        String name = calendarMonth.getDisplayName();
-        headingButton.setToolTipText("Open " + name + " in the monthly view");
-        headingButton.getAccessibleContext().setAccessibleName("Open " + name);
-        headingButton.getAccessibleContext().setAccessibleDescription("Shows " + name + " in the monthly view, "
-                + "where a week can be selected");
-        getAccessibleContext().setAccessibleName(name);
+        applyTexts();
     }
 
     private static WorkMode workModeOf(LocalDate date, WorkSchedule schedule) {
@@ -148,12 +172,9 @@ final class CompactMonthPanel extends JPanel {
         dayNames.setOpaque(false);
         for (int column = 0; column < CalendarMonth.DAYS_PER_WEEK; column++) {
             DayOfWeek dayOfWeek = DayOfWeek.SUNDAY.plus(column);
-            JLabel label = new JLabel(shortDayName(dayOfWeek), SwingConstants.CENTER);
+            JLabel label = new JLabel("", SwingConstants.CENTER);
             label.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_COMPACT_DAY_NAME);
             applyDayNameColor(label, dayOfWeek);
-            String fullName = dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH);
-            label.setToolTipText(fullName + (isWeekend(dayOfWeek) ? " — Non-working day" : ""));
-            label.getAccessibleContext().setAccessibleName(fullName);
             dayNameLabels.add(label);
             dayNames.add(label);
         }
@@ -174,7 +195,7 @@ final class CompactMonthPanel extends JPanel {
 
     /** Two-letter English weekday name, unambiguous for Tuesday and Thursday: Su, Mo, Tu, ... */
     static String shortDayName(DayOfWeek dayOfWeek) {
-        return dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH).substring(0, 2);
+        return Messages.english().compactDayName(dayOfWeek);
     }
 
     private static void applyDayNameColor(JLabel label, DayOfWeek dayOfWeek) {

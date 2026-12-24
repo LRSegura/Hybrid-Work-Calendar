@@ -2,6 +2,8 @@ package com.github.lrsegura.hybridworkcalendar.export;
 
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedIllegalArgumentException;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
 
 import java.time.DateTimeException;
 import java.time.DayOfWeek;
@@ -61,15 +63,15 @@ public final class ICalendarExportRequest {
      * @param period the period and the active schedule, captured when the export began
      * @param filter which workdays to include
      * @throws NullPointerException     if an argument is null
-     * @throws IllegalArgumentException with a message for the user, if the period, or the day
-     *                                  after it, is outside the years 0001 to 9999
+     * @throws LocalizedIllegalArgumentException with a message for the user, if the period, or
+     *                                           the day after it, is outside the years 0001 to 9999
      */
     public static ICalendarExportRequest of(CalendarExportRequest period, WorkdayFilter filter) {
         Objects.requireNonNull(period, "Period must not be null.");
         Objects.requireNonNull(filter, "Filter must not be null.");
         if (!isSupported(period)) {
-            throw new IllegalArgumentException(period.getPeriodTitle() + " cannot be exported to iCalendar,"
-                    + " which can only hold dates of the years 0001 to 9999. Choose another period.");
+            throw new LocalizedIllegalArgumentException(LocalizedMessage.of("export.ics.unsupported",
+                    period.getPeriodName()));
         }
         return new ICalendarExportRequest(period, filter);
     }
@@ -104,7 +106,7 @@ public final class ICalendarExportRequest {
         return period.getSchedule();
     }
 
-    /** The period in English: {@code January 2027} or {@code 2027}. */
+    /** The period as a title, in the language of the export: {@code January 2027} or {@code 2027}. */
     public String getPeriodTitle() {
         return period.getPeriodTitle();
     }

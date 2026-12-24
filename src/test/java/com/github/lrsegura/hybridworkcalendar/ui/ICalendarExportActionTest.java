@@ -39,6 +39,8 @@ import com.github.lrsegura.hybridworkcalendar.export.ExportFiles;
 import com.github.lrsegura.hybridworkcalendar.export.ExportScope;
 import com.github.lrsegura.hybridworkcalendar.export.ICalendarExportRequest;
 import com.github.lrsegura.hybridworkcalendar.export.WorkdayFilter;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /**
  * The File → Export to iCalendar... action on its own: when it is enabled, the options it offers,
@@ -46,6 +48,11 @@ import com.github.lrsegura.hybridworkcalendar.export.WorkdayFilter;
  * outcome reported on the EDT. Dialogs are scripted and the export runs when the test decides.
  */
 class ICalendarExportActionTest {
+
+    /** The status messages are compared in English. */
+    private static String english(LocalizedMessage message) {
+        return Messages.english().render(message);
+    }
 
     private static final WorkSchedule WEEKLY_3X1 = new WorkSchedule(LocalDate.of(2027, 1, 3), 3, 1);
     private static final ICalendarExportAction.Snapshot JANUARY_MONTHLY =
@@ -88,7 +95,7 @@ class ICalendarExportActionTest {
             ExportFiles.CleanupFailure cleanupFailure = nextCleanupFailure;
             nextCleanupFailure = null;
             return new ExportFiles.Publication(file, Optional.ofNullable(cleanupFailure));
-        }, runner, guard, successes::add, failures::add));
+        }, runner, guard, message -> successes.add(english(message)), message -> failures.add(english(message))));
     }
 
     private static ICalendarExportRequest request(ICalendarExportAction.Snapshot snapshot, ExportScope scope,

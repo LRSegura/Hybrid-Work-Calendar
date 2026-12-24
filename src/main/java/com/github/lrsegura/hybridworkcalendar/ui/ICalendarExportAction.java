@@ -19,13 +19,17 @@ import javax.swing.AbstractAction;
 import javax.swing.KeyStroke;
 import javax.swing.SwingWorker;
 
-import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.export.CalendarExportRequest;
 import com.github.lrsegura.hybridworkcalendar.export.ExportFiles;
 import com.github.lrsegura.hybridworkcalendar.export.ExportScope;
 import com.github.lrsegura.hybridworkcalendar.export.ICalendarExportRequest;
 import com.github.lrsegura.hybridworkcalendar.export.WorkdayFilter;
+import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
+import com.github.lrsegura.hybridworkcalendar.i18n.FileProblems;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedReason;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /**
  * File → Export to iCalendar...: saves the workdays of a month or a year of the active schedule as
@@ -46,6 +50,7 @@ import com.github.lrsegura.hybridworkcalendar.export.WorkdayFilter;
  */
 final class ICalendarExportAction extends AbstractAction {
 
+    /** In English, as the action starts; {@link #applyLanguage} shows it in another language. */
     static final String NAME_TEXT = "Export to iCalendar...";
     static final String DESCRIPTION = "Save a month or year of the active cycle as an iCalendar file";
 
@@ -56,8 +61,8 @@ final class ICalendarExportAction extends AbstractAction {
     private final Exporter exporter;
     private final Executor executor;
     private final ExportGuard guard;
-    private final Consumer<String> onSuccess;
-    private final Consumer<String> onFailure;
+    private final Consumer<LocalizedMessage> onSuccess;
+    private final Consumer<LocalizedMessage> onFailure;
 
     /**
      * What an export starts from, captured on the Event Dispatch Thread before its first dialog.
@@ -66,21 +71,34 @@ final class ICalendarExportAction extends AbstractAction {
      * @param cursor   the navigation cursor: the month of the monthly view, whose year the annual
      *                 view shows, whatever part of the year is scrolled into view
      * @param view     the view shown, which chooses the period offered first
+     * @param language the language shown, of the dialogs and the file's event summaries
      */
-    record Snapshot(WorkSchedule schedule, YearMonth cursor, CalendarView view) {
+    record Snapshot(WorkSchedule schedule, YearMonth cursor, CalendarView view, ApplicationLanguage language) {
 
         Snapshot {
             Objects.requireNonNull(schedule, "Schedule must not be null.");
             Objects.requireNonNull(cursor, "Cursor must not be null.");
             Objects.requireNonNull(view, "View must not be null.");
+            Objects.requireNonNull(language, "Language must not be null.");
         }
 
-        /** The period of a scope: the cursor's month or its year, with the captured schedule. */
+        /** A snapshot in English. */
+        Snapshot(WorkSchedule schedule, YearMonth cursor, CalendarView view) {
+            this(schedule, cursor, view, ApplicationLanguage.ENGLISH);
+        }
+
+        /** The texts of the export, in its language. */
+        Messages messages() {
+            return Messages.of(language);
+        }
+
+        /** The period of a scope: the cursor's month or its year, with the captured schedule and language. */
         CalendarExportRequest period(ExportScope scope) {
-            return switch (scope) {
+            CalendarExportRequest period = switch (scope) {
                 case MONTH -> CalendarExportRequest.forMonth(cursor, schedule);
                 case YEAR -> CalendarExportRequest.forYear(Year.of(cursor.getYear()), schedule);
             };
+            return period.inLanguage(language);
         }
 
         /** The options offered first: the period of the view shown, and on-site days only. */
@@ -137,12 +155,14 @@ final class ICalendarExportAction extends AbstractAction {
      * @param snapshots what to start from now, or empty without an active schedule
      * @param executor  runs file operations one at a time, off the Event Dispatch Thread
      * @param guard     the export under way, shared with the other export actions
-     * @param onSuccess receives a sentence that tells how many workdays were saved where, and, if
-     *                  its temporary file could not be removed, which file the user can delete
-     * @param onFailure receives a sentence that tells why no file was saved
+     * @param onSuccess receives a message that tells how many workdays were saved where, and, if
+     *                  its temporary file could not be removed, which file the user can delete;
+     *                  it is shown in the language of the window when it arrives
+     * @param onFailure receives a message that tells why no file was saved
      */
     ICalendarExportAction(Supplier<Optional<Snapshot>> snapshots, Dialogs dialogs, Exporter exporter,
-            Executor executor, ExportGuard guard, Consumer<String> onSuccess, Consumer<String> onFailure) {
+            Executor executor, ExportGuard guard, Consumer<LocalizedMessage> onSuccess,
+            Consumer<LocalizedMessage> onFailure) {
         super(NAME_TEXT);
         this.snapshots = Objects.requireNonNull(snapshots, "Snapshot source must not be null.");
         this.dialogs = Objects.requireNonNull(dialogs, "Dialogs must not be null.");
@@ -151,11 +171,18 @@ final class ICalendarExportAction extends AbstractAction {
         this.guard = Objects.requireNonNull(guard, "Export guard must not be null.");
         this.onSuccess = Objects.requireNonNull(onSuccess, "Success handler must not be null.");
         this.onFailure = Objects.requireNonNull(onFailure, "Failure handler must not be null.");
-        putValue(MNEMONIC_KEY, KeyEvent.VK_I);
+        // The shortcut is the same in every language.
         putValue(ACCELERATOR_KEY, KeyStroke.getKeyStroke(KeyEvent.VK_I, ExportDestinations.menuShortcutModifier()));
-        putValue(LONG_DESCRIPTION, DESCRIPTION);
+        applyLanguage(Messages.english());
         guard.addListener(this::refreshEnabled);
         refreshEnabled();
+    }
+
+    /** Shows the name, mnemonic and description of the action in a language. */
+    void applyLanguage(Messages messages) {
+        putValue(NAME, messages.text("export.ics.action"));
+        putValue(MNEMONIC_KEY, (int) messages.mnemonic("export.ics.action.mnemonic"));
+        putValue(LONG_DESCRIPTION, messages.text("export.ics.action.description"));
     }
 
     /**
@@ -193,12 +220,14 @@ final class ICalendarExportAction extends AbstractAction {
         }
         boolean queued = false;
         try {
+            dialogs.useLanguage(snapshot.messages());
             ICalendarExportRequest request = chooseRequest(snapshot);
             if (request == null) {
                 return;
             }
             ExportDestinations.Destination destination = ExportDestinations.choose(dialogs,
-                    Path.of(request.getDefaultFileName()), ExportFiles::withIcsExtension, "iCalendar file");
+                    Path.of(request.getDefaultFileName()), ExportFiles::withIcsExtension, "export.ics.document",
+                    snapshot.messages());
             if (destination != null) {
                 queued = queue(request, destination);
             }
@@ -227,13 +256,14 @@ final class ICalendarExportAction extends AbstractAction {
             try {
                 request = ICalendarExportRequest.of(snapshot.period(chosen.scope()), chosen.filter());
             } catch (IllegalArgumentException unsupported) {
-                dialogs.showProblem(unsupported.getMessage());
+                dialogs.showProblem(unsupported instanceof LocalizedReason localized
+                        ? snapshot.messages().render(localized.localizedReason()) : unsupported.getMessage());
                 continue;
             }
             if (request.getWorkdays().isEmpty()) {
                 // A calendar must hold at least one event: no file for an empty choice.
-                dialogs.showInformation("No matching workdays in " + request.getPeriodTitle()
-                        + ". Choose another period or workday filter.");
+                dialogs.showInformation(snapshot.messages().format("export.ics.noMatches",
+                        request.getPeriod().getPeriodName()));
                 continue;
             }
             return request;
@@ -268,28 +298,31 @@ final class ICalendarExportAction extends AbstractAction {
             executor.execute(worker);
         } catch (RejectedExecutionException closing) {
             // Only once the window is closing: nothing was written.
-            onFailure.accept("Could not export " + request.getPeriodTitle()
-                    + " (the application is closing). No file was saved.");
+            onFailure.accept(LocalizedMessage.of("export.ics.failure", request.getPeriod().getPeriodName(),
+                    LocalizedMessage.of("export.closing")));
             return false;
         }
         return true;
     }
 
-    private static String successMessage(ICalendarExportRequest request, Path file, ExportFiles.Publication publication) {
+    private static LocalizedMessage successMessage(ICalendarExportRequest request, Path file,
+            ExportFiles.Publication publication) {
         int count = request.getWorkdays().size();
-        return "Exported " + count + (count == 1 ? " workday" : " workdays") + " for " + request.getPeriodTitle()
-                + " to " + file + "." + ExportDestinations.cleanupNote(publication);
+        return ExportDestinations.withCleanupNote(LocalizedMessage.of(
+                count == 1 ? "export.ics.success.one" : "export.ics.success.many", count,
+                request.getPeriod().getPeriodName(), file), publication);
     }
 
-    private static String failureMessage(ICalendarExportRequest request, Throwable cause) {
-        String reason;
+    private static LocalizedMessage failureMessage(ICalendarExportRequest request, Throwable cause) {
+        LocalizedMessage reason;
         if (cause instanceof IOException ioException) {
-            reason = ApplicationConfigStore.describe(ioException);
+            reason = FileProblems.describe(ioException);
         } else {
             // Not an expected file problem: the details go to the log, not to the window.
-            LOGGER.log(Level.ERROR, "The iCalendar file of " + request.getPeriodTitle() + " could not be created.", cause);
-            reason = "unexpected error";
+            LOGGER.log(Level.ERROR, "The iCalendar file of " + Messages.english().render(request.getPeriod().getPeriodName())
+                    + " could not be created.", cause);
+            reason = LocalizedMessage.of("export.unexpectedError");
         }
-        return "Could not export " + request.getPeriodTitle() + " (" + reason + "). No file was saved.";
+        return LocalizedMessage.of("export.ics.failure", request.getPeriod().getPeriodName(), reason);
     }
 }

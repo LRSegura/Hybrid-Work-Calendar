@@ -1,15 +1,13 @@
 package com.github.lrsegura.hybridworkcalendar.export;
 
-import java.time.DayOfWeek;
-import java.time.format.TextStyle;
 import java.util.List;
-import java.util.Locale;
 
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /**
- * The printed description of a schedule: what repeats, then its reference, in two lines of plain
- * ASCII English with ISO-8601 dates. It is formatted from the schedule alone, never from a label
+ * The printed description of a schedule: what repeats, then its reference, in two lines in the
+ * document's language, with ISO-8601 dates. It is formatted from the schedule alone, never from a label
  * of the window.
  */
 final class ScheduleDescription {
@@ -20,32 +18,22 @@ final class ScheduleDescription {
     }
 
     /**
-     * Describes a schedule.
+     * Describes a schedule in a language.
      *
      * @return the cycle line, then the reference line
      */
-    static List<String> lines(WorkSchedule schedule) {
+    static List<String> lines(WorkSchedule schedule, Messages messages) {
         return switch (schedule.getType()) {
             case WEEKLY -> List.of(
-                    "Weekly cycle: " + countOf(schedule.getRemoteWeeks(), "remote week") + " + "
-                            + countOf(schedule.getOnSiteWeeks(), "on-site week") + ", repeating",
-                    "Reference: week starting Sunday " + schedule.getReferenceWeekStart()
-                            + ", the first on-site week of the cycle");
+                    messages.format("pdf.schedule.weekly", messages.plural("cycle.remoteWeeks", schedule.getRemoteWeeks()),
+                            messages.plural("cycle.onSiteWeeks", schedule.getOnSiteWeeks())),
+                    messages.format("pdf.reference.weekly", schedule.getReferenceWeekStart().toString()));
             case SINGLE_DAY_EVERY_FOUR_WEEKS -> List.of(
-                    "One on-site day every " + WorkSchedule.SINGLE_DAY_RECURRENCE_WEEKS + " weeks: "
-                            + dayName(schedule.getOnSiteDay()) + "; every other working day is remote",
-                    "Reference: on-site on " + dayName(schedule.getOnSiteDay()) + " "
-                            + schedule.getReferenceOnSiteDate() + " (week starting Sunday "
-                            + schedule.getReferenceWeekStart() + "), then every "
-                            + WorkSchedule.SINGLE_DAY_RECURRENCE_WEEKS * DAYS_PER_WEEK + " days");
+                    messages.format("pdf.schedule.singleDay", WorkSchedule.SINGLE_DAY_RECURRENCE_WEEKS,
+                            messages.dayName(schedule.getOnSiteDay())),
+                    messages.format("pdf.reference.singleDay", messages.dayName(schedule.getOnSiteDay()),
+                            schedule.getReferenceOnSiteDate().toString(), schedule.getReferenceWeekStart().toString(),
+                            WorkSchedule.SINGLE_DAY_RECURRENCE_WEEKS * DAYS_PER_WEEK));
         };
-    }
-
-    private static String dayName(DayOfWeek day) {
-        return day.getDisplayName(TextStyle.FULL, Locale.ENGLISH);
-    }
-
-    private static String countOf(int count, String unit) {
-        return count + " " + unit + (count == 1 ? "" : "s");
     }
 }

@@ -46,6 +46,7 @@ import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /**
  * Headless checks of the cycle flow: pending controls, Generate, Reset and navigation. The
@@ -426,8 +427,8 @@ class MainPanelTest {
                             DayOfWeek.THURSDAY, DayOfWeek.FRIDAY), items),
                     () -> assertNull(onEdt(days::getSelectedItem)),
                     () -> assertEquals(List.of("Weekly cycle", "One on-site day every 4 weeks"),
-                            onEdt(() -> List.of(MainPanel.scheduleTypeLabel(ScheduleType.WEEKLY),
-                                    MainPanel.scheduleTypeLabel(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS)))));
+                            onEdt(() -> List.of(MainPanel.scheduleTypeLabel(ScheduleType.WEEKLY, Messages.english()),
+                                    MainPanel.scheduleTypeLabel(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS, Messages.english())))));
         }
 
         @Test

@@ -97,7 +97,7 @@ class MainPanelPersistenceTest {
     void firstStartCreatesFile() throws IOException {
         MainPanel panel = start();
         assertAll(
-                () -> assertEquals(NO_CYCLE_CONTENT, Files.readString(configFile())),
+                () -> assertEquals(NO_CYCLE_CONTENT + "language=ENGLISH\n", Files.readString(configFile())),
                 () -> assertNull(onEdt(panel::getActiveSchedule)),
                 () -> assertNull(onEdt(panel::getSelectedWeekStart)),
                 () -> assertEquals(" ", onEdt(panel::getStatusText)),
@@ -177,7 +177,7 @@ class MainPanelPersistenceTest {
         generateSingleDay(first, WEEK_OF_DECEMBER_13, DayOfWeek.WEDNESDAY);
 
         assertEquals("schemaVersion=2\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\nreferenceWeekStart=2026-12-13\n"
-                + "onSiteDay=WEDNESDAY\ntheme=LIGHT\n", Files.readString(configFile()));
+                + "onSiteDay=WEDNESDAY\ntheme=LIGHT\nlanguage=ENGLISH\n", Files.readString(configFile()));
 
         MainPanel second = start();
         WorkSchedule expected = WorkSchedule.singleDayEveryFourWeeks(WEEK_OF_DECEMBER_13, DayOfWeek.WEDNESDAY);
@@ -208,7 +208,7 @@ class MainPanelPersistenceTest {
         MainPanel first = start();
         generateSingleDay(first, WEEK_OF_DECEMBER_13, DayOfWeek.MONDAY);
         reset(first);
-        assertEquals(NO_CYCLE_CONTENT, Files.readString(configFile()));
+        assertEquals(NO_CYCLE_CONTENT + "language=ENGLISH\n", Files.readString(configFile()));
 
         MainPanel second = start();
         assertAll(
@@ -287,7 +287,7 @@ class MainPanelPersistenceTest {
         generate(first);
 
         assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=2\nonSiteWeeks=2\n"
-                + "referenceWeekStart=2026-12-13\ntheme=LIGHT\n", Files.readString(configFile()));
+                + "referenceWeekStart=2026-12-13\ntheme=LIGHT\nlanguage=ENGLISH\n", Files.readString(configFile()));
 
         MainPanel second = start();
         assertAll(
@@ -342,7 +342,7 @@ class MainPanelPersistenceTest {
         reset(first);
 
         assertAll(
-                () -> assertEquals(NO_CYCLE_CONTENT, Files.readString(configFile())),
+                () -> assertEquals(NO_CYCLE_CONTENT + "language=ENGLISH\n", Files.readString(configFile())),
                 () -> assertNull(onEdt(first::getActiveSchedule)));
 
         MainPanel second = start();
@@ -491,7 +491,7 @@ class MainPanelPersistenceTest {
                 () -> assertFalse(onEdt(() -> panel.getGenerateButton().isEnabled())),
                 () -> assertFalse(onEdt(() -> panel.getResetButton().isEnabled())),
                 () -> assertNull(onEdt(panel::getActiveSchedule), "Not applied before it is saved"),
-                () -> assertEquals(NO_CYCLE_CONTENT, Files.readString(configFile())));
+                () -> assertEquals(NO_CYCLE_CONTENT + "language=ENGLISH\n", Files.readString(configFile())));
 
         // A second Generate or Reset while saving starts no other operation.
         onEdt(() -> panel.getGenerateButton().doClick(0));
@@ -559,8 +559,8 @@ class MainPanelPersistenceTest {
                 () -> assertEquals(YearMonth.of(2026, 12), onEdt(restarted::getNavigationCursor)),
                 () -> assertEquals(WorkSchedule.singleDayEveryFourWeeks(WEEK_OF_DECEMBER_13, DayOfWeek.WEDNESDAY),
                         onEdt(restarted::getActiveSchedule)),
-                () -> assertEquals(Set.of("schemaVersion", "scheduleType", "referenceWeekStart", "onSiteDay", "theme"),
-                        saved.stringPropertyNames()));
+                () -> assertEquals(Set.of("schemaVersion", "scheduleType", "referenceWeekStart", "onSiteDay", "theme",
+                        "language"), saved.stringPropertyNames()));
     }
 
     @Test

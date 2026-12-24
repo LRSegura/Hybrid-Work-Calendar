@@ -26,6 +26,7 @@ import javax.swing.SwingUtilities;
 
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /**
  * Annual overview: the twelve months of one year, January to December, as miniature calendars in
@@ -51,6 +52,7 @@ final class AnnualCalendarPanel extends JPanel {
             JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
 
     private Year year;
+    private Messages messages = Messages.english();
     private LocalDate today;
     private WorkSchedule workSchedule;
     private Consumer<YearMonth> monthOpenedListener = yearMonth -> {
@@ -91,9 +93,30 @@ final class AnnualCalendarPanel extends JPanel {
         for (CompactMonthPanel monthPanel : monthPanels) {
             monthPanel.showMonth(new CalendarMonth(year.atMonth(monthPanel.getMonth())), today, schedule);
         }
-        monthGrid.getAccessibleContext().setAccessibleName("Annual calendar, " + year);
+        applyAccessibleName();
         revalidate();
         repaint();
+    }
+
+    /**
+     * Shows the texts in another language, keeping the year, the schedule and the scroll position.
+     * It is applied while the view is hidden too, since it changes no dates.
+     */
+    void applyLanguage(Messages messages) {
+        this.messages = Objects.requireNonNull(messages, "Messages must not be null.");
+        for (CompactMonthPanel monthPanel : monthPanels) {
+            monthPanel.applyLanguage(messages);
+        }
+        applyAccessibleName();
+        revalidate();
+        repaint();
+    }
+
+    private void applyAccessibleName() {
+        if (year != null) {
+            monthGrid.getAccessibleContext().setAccessibleName(
+                    messages.format("annual.accessibleName", messages.year(year.getValue())));
+        }
     }
 
     /**

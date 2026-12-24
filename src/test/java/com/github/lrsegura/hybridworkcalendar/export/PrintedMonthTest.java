@@ -24,6 +24,7 @@ import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.export.PrintedMonth.Day;
 import com.github.lrsegura.hybridworkcalendar.export.PrintedMonth.Kind;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /** The printed classification of a month, before any drawing. */
 class PrintedMonthTest {
@@ -37,7 +38,6 @@ class PrintedMonthTest {
         List<Day> days = month.getDays();
         assertAll(
                 () -> assertEquals(CalendarMonth.CELL_COUNT, days.size()),
-                () -> assertEquals("January", month.getMonthName()),
                 // January 1, 2027 is a Friday: five blank slots before it.
                 () -> assertEquals(List.of(Kind.BLANK, Kind.BLANK, Kind.BLANK, Kind.BLANK, Kind.BLANK),
                         days.subList(0, 5).stream().map(Day::kind).toList()),
@@ -116,16 +116,16 @@ class PrintedMonthTest {
     @DisplayName("Schedule descriptions: counts in words, singular and plural, ISO dates, ASCII only")
     void descriptions() {
         WorkSchedule friday = WorkSchedule.singleDayEveryFourWeeks(LocalDate.of(2026, 11, 29), DayOfWeek.FRIDAY);
-        List<String> longest = ScheduleDescription.lines(new WorkSchedule(LocalDate.of(2026, 1, 4), 52, 52));
+        List<String> longest = ScheduleDescription.lines(new WorkSchedule(LocalDate.of(2026, 1, 4), 52, 52), Messages.english());
         assertAll(
                 () -> assertEquals(List.of("Weekly cycle: 1 remote week + 1 on-site week, repeating",
                                 "Reference: week starting Sunday 2026-12-27, the first on-site week of the cycle"),
-                        ScheduleDescription.lines(new WorkSchedule(LocalDate.of(2026, 12, 27), 1, 1))),
+                        ScheduleDescription.lines(new WorkSchedule(LocalDate.of(2026, 12, 27), 1, 1), Messages.english())),
                 () -> assertEquals("Weekly cycle: 52 remote weeks + 52 on-site weeks, repeating", longest.getFirst()),
                 () -> assertEquals(List.of("One on-site day every 4 weeks: Friday; every other working day is remote",
                                 "Reference: on-site on Friday 2026-12-04 (week starting Sunday 2026-11-29), then every 28 days"),
-                        ScheduleDescription.lines(friday)),
-                () -> assertTrue(ScheduleDescription.lines(friday).stream()
+                        ScheduleDescription.lines(friday, Messages.english())),
+                () -> assertTrue(ScheduleDescription.lines(friday, Messages.english()).stream()
                         .allMatch(line -> line.chars().allMatch(character -> character >= 0x20 && character < 0x7F))));
     }
 }

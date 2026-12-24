@@ -18,12 +18,9 @@ import java.time.LocalDate;
 import java.time.Month;
 import java.time.Year;
 import java.time.YearMonth;
-import java.time.format.DateTimeFormatter;
-import java.time.format.TextStyle;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Callable;
@@ -31,6 +28,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import javax.swing.BorderFactory;
@@ -55,14 +53,21 @@ import javax.swing.UIManager;
 
 import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.util.UIScale;
-import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult;
-import com.github.lrsegura.hybridworkcalendar.config.ThemePreference;
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
+import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult;
+import com.github.lrsegura.hybridworkcalendar.config.SavedPreferences;
+import com.github.lrsegura.hybridworkcalendar.config.ThemePreference;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.export.CalendarExportRequest;
+import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
+import com.github.lrsegura.hybridworkcalendar.i18n.FileProblems;
+import com.github.lrsegura.hybridworkcalendar.i18n.Localizable;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedValue;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 import com.github.lrsegura.hybridworkcalendar.ui.ChevronIcon.Direction;
 
 /**
@@ -94,43 +99,20 @@ import com.github.lrsegura.hybridworkcalendar.ui.ChevronIcon.Direction;
  *
  * <p>A theme change only touches the presentation: {@link #refreshTheme()} takes the colors, icons
  * and sizes of the new theme and keeps every kind of state above, the status message included.
+ * So does a language change: {@link #applyLanguage} shows every text in the new language, the
+ * status message too, which is kept as a message rather than as text for that reason.
  *
  * <p>It is a panel rather than part of the window so that this coordination can be tested headless.
  */
 final class MainPanel extends JPanel {
 
     private static final Pattern WHOLE_NUMBER = Pattern.compile("\\d{1,9}");
-    private static final String GENERATE_TOOLTIP = "Apply the cycle, starting with the selected week as the first on-site week";
-    private static final String GENERATE_DISABLED_TOOLTIP = "Select the first on-site week in the calendar first";
-    private static final String SINGLE_DAY_GENERATE_TOOLTIP = "Apply the schedule: the chosen day of the selected week "
-            + "is on-site, and again every four weeks";
-    private static final String SINGLE_DAY_NO_WEEK_TOOLTIP = "Select the week of the on-site day in the calendar first";
-    private static final String SINGLE_DAY_NO_DAY_TOOLTIP = "Choose the on-site day first";
-    private static final String SELECTED_WEEK_TOOLTIP = "Click any day of a week, or use the arrow keys and Enter, "
-            + "to choose the first on-site week.";
-    private static final String SINGLE_DAY_SELECTED_WEEK_TOOLTIP = "Click any day of a week, or use the arrow keys "
-            + "and Enter, to choose the week of the on-site day.";
-    // In the annual view no week can be selected: the user is guided to open a month first.
-    private static final String ANNUAL_GENERATE_DISABLED_TOOLTIP = "Open a month and select the first on-site week first";
-    private static final String ANNUAL_SINGLE_DAY_NO_WEEK_TOOLTIP = "Open a month and select the week of the on-site "
-            + "day first";
-    private static final String ANNUAL_SELECTED_WEEK_TOOLTIP = "Open a month by clicking its name, then click a week "
-            + "to choose the first on-site week.";
-    private static final String ANNUAL_SINGLE_DAY_SELECTED_WEEK_TOOLTIP = "Open a month by clicking its name, then "
-            + "click a week to choose the week of the on-site day.";
-    private static final String NO_SELECTED_WEEK_TEXT = "Click a week in the calendar";
-    private static final String NO_ACTIVE_CYCLE_TEXT = "No active cycle";
-    private static final String WEEKLY_WEEK_CAPTION = "First on-site week";
-    private static final String SINGLE_DAY_WEEK_CAPTION = "Reference week";
-    private static final String NO_ON_SITE_DAY_TEXT = "Choose a day";
-    private static final String SINGLE_DAY_DESCRIPTION = "One on-site day every four weeks: the chosen day of the "
-            + "selected week is on-site, every other working day is remote, and the same day is on-site again "
-            + "every 28 days.";
+    /** In English, as the selected week field shows it in English; see {@link #getSelectedWeekText()}. */
+    static final String NO_SELECTED_WEEK_TEXT = "Click a week in the calendar";
 
     /** Working days that a single-day schedule can be on-site, in calendar order. */
     private static final DayOfWeek[] WORKING_DAYS = {
             DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY};
-    private static final DateTimeFormatter FULL_DATE = DateTimeFormatter.ofPattern("EEEE, MMM d, uuuu", Locale.ENGLISH);
 
     // Spacing in unscaled pixels: CalendarStyle.padding and CalendarStyle.scale scale it for the
     // display. Control heights come from the theme (controlMinimumHeight).
@@ -150,24 +132,34 @@ final class MainPanel extends JPanel {
     private final CardLayout calendarCards = new CardLayout();
     /** The central area: the monthly calendar or the annual overview, one at a time. */
     private final JPanel calendarViews = new JPanel(calendarCards);
-    private final JToggleButton monthlyViewButton = new JToggleButton(CalendarView.MONTHLY.getDisplayName());
-    private final JToggleButton annualViewButton = new JToggleButton(CalendarView.ANNUAL.getDisplayName());
+    private final JToggleButton monthlyViewButton = new JToggleButton();
+    private final JToggleButton annualViewButton = new JToggleButton();
+    /** The language of every text shown; a language change replaces it. */
+    private Messages messages;
     private final JComboBox<ScheduleType> scheduleTypeComboBox =
-            new ChoiceComboBox<>(ScheduleType.values(), MainPanel::scheduleTypeLabel, null);
+            new ChoiceComboBox<>(ScheduleType.values(), type -> scheduleTypeLabel(type, messages), null);
     private final JSpinner remoteWeeksSpinner = createWeeksSpinner(WorkSchedule.DEFAULT_REMOTE_WEEKS);
     private final JSpinner onSiteWeeksSpinner = createWeeksSpinner(WorkSchedule.DEFAULT_ON_SITE_WEEKS);
     private final JComboBox<DayOfWeek> onSiteDayComboBox =
-            new ChoiceComboBox<>(WORKING_DAYS, MainPanel::dayName, NO_ON_SITE_DAY_TEXT);
-    private final JButton generateButton = new JButton("Generate");
-    private final JButton resetButton = new JButton("Reset");
+            new ChoiceComboBox<>(WORKING_DAYS, day -> messages.standaloneDayName(day),
+                    () -> messages.text("settings.onSiteDay.placeholder"));
+    private final JButton generateButton = new JButton();
+    private final JButton resetButton = new JButton();
     private final JLabel selectedWeekLabel = new JLabel();
     private final JLabel monthLabel = new JLabel("", SwingConstants.CENTER);
     private final JButton previousMonthButton = new JButton();
     private final JButton nextMonthButton = new JButton();
-    private final JButton todayButton = new JButton("Today");
+    private final JButton todayButton = new JButton();
     private final JLabel activeCycleLabel = new JLabel();
     private final JTextArea statusArea = createStatusArea();
     private final Map<LegendItem, JLabel> legendEntries = new EnumMap<>(LegendItem.class);
+
+    // Captions of the fields, whose texts and mnemonics follow the language.
+    private JLabel scheduleTypeCaption;
+    private JLabel remoteWeeksCaption;
+    private JLabel onSiteWeeksCaption;
+    private JLabel onSiteDayCaption;
+    private JComponent viewSelector;
 
     // Fields shown for one schedule type only, and the caption that names the selected week.
     private JPanel remoteWeeksField;
@@ -209,8 +201,23 @@ final class MainPanel extends JPanel {
     /** Number of theme saves requested, and of those completed; they complete in order. */
     private int themeSavesRequested;
     private int themeSavesCompleted;
-    /** The theme save failure shown in the status area, or null; a later successful save replaces it. */
-    private String themeSaveError;
+    /**
+     * The theme save failure reported in the status area, or null; a later successful save
+     * replaces it if it is still shown. It is recognized by identity, never by its text.
+     */
+    private LocalizedMessage themeSaveError;
+    /**
+     * Language the configuration file holds once the queued file operations complete, or null
+     * when that is not known; as for the theme, choosing this language again writes nothing.
+     */
+    private ApplicationLanguage expectedSavedLanguage;
+    /** Number of language saves requested, and of those completed; they complete in order. */
+    private int languageSavesRequested;
+    private int languageSavesCompleted;
+    /** The language save failure reported in the status area, or null, as for the theme. */
+    private LocalizedMessage languageSaveError;
+    /** The message in the status area, or null for none; it is shown in the current language. */
+    private Localizable statusMessage;
     /** Kind of the message in the status area, kept apart from its color, which follows the theme. */
     private StatusSeverity statusSeverity = StatusSeverity.INFO;
 
@@ -224,8 +231,19 @@ final class MainPanel extends JPanel {
      *                    in order
      */
     MainPanel(Clock clock, ApplicationConfigStore configStore, ConfigLoadResult loaded, Executor ioExecutor) {
+        this(clock, configStore, loaded, ioExecutor, Messages.english());
+    }
+
+    /**
+     * Creates the content in a language and restores the configuration read at startup.
+     *
+     * @param messages the language to start in, already resolved from the saved preference
+     */
+    MainPanel(Clock clock, ApplicationConfigStore configStore, ConfigLoadResult loaded, Executor ioExecutor,
+            Messages messages) {
         super(new BorderLayout());
         Objects.requireNonNull(loaded, "Loaded configuration must not be null.");
+        this.messages = Objects.requireNonNull(messages, "Messages must not be null.");
         this.clock = Objects.requireNonNull(clock, "Clock must not be null.");
         this.configStore = Objects.requireNonNull(configStore, "Configuration store must not be null.");
         this.ioExecutor = Objects.requireNonNull(ioExecutor, "Executor must not be null.");
@@ -239,6 +257,7 @@ final class MainPanel extends JPanel {
         calendarViews.add(annualPanel, CalendarView.ANNUAL.name());
         add(calendarViews, BorderLayout.CENTER);
         add(createFooterPanel(), BorderLayout.SOUTH);
+        applyTexts();
         updateMeasuredSizes();
 
         calendarPanel.setWeekSelectionListener(this::onWeekSelected);
@@ -253,10 +272,117 @@ final class MainPanel extends JPanel {
         generateButton.addActionListener(event -> generate());
         resetButton.addActionListener(event -> reset());
 
+        calendarPanel.applyLanguage(messages);
+        annualPanel.applyLanguage(messages);
         showMonth(currentMonth());
         updateLabels();
         applyLoadResult(loaded);
         expectedSavedTheme = loaded.theme().orElse(null);
+        expectedSavedLanguage = loaded.language().orElse(null);
+    }
+
+    // ---- Language --------------------------------------------------------------------------
+
+    /**
+     * Shows every text in another language. Like {@link #refreshTheme()}, it only changes the
+     * presentation: it runs no action, does not touch the file, and keeps the view, the cursor and
+     * the annual scroll position, the active cycle, the pending settings (text still being edited
+     * included), the selection, the focus and the status message, which is shown in the new
+     * language with its severity. Both views are updated, the hidden one too.
+     */
+    void applyLanguage(Messages messages) {
+        this.messages = Objects.requireNonNull(messages, "Messages must not be null.");
+        applyTexts();
+        calendarPanel.applyLanguage(messages);
+        annualPanel.applyLanguage(messages);
+        updateNavigationLabels();
+        showScheduleTypeControls();
+        updateLabels();
+        renderStatus();
+        updateMeasuredSizes();
+        revalidate();
+        repaint();
+    }
+
+    Messages getMessages() {
+        return messages;
+    }
+
+    /**
+     * Saves the language chosen in the menu, once it has been applied, without touching the cycle,
+     * the theme or the pending settings. As for the theme, nothing is written if the file holds this
+     * language already, or will once the queued operations complete; a failed save is reported and
+     * leaves the language shown, and choosing it again retries.
+     */
+    void saveLanguage(ApplicationLanguage language) {
+        Objects.requireNonNull(language, "Language must not be null.");
+        if (language == expectedSavedLanguage) {
+            return;
+        }
+        expectedSavedLanguage = language;
+        int request = ++languageSavesRequested;
+        runInBackground(false, () -> {
+            configStore.saveLanguage(language);
+            return null;
+        }, saved -> {
+            languageSavesCompleted = request;
+            if (languageSaveError != null && statusMessage == languageSaveError) {
+                showInfo(LocalizedMessage.of("status.languageSaved"));
+            }
+            languageSaveError = null;
+        }, failure -> {
+            languageSavesCompleted = request;
+            // The outcome of an older choice is not reported: the latest choice reports its own.
+            if (request == languageSavesRequested) {
+                expectedSavedLanguage = null;
+                languageSaveError = LocalizedMessage.of("status.languageSaveFailed", FileProblems.describe(failure));
+                showError(languageSaveError);
+            }
+        });
+    }
+
+    /** The texts that do not depend on the state: captions, buttons, fixed tooltips, legend. */
+    private void applyTexts() {
+        applyCaption(scheduleTypeCaption, "settings.scheduleType");
+        scheduleTypeComboBox.getAccessibleContext().setAccessibleName(messages.text("settings.scheduleType"));
+        applyCaption(onSiteDayCaption, "settings.onSiteDay");
+        onSiteDayComboBox.setToolTipText(messages.text("settings.onSiteDay.tooltip"));
+        onSiteDayComboBox.getAccessibleContext().setAccessibleName(messages.text("settings.onSiteDay"));
+        applyCaption(remoteWeeksCaption, "settings.remoteWeeks");
+        remoteWeeksSpinner.setToolTipText(messages.format("settings.remoteWeeks.tooltip",
+                WorkSchedule.MIN_WEEKS, WorkSchedule.MAX_WEEKS));
+        textField(remoteWeeksSpinner).getAccessibleContext().setAccessibleName(messages.text("settings.remoteWeeks"));
+        applyCaption(onSiteWeeksCaption, "settings.onSiteWeeks");
+        onSiteWeeksSpinner.setToolTipText(messages.format("settings.onSiteWeeks.tooltip",
+                WorkSchedule.MIN_WEEKS, WorkSchedule.MAX_WEEKS));
+        textField(onSiteWeeksSpinner).getAccessibleContext().setAccessibleName(messages.text("settings.onSiteWeeks"));
+        ((ChoiceComboBox<?>) scheduleTypeComboBox).refreshTexts();
+        ((ChoiceComboBox<?>) onSiteDayComboBox).refreshTexts();
+
+        generateButton.setText(messages.text("settings.generate"));
+        generateButton.setMnemonic(messages.mnemonic("settings.generate.mnemonic"));
+        resetButton.setText(messages.text("settings.reset"));
+        resetButton.setToolTipText(messages.text("settings.reset.tooltip"));
+        todayButton.setText(messages.text("navigation.today"));
+
+        for (CalendarView shown : CalendarView.values()) {
+            JToggleButton button = shown == CalendarView.MONTHLY ? monthlyViewButton : annualViewButton;
+            String key = "view." + shown.name();
+            button.setText(messages.text(key));
+            button.setMnemonic(messages.mnemonic(key + ".mnemonic"));
+            button.setToolTipText(messages.text(key + ".tooltip"));
+            button.getAccessibleContext().setAccessibleName(messages.text(key + ".accessibleName"));
+        }
+        viewSelector.getAccessibleContext().setAccessibleName(messages.text("view.selector.accessibleName"));
+        statusArea.getAccessibleContext().setAccessibleName(messages.text("status.accessibleName"));
+        for (Map.Entry<LegendItem, JLabel> entry : legendEntries.entrySet()) {
+            entry.getValue().setText(messages.text(entry.getKey().key));
+        }
+    }
+
+    private void applyCaption(JLabel caption, String key) {
+        caption.setText(messages.text(key));
+        caption.setDisplayedMnemonic(messages.mnemonic(key + ".mnemonic"));
     }
 
     // ---- Theme -----------------------------------------------------------------------------
@@ -302,9 +428,9 @@ final class MainPanel extends JPanel {
             return null;
         }, saved -> {
             themeSavesCompleted = request;
-            // Only a failure reported before is followed by a message; a normal save shows none.
-            if (themeSaveError != null && themeSaveError.equals(statusArea.getText())) {
-                showInfo("Your appearance preference was saved.");
+            // Only a failure still shown is followed by a message; a normal save shows none.
+            if (themeSaveError != null && statusMessage == themeSaveError) {
+                showInfo(LocalizedMessage.of("status.themeSaved"));
             }
             themeSaveError = null;
         }, failure -> {
@@ -312,18 +438,23 @@ final class MainPanel extends JPanel {
             // The outcome of an older choice is not reported: the latest choice reports its own.
             if (request == themeSavesRequested) {
                 expectedSavedTheme = null;
-                themeSaveError = "The theme was applied, but your appearance preference could not be saved ("
-                        + ApplicationConfigStore.describe(failure) + "). Choose the theme again in View > Appearance "
-                        + "to retry.";
+                themeSaveError = LocalizedMessage.of("status.themeSaveFailed", FileProblems.describe(failure));
                 showError(themeSaveError);
             }
         });
     }
 
-    /** Generate and Reset write the theme the file held; it is the expected one unless a theme save follows. */
-    private void themeKeptBySave(ThemePreference savedTheme) {
+    /**
+     * Generate and Reset keep the theme and language the file held; each is the expected one
+     * unless a save of that preference follows. A cycle save therefore never marks a language whose
+     * save failed as saved: the file still holds the previous one, which it reports.
+     */
+    private void preferencesKeptBySave(SavedPreferences saved) {
         if (themeSavesCompleted == themeSavesRequested) {
-            expectedSavedTheme = savedTheme;
+            expectedSavedTheme = saved.theme();
+        }
+        if (languageSavesCompleted == languageSavesRequested) {
+            expectedSavedLanguage = saved.language();
         }
     }
 
@@ -346,7 +477,7 @@ final class MainPanel extends JPanel {
                 selectedWeekStart = restored.getReferenceWeekStart();
                 calendarPanel.setSelectedWeekStart(selectedWeekStart);
                 activate(restored);
-                showInfo("Restored the saved cycle.");
+                showInfo(LocalizedMessage.of("status.restored"));
             }
             case INVALID, UNAVAILABLE -> showError(result.warning().orElseThrow());
             case CREATED, NO_CYCLE -> updateLabels();
@@ -366,35 +497,33 @@ final class MainPanel extends JPanel {
         if (candidate == null) {
             return;
         }
-        runInBackground(true, () -> configStore.saveSchedule(candidate), savedTheme -> {
-            themeKeptBySave(savedTheme);
+        runInBackground(true, () -> configStore.saveSchedule(candidate), saved -> {
+            preferencesKeptBySave(saved);
             activate(candidate);
-            showInfo(pendingDiffersFromActive()
-                    ? "Calendar generated and saved. Settings changed while saving are not applied yet: "
-                            + "press Generate to apply them."
-                    : "Calendar generated and saved.");
-        }, failure -> showError("Could not save the cycle (" + ApplicationConfigStore.describe(failure)
-                + "). The previous cycle is still active."));
+            showInfo(LocalizedMessage.of(pendingDiffersFromActive() ? "status.generated.pendingChanges"
+                    : "status.generated"));
+        }, failure -> showError(LocalizedMessage.of("status.saveFailed", FileProblems.describe(failure))));
     }
 
     /** Reads the weekly controls; only they are validated, the hidden on-site day is ignored. */
     private WorkSchedule weeklyCandidate() {
-        Integer remoteWeeks = readWeeks(remoteWeeksSpinner, "Remote weeks");
+        Integer remoteWeeks = readWeeks(remoteWeeksSpinner, "settings.remoteWeeks");
         if (remoteWeeks == null) {
             return null;
         }
-        Integer onSiteWeeks = readWeeks(onSiteWeeksSpinner, "On-site weeks");
+        Integer onSiteWeeks = readWeeks(onSiteWeeksSpinner, "settings.onSiteWeeks");
         if (onSiteWeeks == null) {
             return null;
         }
         if (selectedWeekStart == null) {
-            showError("Select the first on-site week in the calendar before generating.");
+            showError(LocalizedMessage.of("status.noWeek.weekly"));
             return null;
         }
         try {
             return new WorkSchedule(selectedWeekStart, remoteWeeks, onSiteWeeks);
         } catch (IllegalArgumentException exception) {
-            showError(exception.getMessage());
+            // Not expected: the controls are validated above. The domain explains it in English.
+            showError(LocalizedMessage.of("status.invalidSchedule", String.valueOf(exception.getMessage())));
             return null;
         }
     }
@@ -403,18 +532,18 @@ final class MainPanel extends JPanel {
     private WorkSchedule singleDayCandidate() {
         DayOfWeek onSiteDay = selectedOnSiteDay();
         if (selectedWeekStart == null) {
-            showError("Select the week of the on-site day in the calendar before generating.");
+            showError(LocalizedMessage.of("status.noWeek.singleDay"));
             return null;
         }
         if (onSiteDay == null) {
-            showError("Choose the on-site day before generating.");
+            showError(LocalizedMessage.of("status.noDay"));
             onSiteDayComboBox.requestFocusInWindow();
             return null;
         }
         try {
             return WorkSchedule.singleDayEveryFourWeeks(selectedWeekStart, onSiteDay);
         } catch (IllegalArgumentException exception) {
-            showError(exception.getMessage());
+            showError(LocalizedMessage.of("status.invalidSchedule", String.valueOf(exception.getMessage())));
             return null;
         }
     }
@@ -438,11 +567,10 @@ final class MainPanel extends JPanel {
         if (busy) {
             return;
         }
-        runInBackground(true, configStore::saveWithoutCycle, savedTheme -> {
-            themeKeptBySave(savedTheme);
+        runInBackground(true, configStore::saveWithoutCycle, saved -> {
+            preferencesKeptBySave(saved);
             resetInMemory();
-        }, failure -> showError("Could not reset the saved configuration ("
-                + ApplicationConfigStore.describe(failure) + "). The current cycle and selection were not changed."));
+        }, failure -> showError(LocalizedMessage.of("status.resetFailed", FileProblems.describe(failure))));
     }
 
     private void resetInMemory() {
@@ -459,7 +587,7 @@ final class MainPanel extends JPanel {
         showView(CalendarView.MONTHLY);
         showMonth(currentMonth());
         updateLabels();
-        showInfo(" ");
+        clearStatus();
         activeScheduleListener.run();
     }
 
@@ -477,10 +605,12 @@ final class MainPanel extends JPanel {
             return Optional.empty();
         }
         YearMonth cursor = visibleMonth.getYearMonth();
-        return Optional.of(switch (view) {
+        CalendarExportRequest request = switch (view) {
             case MONTHLY -> CalendarExportRequest.forMonth(cursor, activeSchedule);
             case ANNUAL -> CalendarExportRequest.forYear(Year.of(cursor.getYear()), activeSchedule);
-        });
+        };
+        // The document is in the language shown when the export begins.
+        return Optional.of(request.inLanguage(messages.getLanguage()));
     }
 
     /**
@@ -494,7 +624,8 @@ final class MainPanel extends JPanel {
         if (activeSchedule == null) {
             return Optional.empty();
         }
-        return Optional.of(new ICalendarExportAction.Snapshot(activeSchedule, visibleMonth.getYearMonth(), view));
+        return Optional.of(new ICalendarExportAction.Snapshot(activeSchedule, visibleMonth.getYearMonth(), view,
+                messages.getLanguage()));
     }
 
     /**
@@ -505,13 +636,13 @@ final class MainPanel extends JPanel {
         activeScheduleListener = Objects.requireNonNull(listener, "Listener must not be null.");
     }
 
-    /** Shows on the status line that a document was exported. */
-    void showExportSucceeded(String message) {
+    /** Shows on the status line that a document was exported, in the language shown. */
+    void showExportSucceeded(Localizable message) {
         showInfo(message);
     }
 
-    /** Shows on the status line why a document could not be exported. */
-    void showExportFailed(String message) {
+    /** Shows on the status line why a document could not be exported, in the language shown. */
+    void showExportFailed(Localizable message) {
         showError(message);
     }
 
@@ -546,17 +677,15 @@ final class MainPanel extends JPanel {
         remoteWeeksField.setVisible(weekly);
         onSiteWeeksField.setVisible(weekly);
         onSiteDayField.setVisible(!weekly);
-        selectedWeekCaption.setText(weekly ? WEEKLY_WEEK_CAPTION : SINGLE_DAY_WEEK_CAPTION);
-        String selectedWeekTooltip = view == CalendarView.ANNUAL
-                ? (weekly ? ANNUAL_SELECTED_WEEK_TOOLTIP : ANNUAL_SINGLE_DAY_SELECTED_WEEK_TOOLTIP)
-                : (weekly ? SELECTED_WEEK_TOOLTIP : SINGLE_DAY_SELECTED_WEEK_TOOLTIP);
+        String type = weekly ? "weekly" : "singleDay";
+        selectedWeekCaption.setText(messages.text("settings.selectedWeek." + type));
+        String selectedWeekTooltip = messages.text("settings.selectedWeek.tooltip." + type
+                + (view == CalendarView.ANNUAL ? ".annual" : ""));
         selectedWeekField.setToolTipText(selectedWeekTooltip);
         selectedWeekLabel.setToolTipText(selectedWeekTooltip);
-        selectedWeekField.getAccessibleContext().setAccessibleName(weekly
-                ? "Selected week, the first on-site week" : "Selected week, the week of the on-site day");
-        scheduleTypeComboBox.setToolTipText(weekly
-                ? "Weekly cycle: a block of on-site weeks followed by a block of remote weeks"
-                : SINGLE_DAY_DESCRIPTION);
+        selectedWeekField.getAccessibleContext().setAccessibleName(
+                messages.text("settings.selectedWeek.accessibleName." + type));
+        scheduleTypeComboBox.setToolTipText(messages.text("settings.scheduleType.tooltip." + type));
         revalidate();
         repaint();
     }
@@ -644,7 +773,7 @@ final class MainPanel extends JPanel {
         showScheduleTypeControls();
         updateLabels();
         // A guidance message, or none, follows the view; any other message is kept.
-        if (pendingHintShown || statusArea.getText().isBlank()) {
+        if (pendingHintShown || statusMessage == null) {
             showPendingHint();
         }
     }
@@ -656,15 +785,15 @@ final class MainPanel extends JPanel {
     /** Title, tooltips and accessible names of the toolbar, for the visible view. */
     private void updateNavigationLabels() {
         boolean monthly = view == CalendarView.MONTHLY;
-        monthLabel.setText(monthly ? visibleMonth.getDisplayName()
-                : Integer.toString(visibleMonth.getYearMonth().getYear()));
-        String previous = monthly ? "Previous month" : "Previous year";
-        String next = monthly ? "Next month" : "Next year";
+        monthLabel.setText(monthly ? messages.monthTitle(visibleMonth.getYearMonth())
+                : messages.year(visibleMonth.getYearMonth().getYear()));
+        String previous = messages.text(monthly ? "navigation.previousMonth" : "navigation.previousYear");
+        String next = messages.text(monthly ? "navigation.nextMonth" : "navigation.nextYear");
         previousMonthButton.setToolTipText(previous);
         previousMonthButton.getAccessibleContext().setAccessibleName(previous);
         nextMonthButton.setToolTipText(next);
         nextMonthButton.getAccessibleContext().setAccessibleName(next);
-        String today = monthly ? "Go to the current month" : "Go to the current year";
+        String today = messages.text(monthly ? "navigation.today.month" : "navigation.today.year");
         todayButton.setToolTipText(today);
         todayButton.getAccessibleContext().setAccessibleDescription(today);
     }
@@ -728,7 +857,7 @@ final class MainPanel extends JPanel {
      *
      * @return the number of weeks, or null after showing an error
      */
-    private Integer readWeeks(JSpinner spinner, String fieldName) {
+    private Integer readWeeks(JSpinner spinner, String fieldKey) {
         String text = textField(spinner).getText().strip();
         if (WHOLE_NUMBER.matcher(text).matches()) {
             int weeks = Integer.parseInt(text);
@@ -737,8 +866,8 @@ final class MainPanel extends JPanel {
                 return weeks;
             }
         }
-        showError(fieldName + " must be a whole number between " + WorkSchedule.MIN_WEEKS
-                + " and " + WorkSchedule.MAX_WEEKS + ".");
+        showError(LocalizedMessage.of("status.invalidWeeks", LocalizedMessage.of(fieldKey), WorkSchedule.MIN_WEEKS,
+                WorkSchedule.MAX_WEEKS));
         textField(spinner).requestFocusInWindow();
         return null;
     }
@@ -753,18 +882,18 @@ final class MainPanel extends JPanel {
 
     private void updateLabels() {
         if (selectedWeekStart == null) {
-            selectedWeekLabel.setText(NO_SELECTED_WEEK_TEXT);
+            selectedWeekLabel.setText(messages.text("settings.selectedWeek.none"));
             selectedWeekLabel.setForeground(CalendarStyle.color(CalendarStyle.SECONDARY_TEXT));
         } else {
-            selectedWeekLabel.setText(WeekRangeFormat.format(selectedWeekStart));
+            selectedWeekLabel.setText(messages.weekRange(selectedWeekStart));
             selectedWeekLabel.setForeground(UIManager.getColor("Label.foreground"));
         }
 
         if (activeSchedule == null) {
-            activeCycleLabel.setText(NO_ACTIVE_CYCLE_TEXT);
+            activeCycleLabel.setText(messages.text("cycle.none"));
             activeCycleLabel.setIcon(new IndicatorIcon(CalendarStyle.color(CalendarStyle.NO_CYCLE_INDICATOR)));
         } else {
-            activeCycleLabel.setText("Active: " + summarize(activeSchedule));
+            activeCycleLabel.setText(messages.format("cycle.active", summarize(activeSchedule, messages)));
             activeCycleLabel.setIcon(new IndicatorIcon(CalendarStyle.color(CalendarStyle.ACTIVE_CYCLE_INDICATOR)));
         }
         // The short summary is completed by a full sentence, with the first on-site week, for
@@ -775,25 +904,27 @@ final class MainPanel extends JPanel {
 
         String missing = missingGenerateInputTooltip();
         generateButton.setEnabled(missing == null && !busy);
-        generateButton.setToolTipText(missing != null ? missing
-                : selectedScheduleType() == ScheduleType.WEEKLY ? GENERATE_TOOLTIP : SINGLE_DAY_GENERATE_TOOLTIP);
+        generateButton.setToolTipText(missing != null ? missing : messages.text(
+                selectedScheduleType() == ScheduleType.WEEKLY ? "settings.generate.tooltip.weekly"
+                        : "settings.generate.tooltip.singleDay"));
         resetButton.setEnabled(!busy);
     }
 
     /** Why Generate cannot apply the pending settings yet, or null when nothing is missing. */
     private String missingGenerateInputTooltip() {
-        boolean annual = view == CalendarView.ANNUAL;
-        return switch (selectedScheduleType()) {
-            case WEEKLY -> selectedWeekStart != null ? null
-                    : annual ? ANNUAL_GENERATE_DISABLED_TOOLTIP : GENERATE_DISABLED_TOOLTIP;
+        String annual = view == CalendarView.ANNUAL ? ".annual" : "";
+        String key = switch (selectedScheduleType()) {
+            case WEEKLY -> selectedWeekStart != null ? null : "settings.generate.tooltip.weekly.noWeek" + annual;
             case SINGLE_DAY_EVERY_FOUR_WEEKS -> selectedWeekStart == null
-                    ? (annual ? ANNUAL_SINGLE_DAY_NO_WEEK_TOOLTIP : SINGLE_DAY_NO_WEEK_TOOLTIP)
-                    : selectedOnSiteDay() == null ? SINGLE_DAY_NO_DAY_TOOLTIP : null;
+                    ? "settings.generate.tooltip.singleDay.noWeek" + annual
+                    : selectedOnSiteDay() == null ? "settings.generate.tooltip.singleDay.noDay" : null;
         };
+        return key == null ? null : messages.text(key);
     }
 
     private String activeCycleDescription() {
-        return "Active cycle: " + (activeSchedule == null ? "None" : describe(activeSchedule));
+        return activeSchedule == null ? messages.text("cycle.description.none")
+                : messages.format("cycle.description", describe(activeSchedule, messages));
     }
 
     /**
@@ -801,42 +932,40 @@ final class MainPanel extends JPanel {
      * from the active schedule. A hint shown before is cleared once they match it again.
      */
     private void showPendingHint() {
-        String hint = pendingHint();
+        LocalizedMessage hint = pendingHint();
         if (hint != null) {
             showInfo(hint);
             pendingHintShown = true;
         } else if (pendingHintShown) {
-            showInfo(" ");
+            clearStatus();
         }
     }
 
-    private String pendingHint() {
+    private LocalizedMessage pendingHint() {
         boolean annual = view == CalendarView.ANNUAL;
         if (selectedScheduleType() == ScheduleType.WEEKLY) {
             if (selectedWeekStart == null) {
                 // No week can be selected in the annual view: tell how to get to one.
-                return annual ? "To choose the first on-site week, open a month by clicking its name." : null;
+                return annual ? LocalizedMessage.of("hint.weekly.annual") : null;
             }
-            return pendingDiffersFromActive() ? "Press Generate to apply the cycle." : null;
+            return pendingDiffersFromActive() ? LocalizedMessage.of("hint.weekly.pending") : null;
         }
         DayOfWeek onSiteDay = selectedOnSiteDay();
         if (selectedWeekStart == null) {
             if (annual) {
-                return onSiteDay == null ? "Choose the on-site day, then open a month and select its week."
-                        : "To choose the week of the on-site day, open a month by clicking its name.";
+                return LocalizedMessage.of(onSiteDay == null ? "hint.singleDay.annual.noDay" : "hint.singleDay.annual");
             }
-            return onSiteDay == null ? "Choose the on-site day and select its week in the calendar."
-                    : "Select the week of the on-site day in the calendar.";
+            return LocalizedMessage.of(onSiteDay == null ? "hint.singleDay.noDayNoWeek" : "hint.singleDay.noWeek");
         }
         if (onSiteDay == null) {
-            return "Choose the on-site day, then press Generate.";
+            return LocalizedMessage.of("hint.singleDay.noDay");
         }
         if (!pendingDiffersFromActive()) {
             return null;
         }
         WorkSchedule pending = WorkSchedule.singleDayEveryFourWeeks(selectedWeekStart, onSiteDay);
-        return "Press Generate to apply: on-site on " + pending.getReferenceOnSiteDate().format(FULL_DATE)
-                + ", then every four weeks.";
+        return LocalizedMessage.of("hint.singleDay.pending",
+                LocalizedValue.mediumDateInSentence(pending.getReferenceOnSiteDate()));
     }
 
     /** True unless the visible pending settings are exactly those of the active schedule. */
@@ -853,19 +982,30 @@ final class MainPanel extends JPanel {
         };
     }
 
-    private void showInfo(String message) {
+    private void showInfo(Localizable message) {
         showStatus(message, StatusSeverity.INFO);
     }
 
-    private void showError(String message) {
+    private void showError(Localizable message) {
         showStatus(message, StatusSeverity.ERROR);
     }
 
-    private void showStatus(String message, StatusSeverity severity) {
+    /** Empties the status line; it keeps its height, so the layout does not move. */
+    private void clearStatus() {
+        showStatus(null, StatusSeverity.INFO);
+    }
+
+    private void showStatus(Localizable message, StatusSeverity severity) {
         pendingHintShown = false;
+        statusMessage = message;
         statusSeverity = severity;
+        renderStatus();
+    }
+
+    /** Shows the status message in the current language. */
+    private void renderStatus() {
         applyStatusColor();
-        statusArea.setText(message);
+        statusArea.setText(statusMessage == null ? " " : messages.render(statusMessage));
         statusArea.revalidate();
     }
 
@@ -876,40 +1016,40 @@ final class MainPanel extends JPanel {
 
     /** Full English sentence about a schedule, for tooltips and screen readers. */
     static String describe(WorkSchedule schedule) {
+        return describe(schedule, Messages.english());
+    }
+
+    /** Full sentence about a schedule, for tooltips and screen readers. */
+    static String describe(WorkSchedule schedule, Messages messages) {
         return switch (schedule.getType()) {
-            case WEEKLY -> countOf(schedule.getRemoteWeeks(), "remote week") + " + "
-                    + countOf(schedule.getOnSiteWeeks(), "on-site week")
-                    + ", starting with the week of " + WeekRangeFormat.format(schedule.getReferenceWeekStart());
-            case SINGLE_DAY_EVERY_FOUR_WEEKS -> "one on-site day every four weeks, on " + dayName(schedule.getOnSiteDay())
-                    + ", starting on " + schedule.getReferenceOnSiteDate().format(FULL_DATE)
-                    + " in the week of " + WeekRangeFormat.format(schedule.getReferenceWeekStart())
-                    + "; every other working day is remote";
+            case WEEKLY -> messages.format("cycle.weekly", messages.plural("cycle.remoteWeeks", schedule.getRemoteWeeks()),
+                    messages.plural("cycle.onSiteWeeks", schedule.getOnSiteWeeks()),
+                    messages.weekRange(schedule.getReferenceWeekStart()));
+            case SINGLE_DAY_EVERY_FOUR_WEEKS -> messages.format("cycle.singleDay", messages.dayName(schedule.getOnSiteDay()),
+                    messages.mediumDateInSentence(schedule.getReferenceOnSiteDate()),
+                    messages.weekRange(schedule.getReferenceWeekStart()));
         };
+    }
+
+    /** Short English summary for the active cycle label, such as {@code 3 remote + 1 on-site}. */
+    static String summarize(WorkSchedule schedule) {
+        return summarize(schedule, Messages.english());
     }
 
     /** Short summary for the active cycle label, such as {@code 3 remote + 1 on-site}. */
-    static String summarize(WorkSchedule schedule) {
+    static String summarize(WorkSchedule schedule, Messages messages) {
         return switch (schedule.getType()) {
-            case WEEKLY -> schedule.getRemoteWeeks() + " remote + " + schedule.getOnSiteWeeks() + " on-site";
-            case SINGLE_DAY_EVERY_FOUR_WEEKS -> dayName(schedule.getOnSiteDay()) + " every "
-                    + WorkSchedule.SINGLE_DAY_RECURRENCE_WEEKS + " weeks";
+            case WEEKLY -> messages.format("cycle.summary.weekly",
+                    messages.plural("cycle.summary.remote", schedule.getRemoteWeeks()),
+                    messages.plural("cycle.summary.onSite", schedule.getOnSiteWeeks()));
+            case SINGLE_DAY_EVERY_FOUR_WEEKS -> messages.format("cycle.summary.singleDay",
+                    messages.dayName(schedule.getOnSiteDay()), WorkSchedule.SINGLE_DAY_RECURRENCE_WEEKS);
         };
     }
 
-    static String scheduleTypeLabel(ScheduleType type) {
-        return switch (type) {
-            case WEEKLY -> "Weekly cycle";
-            // "4 weeks" rather than "four weeks" keeps the settings on one row at the minimum width.
-            case SINGLE_DAY_EVERY_FOUR_WEEKS -> "One on-site day every 4 weeks";
-        };
-    }
-
-    private static String dayName(DayOfWeek day) {
-        return day.getDisplayName(TextStyle.FULL, Locale.ENGLISH);
-    }
-
-    private static String countOf(int count, String unit) {
-        return count + " " + unit + (count == 1 ? "" : "s");
+    /** The name of a schedule type in the selector; "4 weeks" rather than "four weeks" keeps the settings on one row. */
+    static String scheduleTypeLabel(ScheduleType type, Messages messages) {
+        return messages.text("scheduleType." + type.name());
     }
 
     // ---- Construction: cycle settings ------------------------------------------------------
@@ -923,34 +1063,24 @@ final class MainPanel extends JPanel {
      * size, so the active cycle sits where the captions are, above the actions it results from.
      */
     private JPanel createConfigurationPanel() {
-        JLabel scheduleTypeCaption = fieldCaption("Schedule type");
+        // The texts and mnemonics of the captions are set by applyTexts, in the current language.
+        scheduleTypeCaption = fieldCaption();
         scheduleTypeCaption.setLabelFor(scheduleTypeComboBox);
-        scheduleTypeCaption.setDisplayedMnemonic(KeyEvent.VK_S);
-        scheduleTypeComboBox.getAccessibleContext().setAccessibleName("Schedule type");
         scheduleTypeComboBox.setSelectedItem(ScheduleType.WEEKLY);
 
-        JLabel onSiteDayCaption = fieldCaption("On-site day");
+        onSiteDayCaption = fieldCaption();
         onSiteDayCaption.setLabelFor(onSiteDayComboBox);
-        onSiteDayCaption.setDisplayedMnemonic(KeyEvent.VK_D);
-        onSiteDayComboBox.setToolTipText("Working day that is on-site in the selected week, and again every four weeks");
-        onSiteDayComboBox.getAccessibleContext().setAccessibleName("On-site day");
         // No day is assumed: the user chooses one.
         onSiteDayComboBox.setSelectedIndex(-1);
 
-        JLabel remoteWeeksCaption = fieldCaption("Remote weeks");
+        remoteWeeksCaption = fieldCaption();
         remoteWeeksCaption.setLabelFor(remoteWeeksSpinner);
-        remoteWeeksCaption.setDisplayedMnemonic(KeyEvent.VK_R);
-        remoteWeeksSpinner.setToolTipText("Number of consecutive remote weeks (1 to 52)");
-        textField(remoteWeeksSpinner).getAccessibleContext().setAccessibleName("Remote weeks");
 
-        JLabel onSiteWeeksCaption = fieldCaption("On-site weeks");
+        onSiteWeeksCaption = fieldCaption();
         onSiteWeeksCaption.setLabelFor(onSiteWeeksSpinner);
-        onSiteWeeksCaption.setDisplayedMnemonic(KeyEvent.VK_O);
-        onSiteWeeksSpinner.setToolTipText("Number of consecutive on-site weeks (1 to 52)");
-        textField(onSiteWeeksSpinner).getAccessibleContext().setAccessibleName("On-site weeks");
 
         JComponent selectedWeekField = createSelectedWeekField();
-        selectedWeekCaption = fieldCaption(WEEKLY_WEEK_CAPTION);
+        selectedWeekCaption = fieldCaption();
         selectedWeekCaption.setLabelFor(selectedWeekLabel);
 
         // FlowLayout puts its vertical gap above the first row and below the last one too; the
@@ -1006,9 +1136,9 @@ final class MainPanel extends JPanel {
         // Measure a year of ranges, including one across two years, to find the widest, so the
         // field does not change width when another week is selected.
         FontMetrics valueMetrics = selectedWeekLabel.getFontMetrics(selectedWeekLabel.getFont());
-        int valueWidth = valueMetrics.stringWidth(NO_SELECTED_WEEK_TEXT);
+        int valueWidth = valueMetrics.stringWidth(messages.text("settings.selectedWeek.none"));
         for (LocalDate weekStart = LocalDate.of(2025, 12, 28); weekStart.getYear() < 2027; weekStart = weekStart.plusWeeks(1)) {
-            valueWidth = Math.max(valueWidth, valueMetrics.stringWidth(WeekRangeFormat.format(weekStart)));
+            valueWidth = Math.max(valueWidth, valueMetrics.stringWidth(messages.weekRange(weekStart)));
         }
         int width = valueWidth + selectedWeekField.getInsets().left + selectedWeekField.getInsets().right
                 + CalendarStyle.scale(8);
@@ -1025,7 +1155,7 @@ final class MainPanel extends JPanel {
         int monthWidth = 0;
         for (Month month : Month.values()) {
             monthWidth = Math.max(monthWidth,
-                    monthMetrics.stringWidth(new CalendarMonth(YearMonth.of(2026, month)).getDisplayName()));
+                    monthMetrics.stringWidth(messages.monthTitle(YearMonth.of(2026, month))));
         }
         monthLabel.setPreferredSize(new Dimension(monthWidth + CalendarStyle.scale(24), monthMetrics.getHeight()));
 
@@ -1055,10 +1185,8 @@ final class MainPanel extends JPanel {
         activeCycleLabel.setIconTextGap(6);
         activeCycleLabel.setHorizontalAlignment(SwingConstants.TRAILING);
 
-        generateButton.setMnemonic(KeyEvent.VK_G);
         // The primary style comes from the theme; FlatLaf keeps its own disabled look.
         generateButton.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_PRIMARY_BUTTON);
-        resetButton.setToolTipText("Remove the active cycle and restore the initial settings");
         resetButton.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_SECONDARY_BUTTON);
 
         JPanel buttons = new JPanel();
@@ -1134,16 +1262,9 @@ final class MainPanel extends JPanel {
 
     /**
      * Monthly / Annual: two mutually exclusive toggle buttons, reached with Tab and pressed with
-     * Space or their mnemonic (Alt+M, Alt+N).
+     * Space or their mnemonic (Alt+M, Alt+N, in both languages).
      */
     private JComponent createViewSelector() {
-        monthlyViewButton.setMnemonic(KeyEvent.VK_M);
-        monthlyViewButton.setToolTipText("Show one month, where a week can be selected");
-        monthlyViewButton.getAccessibleContext().setAccessibleName("Monthly view");
-        annualViewButton.setMnemonic(KeyEvent.VK_N);
-        annualViewButton.setToolTipText("Show the twelve months of the year");
-        annualViewButton.getAccessibleContext().setAccessibleName("Annual view");
-
         ButtonGroup group = new ButtonGroup();
         JPanel selector = new JPanel();
         selector.setOpaque(false);
@@ -1158,7 +1279,7 @@ final class MainPanel extends JPanel {
         selector.add(monthlyViewButton);
         selector.add(Box.createHorizontalStrut(CalendarStyle.scale(4)));
         selector.add(annualViewButton);
-        selector.getAccessibleContext().setAccessibleName("Calendar view");
+        viewSelector = selector;
         return selector;
     }
 
@@ -1176,7 +1297,7 @@ final class MainPanel extends JPanel {
         JPanel legendRow = new JPanel(new WrapLayout(FlowLayout.LEADING, 0, CalendarStyle.scale(LEGEND_ROW_GAP)));
         legendRow.setBorder(CalendarStyle.padding(-LEGEND_ROW_GAP, 0, -LEGEND_ROW_GAP, 0));
         for (LegendItem item : LegendItem.values()) {
-            JLabel entry = legendEntry(item.text, item.swatch());
+            JLabel entry = legendEntry(item.swatch());
             legendEntries.put(item, entry);
             legendRow.add(entry);
         }
@@ -1229,8 +1350,8 @@ final class MainPanel extends JPanel {
         return section;
     }
 
-    private static JLabel fieldCaption(String text) {
-        JLabel caption = new JLabel(text);
+    private static JLabel fieldCaption() {
+        JLabel caption = new JLabel();
         caption.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_FIELD_CAPTION);
         return caption;
     }
@@ -1254,12 +1375,11 @@ final class MainPanel extends JPanel {
         area.setWrapStyleWord(true);
         area.setFont(UIManager.getFont("Label.font"));
         area.setBorder(BorderFactory.createEmptyBorder());
-        area.getAccessibleContext().setAccessibleName("Status");
         return area;
     }
 
-    private static JLabel legendEntry(String text, SwatchIcon swatch) {
-        JLabel entry = new JLabel(text, swatch, SwingConstants.LEADING);
+    private static JLabel legendEntry(SwatchIcon swatch) {
+        JLabel entry = new JLabel("", swatch, SwingConstants.LEADING);
         entry.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_LEGEND);
         entry.setIconTextGap(8);
         entry.setBorder(CalendarStyle.padding(0, 0, 0, 24));
@@ -1369,11 +1489,26 @@ final class MainPanel extends JPanel {
         return expectedSavedTheme;
     }
 
+    /** True while a language save is queued or running. */
+    boolean isLanguageSavePending() {
+        return languageSavesCompleted != languageSavesRequested;
+    }
+
+    /** Language the file is expected to hold, or null if unknown. */
+    ApplicationLanguage getExpectedSavedLanguage() {
+        return expectedSavedLanguage;
+    }
+
+    /** The message of the status line, or null when it is empty. */
+    Localizable getStatusMessage() {
+        return statusMessage;
+    }
+
     String getMonthText() {
         return monthLabel.getText();
     }
 
-    /** Text of the selected week field: a week range or {@value #NO_SELECTED_WEEK_TEXT}. */
+    /** Text of the selected week field: a week range or, in English, {@value #NO_SELECTED_WEEK_TEXT}. */
     String getSelectedWeekText() {
         return selectedWeekLabel.getText();
     }
@@ -1420,18 +1555,31 @@ final class MainPanel extends JPanel {
     // ---- Nested types ----------------------------------------------------------------------
 
     /**
-     * A non-editable choice among fixed values, shown by English labels and as tall as the other
-     * controls. With no selection it shows its placeholder, if any, and is wide enough for it.
+     * A non-editable choice among fixed values, shown by labels in the current language and as
+     * tall as the other controls. With no selection it shows its placeholder, if any, and is wide
+     * enough for it. The labels are read when they are painted; {@link #refreshTexts()} measures
+     * them again after a language change, without changing the selection or firing an action.
      */
     private static final class ChoiceComboBox<T> extends JComboBox<T> {
 
         private final transient Function<T, String> labeler;
-        private final String placeholder;
+        private final transient Supplier<String> placeholder;
 
-        ChoiceComboBox(T[] values, Function<T, String> labeler, String placeholder) {
+        ChoiceComboBox(T[] values, Function<T, String> labeler, Supplier<String> placeholder) {
             super(values);
             this.labeler = labeler;
             this.placeholder = placeholder;
+            installRenderer();
+        }
+
+        /** Takes the labels of the current language: a new renderer makes the combo box measure them again. */
+        void refreshTexts() {
+            installRenderer();
+            revalidate();
+            repaint();
+        }
+
+        private void installRenderer() {
             // A renderer that is not a UIResource is kept by theme changes; JComboBox.updateUI
             // updates its look and feel together with the combo box.
             setRenderer(new DefaultListCellRenderer() {
@@ -1446,7 +1594,7 @@ final class MainPanel extends JPanel {
         @SuppressWarnings("unchecked")
         private String text(Object value) {
             if (value == null) {
-                return placeholder == null ? " " : placeholder;
+                return placeholder == null ? " " : placeholder.get();
             }
             return labeler.apply((T) value);
         }
@@ -1465,7 +1613,7 @@ final class MainPanel extends JPanel {
                     for (int index = 0; index < getItemCount(); index++) {
                         widestItem = Math.max(widestItem, metrics.stringWidth(text(getItemAt(index))));
                     }
-                    size.width += Math.max(0, metrics.stringWidth(placeholder) - widestItem);
+                    size.width += Math.max(0, metrics.stringWidth(placeholder.get()) - widestItem);
                 }
             }
             return size;
@@ -1479,16 +1627,17 @@ final class MainPanel extends JPanel {
 
     /** Entries of the legend; each one explains a calendar style with a sample of it. */
     private enum LegendItem {
-        REMOTE(DayCell.modeName(WorkMode.REMOTE)),
-        ON_SITE(DayCell.modeName(WorkMode.ON_SITE)),
-        NON_WORKING_DAYS("Non-working days"),
-        TODAY("Today"),
-        SELECTED_WEEK("Selected week");
+        REMOTE("mode.REMOTE"),
+        ON_SITE("mode.ON_SITE"),
+        NON_WORKING_DAYS("legend.nonWorkingDays"),
+        TODAY("legend.today"),
+        SELECTED_WEEK("legend.selectedWeek");
 
-        private final String text;
+        /** The message key of its text. */
+        private final String key;
 
-        LegendItem(String text) {
-            this.text = text;
+        LegendItem(String key) {
+            this.key = key;
         }
 
         /** A sample of the calendar style, in the colors of the installed theme. */

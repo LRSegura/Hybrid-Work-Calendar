@@ -29,6 +29,7 @@ After the 0.1.0 release, the user requested a second schedule type (RF-11): a si
 - As of RF-13, export the month or year shown, with the active schedule, as a one-page A4 landscape PDF document.
 - As of RF-15, export the on-site days, remote days, or both of a month or year of the active schedule as an iCalendar (`.ics`) file that other calendar applications can import.
 - As of RF-14, identify the running build in `Help → About`: name, exact Maven version, author, copyright, license, project and issue links, copyable system information, and the third-party licenses.
+- As of RF-16, show the whole interface and both exports in English or Spanish, switched at runtime from `View → Language` and restored at startup.
 - Restore the last applied cycle when the application restarts (and, as of RF-10, the last saved theme).
 - Calculate the work mode for any date before or after the reference.
 - Visually distinguish remote and on-site weeks using colors and a legend.
@@ -88,7 +89,7 @@ The **3×1** notation uses the remote × on-site order. Chronologically, the cyc
 
 Only the controls of the selected type are shown. Hidden controls keep their in-session values but are neither validated nor applied; no draft is persisted.
 
-Remove the date text field and any DatePicker used to choose the reference. Do not allow selection of individual days. Display the selected range in English (for example, `Dec 13 – Dec 19, 2026`). Past or future weeks and weeks spanning two months or years can be selected.
+Remove the date text field and any DatePicker used to choose the reference. Do not allow selection of individual days. Display the selected range in the language shown (RF-16; for example, `Dec 13 – Dec 19, 2026`, `13 – 19 dic 2026` in Spanish). Past or future weeks and weeks spanning two months or years can be selected.
 
 ### RF-03. Generate calendar
 
@@ -99,7 +100,7 @@ When **Generate** is clicked:
 3. Save the configuration safely according to RF-08 and, if successful, make it the new active cycle.
 4. Redraw the visible month and update the active configuration information. Preserve the selection and visible month.
 
-If there is no selection (or, for a single-day schedule, no on-site day), disable `Generate` or display a clear validation message in English. If parameters are invalid or writing fails, display an error in English; preserve the active cycle and last valid file. Selecting another row or editing the spinners does not change work-mode colors or the file until generation succeeds. Applying again replaces the previous cycle for all dates.
+If there is no selection (or, for a single-day schedule, no on-site day), disable `Generate` or display a clear validation message in the language shown (RF-16). If parameters are invalid or writing fails, display an error in that language; preserve the active cycle and last valid file. Selecting another row or editing the spinners does not change work-mode colors or the file until generation succeeds. Applying again replaces the previous cycle for all dates.
 
 ### RF-04. Monthly calendar
 
@@ -117,7 +118,7 @@ If there is no selection (or, for a single-day schedule, no on-site day), disabl
 - `Remote`: soft green (`#DDF2E4` in Light, `#233E34` in Dark). `On-site`: soft orange/amber (`#FFE7C2` in Light, `#503C26` in Dark). Monday through Friday only; working-day cells also show the work-mode text when a cycle is active.
 - Without an active cycle: neutral working-day background (`#FFFFFF` in Light, `#282E38` in Dark). `Non-working days`: neutral gray background (`#EDF0F3` in Light, `#21262E` in Dark).
 - Current day: border or indicator independent of the work mode, including on weekends.
-- Permanent legend in English; tooltip or textual description of work mode to avoid relying on color alone. Weekends are described as `Non-working day`.
+- Permanent legend in the language shown (RF-16); tooltip or textual description of work mode to avoid relying on color alone. Weekends are described as `Non-working day`.
 - Hover: when entering any cell or child component of a row, subtly highlight all seven cells as a unit. Moving the cursor within the same row must not cause flickering. Restore the previous appearance on exit.
 - Selection: clicking anywhere in a row replaces the previous selection with that week and keeps it highlighted after the cursor leaves. Use a continuous blue outline and subtle translucent tint distinct from hover. In the current theme resources, selection/hover use 4%/8% accent overlays in Light and 6%/10% selection-color overlays in Dark. Do not permanently replace work-mode colors or turn weekends into working days. Prefer borders or subtle overlays and preserve contrast.
 - Selection and hover are independent states: hover never clears selection. Only one week can be selected; selecting both rows is not required for 2×2.
@@ -130,7 +131,7 @@ If there is no selection (or, for a single-day schedule, no on-site day), disabl
 | --- | --- |
 | `Previous month` / `Next month` | Go back or forward one month. |
 | `Today` | Return to the current month. |
-| Month indicator | English name, for example `January 2027`. |
+| Month indicator | Name in the language shown (RF-16), for example `January 2027` or `Enero de 2027`. |
 
 Navigation does not modify the schedule type, spinners, on-site day, pending selection, active cycle, or file. Identify selection by `LocalDate`, not row index; restore its highlight when it becomes visible again. If the week is not visible, retain its range in the `First on-site week` field. Clear hover when rebuilding the view.
 
@@ -142,7 +143,7 @@ When **Reset** is clicked:
 
 - Save the state without an active cycle (3×1, no reference) in the configuration file.
 - If writing succeeds, remove the active cycle and pending selection, return to the weekly cycle type, restore the spinners, clear the chosen on-site day, clear hover and messages, return to the current month, and remove work-mode colors. Keep weekends visually disabled and retain today's indicator.
-- If writing fails, report it in English and preserve the previous state; do not claim that the persisted configuration has been reset.
+- If writing fails, report it in the language shown and preserve the previous state; do not claim that the persisted configuration has been reset.
 
 No confirmation is required. Restarting the application after a successful reset must not recover the deleted cycle.
 
@@ -150,7 +151,7 @@ No confirmation is required. Restarting the application after a successful reset
 
 **Proposed design:** Java properties text file at `~/.hybrid-work-calendar/config.properties` (Linux), resolved portably using `Path.of(System.getProperty("user.home"), ".hybrid-work-calendar", "config.properties")`. Do not hard-code `/home/username`, write in the repository directory, or use a database or external libraries. Use `java.util.Properties` and `java.nio.file`.
 
-Example file with an active weekly cycle (the `theme` property is described in RF-10):
+Example file with an active weekly cycle (the `theme` property is described in RF-10, `language` in RF-16):
 
 ```properties
 schemaVersion=2
@@ -159,6 +160,7 @@ remoteWeeks=3
 onSiteWeeks=1
 referenceWeekStart=2026-12-13
 theme=DARK
+language=SPANISH
 ```
 
 Example file with an active single-day schedule (RF-11):
@@ -171,7 +173,7 @@ onSiteDay=WEDNESDAY
 theme=DARK
 ```
 
-The date is stored in ISO-8601 format (`LocalDate.toString()`), always a Sunday. The initial file contains `schemaVersion=2`, `scheduleType=WEEKLY`, `remoteWeeks=3`, `onSiteWeeks=1`, `referenceWeekStart=`, and `theme=LIGHT`; a reset file contains the same cycle values and the previously saved theme. An empty reference in a weekly entry means there is no active cycle; do not apply colors automatically in that case. A single-day schedule always has a reference and an `onSiteDay` from `MONDAY` to `FRIDAY`; an empty reference is invalid for that type. Each entry holds only the keys of its type: no recurrence interval or calculated date is stored.
+The date is stored in ISO-8601 format (`LocalDate.toString()`), always a Sunday. The initial file contains `schemaVersion=2`, `scheduleType=WEEKLY`, `remoteWeeks=3`, `onSiteWeeks=1`, `referenceWeekStart=`, `theme=LIGHT`, and `language=ENGLISH`; a reset file contains the same cycle values and the previously saved theme and language. An empty reference in a weekly entry means there is no active cycle; do not apply colors automatically in that case. A single-day schedule always has a reference and an `onSiteDay` from `MONDAY` to `FRIDAY`; an empty reference is invalid for that type. Each entry holds only the keys of its type: no recurrence interval or calculated date is stored.
 
 Schema versions:
 
@@ -179,11 +181,11 @@ Schema versions:
 - **Version 2**: written by the first startup, `Generate`, and `Reset`, which migrate a version 1 file. A missing or unknown `scheduleType` is invalid, never read as weekly. When the type changes, the keys of the other type are removed, so no stale count or day survives; unrelated entries and the theme are kept.
 - Any other version is unknown. Version 1 applications (0.1.0) reject version 2 files as an unknown schema, so they never misinterpret a single-day schedule; downgrading after saving a version 2 file is not supported (the old version starts without a cycle and does not overwrite the file unless `Generate` or `Reset` is used).
 
-- On first startup, create the directory and file with initial values if they do not exist. If this is not possible, report it in English and allow the neutral view to open; the application can retry on generation or reset.
-- Read and validate the schema version, schedule type, counts or on-site day, and reference at startup. If the file is unreadable, corrupt, contains invalid values, or has an unknown version, display a warning in English and open the initial state without silently overwriting the file. An explicit `Generate` or `Reset` may replace it.
-- Save immediately after validating `Generate` and when executing `Reset`, before confirming the new state in memory, and after applying a theme change (RF-10). Do not save pending edits, hover, or navigation. Do not rely on normal window closure.
+- On first startup, create the directory and file with initial values if they do not exist. If this is not possible, report it in the language shown and allow the neutral view to open; the application can retry on generation or reset.
+- Read and validate the schema version, schedule type, counts or on-site day, and reference at startup. If the file is unreadable, corrupt, contains invalid values, or has an unknown version, display a warning in the language shown and open the initial state without silently overwriting the file. An explicit `Generate` or `Reset` may replace it.
+- Save immediately after validating `Generate` and when executing `Reset`, before confirming the new state in memory, after applying a theme change (RF-10), and after showing another language (RF-16). Do not save pending edits, hover, or navigation. Do not rely on normal window closure.
 - Write to a temporary file in the same directory and replace the file using `Files.move` with `ATOMIC_MOVE` and `REPLACE_EXISTING` when supported by the system; provide a fallback using `REPLACE_EXISTING` and clean up temporary files. Do not truncate the valid file directly. Report write errors.
-- Load the last cycle and theme on startup and display the current month; do not yet persist the visited month, window size or position, or other preferences.
+- Load the last cycle, theme, and language on startup and display the current month; do not yet persist the visited month, window size or position, or other preferences.
 - Isolate file operations in `ApplicationConfigStore`, solely responsible for writing the file, with an injectable path for testing. Each save reads the current file and modifies only its own entries so that no operation overwrites another with a stale copy. Do not perform file I/O inside the domain or calendar painting code. Perform I/O off the EDT and coordinate the result on the EDT; avoid simultaneous save/reset operations.
 - Do not store personal data or synchronize configuration with third parties. Document the path, format, and recovery behavior in the README.
 
@@ -196,7 +198,7 @@ Requirement added after the MVP at the user's explicit request.
 - Theme changes are immediate and occur on the EDT, without restarting or recreating the window, state, or cycle configuration. Selecting the active, already saved theme does nothing.
 - A theme change preserves the visible month, active cycle, selected and focused weeks, pending spinner values (including uncommitted or invalid text), status message and severity, window size and position, ongoing file operations, and enabled state of `Generate` and `Reset`. It never applies or saves pending settings or executes `Generate` or `Reset`; the only write it causes is saving the theme itself (RF-10).
 - The selected theme is saved and restored at startup according to RF-10. `Reset` resets only the cycle, not the theme.
-- If a theme cannot be installed or validated, reinstall the previous theme, reselect its menu option, refresh the interface with it, log the failure, and display a clear message in English without terminating the application or altering state. If the previous theme cannot be restored either, report this explicitly.
+- If a theme cannot be installed or validated, reinstall the previous theme, reselect its menu option, refresh the interface with it, log the failure, and display a clear message in the language shown without terminating the application or altering state. If the previous theme cannot be restored either, report this explicitly.
 
 ### RF-10. Appearance preference persistence
 
@@ -208,7 +210,7 @@ Requirement added after the MVP at the user's explicit request.
 - `Light` is the default: first startup, file without `theme` (older versions, which remain valid and are not rewritten for that reason alone; the property is added on the next save), invalid value (log a warning and do not modify the file; a valid cycle is still restored), and an unreadable, corrupt, or unknown-schema file.
 - An invalid cycle in a file with a recognized schema does not invalidate a valid theme: restore the theme and handle the cycle according to RF-08.
 - `Generate` and `Reset` preserve the saved theme (or write `LIGHT` if the file did not have a valid one or is replaced because it is unusable). Saving the theme preserves the rest of the file as it is, including invalid work-cycle values; if the file cannot be preserved (unreadable, corrupt, or unknown schema), theme saving fails without modifying it.
-- If the theme is installed but cannot be saved, retain it for the session, preserve the previous file, and report the error in English in the message area, indicating that the user can retry by selecting it again. The result of an earlier selection that has already been superseded is not reported as if it were the latest selection. Asynchronous responses never change the active theme.
+- If the theme is installed but cannot be saved, retain it for the session, preserve the previous file, and report the error in the language shown in the message area, indicating that the user can retry by selecting it again. The result of an earlier selection that has already been superseded is not reported as if it were the latest selection. Asynchronous responses never change the active theme.
 - All file operations run on a single thread, in order; closing the window allows pending operations to finish. Rapid theme changes or a change during `Generate` or `Reset` do not lose information.
 
 ### RF-11. One on-site day every four weeks
@@ -234,7 +236,7 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 
 **Layout and semantics.**
 
-- Exactly twelve miniature months of the selected year, January to December, in chronological row-major order. Each shows the English full month name as a button that opens the month (with a chevron, tooltip `Open <Month> <year> in the monthly view`), the headings `Su Mo Tu We Th Fr Sa`, and a stable six-by-seven grid built from `CalendarMonth`.
+- Exactly twelve miniature months of the selected year, January to December, in chronological row-major order. Each shows the full month name, in the language shown (RF-16), as a button that opens the month (with a chevron, tooltip `Open <Month> <year> in the monthly view`), the headings `Su Mo Tu We Th Fr Sa`, and a stable six-by-seven grid built from `CalendarMonth`.
 - Only the dates of the month itself are numbered. Slots of adjacent months are blank, neutral, non-interactive placeholders without date, color, outline, tooltip, or today marker, so every real date of the year appears exactly once: 365 or 366 dated cells, February 29 included in leap years.
 - Dated cells use the existing colors: green `Remote`, orange/amber `On-site`, gray non-working Saturdays and Sundays, and the neutral working-day background when no cycle is active. Today keeps its work color with the existing today outline and a bold number; years that do not contain today have no marker.
 - Each dated cell shows only its number; its tooltip and accessible name give the full date and `Remote`, `On-site`, `Non-working day`, or `No active cycle`, plus `(Today)` when applicable (for example `Wednesday, December 2, 2026 — On-site`). The legend remains visible; its `Selected week` entry is hidden in `Annual`, which draws no row selection, row hover, day selection, or reference highlight. The selected reference remains visible in the settings.
@@ -423,6 +425,56 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 
 - The options and file dialogs run on the EDT; the file is created and written on the single executor that serializes the configuration file operations and PDF exports, in order with them; closing the window lets a queued export finish. The outcome is shown on the status line: `Exported 5 workdays for January 2027 to <file>.` (`1 workday` in the singular), with the cleanup note of RF-13 when a temporary file remains, or `Could not export January 2027 (<reason>). No file was saved.`; an unexpected error is logged and shown as `unexpected error`.
 
+### RF-16. Interface language
+
+Requirement added after the 0.1.0 release at the user's explicit request. It supersedes the English-only requirements on user-visible text in the rest of this document: where they say "in English", read "in the language shown". It changes presentation only: the Gregorian calendar, Sunday-to-Saturday weeks, Monday-to-Friday workdays, both schedule types, their rules, and the colors are the same in every language.
+
+**Languages.**
+
+| Language | Saved value | Locale | Menu item |
+| --- | --- | --- | --- |
+| English (default) | `ENGLISH` | `Locale.ENGLISH` | `English` |
+| Spanish | `SPANISH` | `es` | `Español` |
+
+- Spanish is neutral, for Latin American users; there is no country variant, third language, or system-language option. English is the default even on a Spanish or other operating system: the language is never detected from the host, and the host's default locale never selects the application's texts or a standard dialog's.
+- Application branding (`Hybrid Work Calendar`), technical names (Java, FlatLaf, PDFBox, iCalendar, GitHub), versions, addresses, the author, the copyright line, `MIT License`, enum values, saved values, and file names are never translated.
+
+**Menu.**
+
+- `View → Language` (`Alt+V`, `L`; in Spanish `Vista → Idioma`, `Alt+V`, `I`) follows `Appearance` and holds two mutually exclusive radio items, `English` and `Español`, always named in their own language, so a user who chose a language by mistake can always find the way back. The checked item is always the language shown, never a failed request.
+- In Spanish: `Archivo` (`A`), `Exportar a PDF...` (`P`), `Exportar a iCalendar...` (`I`), `Vista` (`V`), `Apariencia` (`A`), `Claro` (`C`), `Oscuro` (`O`), `Idioma` (`I`), `Ayuda` (`Y`), `Acerca de` (`A`). Each mnemonic is a letter of its text and unique in its menu; `Ctrl+E` and `Ctrl+I` are the same in both languages. Accessible descriptions are translated.
+
+**Switching.**
+
+- On the EDT, the requested texts are loaded and checked first; then the existing window is shown in the new language in place (menus, actions, settings, both calendars including the hidden one, legend, status, tooltips, accessible names, and measured sizes), and the standard Swing texts (file chooser, option pane buttons) follow for the dialogs opened afterwards. The window, its panel, the actions, and the file executor are not created again, and the look and feel is not reinstalled.
+- A switch keeps everything else: the active and saved schedule, every pending setting (schedule type, spinner values and uncommitted or invalid text, on-site day, selected week), the cursor, the view, the annual scroll position, the focused and hovered week, the theme, the window, the busy state, the export guard, and queued operations. It runs no `Generate` or `Reset`, and a translated label in a selector never changes its value or fires its action.
+- The status message is kept as a message and its parameters, not as text, so the message shown is rendered again in the new language with the same severity.
+- The choice is then saved in the background (see below). Choosing the language shown, once saved, does nothing; choosing it after a failed save retries the save without showing anything again.
+- If the texts cannot be loaded, or showing them fails, the previous language is shown again throughout, its menu item stays checked, nothing is saved, and `The application could not be shown in <language> (<reason>). It is still shown in <previous language>.` is reported in the previous language.
+- At startup, saved Spanish texts that cannot be used start the application in English, with a logged warning and the file unchanged; English texts that cannot be used stop the startup with an error dialog.
+
+**Texts and formats.**
+
+- All texts are in two UTF-8 resource bundles with identical keys, `messages.properties` (English, the base) and `messages_es.properties`, loaded without falling back to the host's locale; a missing key is a test failure, never a partially English Spanish window. Messages are formatted with `MessageFormat` in the chosen locale.
+- Month and weekday names are in the bundles, not taken from the JDK's locale data: `January 2027` / `Enero de 2027`, `Sun`–`Sat` / `Dom`–`Sáb`, `Su`–`Sa` / `Do`–`Sá`; a month after a preposition is lowercase in Spanish (`Se exportó enero de 2027 a ...`). Weeks still start on Sunday in both languages. Saved values, the ISO reference date, technical timestamps, and file names are formatted independently of the language.
+- Expected failures carry a reason that is rendered in the language shown (for example `permiso denegado`); an operating system's own message, a path, or a library's detail is shown as it is. Technical logs and exception messages stay in English.
+
+**Exports.**
+
+- The language shown is captured with the rest of the export's snapshot on the EDT, before the first dialog (RF-13, RF-15): the export's dialogs and its document use that language, whatever language is shown when the file is written. The outcome on the status line is rendered in the language shown when it is displayed, and again after a later switch.
+- PDF: title (also the document's metadata title), month and weekday names, schedule and reference lines, labels, and legend in the captured language; annual marks `R`/`O` in English and `R` (`Remoto`) / `P` (`Presencial`) in Spanish, chosen by work mode. Standard Helvetica and Helvetica-Bold (WinAnsi) hold every Spanish character used; layout, margins, palette, and the one A4 landscape page are unchanged, and no font is scanned or embedded.
+- iCalendar: only `SUMMARY` is translated, `On-site Work` / `Trabajo presencial` and `Remote Work` / `Trabajo remoto`; `PRODID:-//Hybrid Work Calendar//EN` and every other property, rule, and byte format of RF-15 are unchanged. Exporting again in another language does not change events imported before, and may duplicate them.
+- Default file names do not depend on the language.
+
+**About.** The dialog opened after a switch is in the new language: its labels, section states, messages, and the copied system information (`Versión de la aplicación: ...`, `Desconocido` for an unknown version), with the same fields in the same order and no personal data.
+
+**Persistence.**
+
+- The RF-08 file holds an optional `language` property, `ENGLISH` or `SPANISH`; no schema version is added. A missing property means English, is not an error, and does not cause a rewrite; the first startup writes `language=ENGLISH`. An empty or unknown value means English with a logged warning and the file unchanged, and invalidates neither a valid cycle nor a valid theme; a valid language in a file with an invalid cycle or theme is still used. An unreadable, malformed, or unknown-schema file gives English and is preserved.
+- A language save, after a successful switch, runs on the single file executor and keeps the schema version and every other entry, invalid ones included; it never rewrites an unreadable, malformed, or unknown-schema file. It does not disable `Generate`, `Reset`, or the exports.
+- `Generate` and `Reset` keep the saved language and theme, and keep an invalid stored language as written; a theme save keeps the language and a language save keeps the theme.
+- A failed language save keeps the language for the session and reports `The language was applied, but your language preference could not be saved (<reason>). Choose the language again in View > Language to retry.`; a later success reports `Your language preference was saved.` Saves are tracked like the theme's: rapid switches leave the last choice in the file, a completion that has been superseded is not reported as the latest, a successful save does not replace an unrelated message, and a successful cycle save does not count a language whose own save failed as saved.
+
 ## 5. Business rules and algorithm
 
 ### 5.1. Principles
@@ -609,6 +661,7 @@ The cell must determine whether it belongs to the visible month by comparing `Ye
 - Apache PDFBox (`org.apache.pdfbox:pdfbox`, version 3.0.8, Apache 2.0) for PDF export (RF-13), with the dependencies it requires at runtime: `pdfbox-io` and `fontbox` 3.0.8 and `commons-logging` 1.4.0, all Apache 2.0. Authorized by the user for RF-13 only.
 - Both are included in a self-contained executable JAR using Maven Shade, with their license and notice files. Do not introduce other external runtime dependencies.
 - Build information for `Help → About` (RF-14) comes from Maven resource filtering of one properties file, with the existing `maven-resources-plugin`; no plugin is added.
+- Interface texts (RF-16) use `ResourceBundle`, `Locale`, and `MessageFormat` from the Java standard library, in two UTF-8 bundles that are not filtered; no library or translation service.
 - No Spring, Quarkus, ORM, external dependency injection, or distributed architecture.
 - A small monolithic desktop application, modularized by packages.
 
@@ -655,6 +708,9 @@ hybrid-work-calendar/
     │   │   └── com/github/lrsegura/hybridworkcalendar/
     │   │       ├── info/
     │   │       │   └── application-info.properties   (completed by Maven resource filtering)
+    │   │       ├── i18n/
+    │   │       │   ├── messages.properties           (English, the base bundle)
+    │   │       │   └── messages_es.properties        (Spanish)
     │   │       └── ui/
     │   │           ├── icons/
     │   │           │   ├── app-icon.svg
@@ -672,9 +728,20 @@ hybrid-work-calendar/
     │           │   ├── WorkMode.java
     │           │   ├── WorkSchedule.java
     │           │   └── CalendarMonth.java
+    │           ├── i18n/
+    │           │   ├── ApplicationLanguage.java
+    │           │   ├── Messages.java
+    │           │   ├── Localizable.java
+    │           │   ├── LocalizedMessage.java
+    │           │   ├── LocalizedValue.java
+    │           │   ├── LocalizedReason.java
+    │           │   ├── LocalizedIOException.java
+    │           │   ├── LocalizedIllegalArgumentException.java
+    │           │   └── FileProblems.java
     │           ├── config/
     │           │   ├── ApplicationConfigStore.java
     │           │   ├── ConfigLoadResult.java
+    │           │   ├── SavedPreferences.java
     │           │   └── ThemePreference.java
     │           ├── info/
     │           │   ├── ApplicationInfo.java
@@ -729,11 +796,15 @@ hybrid-work-calendar/
         └── java/
             └── com/github/lrsegura/hybridworkcalendar/
                 ├── ThirdPartyLicensesTest.java
+                ├── MainStartupLanguageTest.java
+                ├── i18n/
+                │   └── MessagesTest.java
                 ├── domain/
                 │   ├── WorkScheduleTest.java
                 │   └── CalendarMonthTest.java
                 ├── config/
-                │   └── ApplicationConfigStoreTest.java
+                │   ├── ApplicationConfigStoreTest.java
+                │   └── ApplicationConfigStoreLanguageTest.java
                 ├── info/
                 │   ├── ApplicationInfoTest.java
                 │   └── DiagnosticReportTest.java
@@ -746,7 +817,8 @@ hybrid-work-calendar/
                 │   ├── ICalendarExportRequestTest.java
                 │   ├── ICalendarContentWriterTest.java
                 │   ├── ICalendarExporterTest.java
-                │   └── ICalendarReader.java
+                │   ├── ICalendarReader.java
+                │   └── LocalizedExportTest.java
                 └── ui/
                     ├── AboutPanelTest.java
                     ├── AnnualCalendarPanelTest.java
@@ -765,6 +837,8 @@ hybrid-work-calendar/
                     ├── PdfExportActionTest.java
                     ├── ICalendarExportActionTest.java
                     ├── ICalendarOptionsPanelTest.java
+                    ├── LanguageSwitchTest.java
+                    ├── LocalizedDialogsTest.java
                     ├── MainPanelICalendarExportTest.java
                     ├── ScriptedICalendarDialogs.java
                     ├── ScriptedExportDialogs.java
@@ -775,7 +849,7 @@ hybrid-work-calendar/
                     └── WrapLayoutTest.java
 ```
 
-Classes in `ui` other than `Appearance`, `MainFrame`, `MainPanel`, and `CalendarPanel` are presentation helpers and are declared with package visibility. In `export`, only `CalendarExportRequest`, `ExportScope`, `PdfCalendarExporter`, `ExportFiles`, and, for RF-15, `WorkdayFilter`, `ICalendarExportRequest`, and `ICalendarExporter` are public; the page layout classes and `ICalendarContentWriter` are package-private. `export` depends on `domain` and PDFBox, never on Swing, `ui`, or `config`, and only `export` uses PDFBox; the iCalendar export uses the Java standard library only. `info` (RF-14) holds the build and runtime information of `Help → About`; its classes are public, immutable, and independent of Swing, the domain, and the configuration.
+Classes in `ui` other than `Appearance`, `MainFrame`, `MainPanel`, and `CalendarPanel` are presentation helpers and are declared with package visibility. In `export`, only `CalendarExportRequest`, `ExportScope`, `PdfCalendarExporter`, `ExportFiles`, and, for RF-15, `WorkdayFilter`, `ICalendarExportRequest`, and `ICalendarExporter` are public; the page layout classes and `ICalendarContentWriter` are package-private. `export` depends on `domain`, `i18n`, and PDFBox, never on Swing, `ui`, or `config`, and only `export` uses PDFBox; the iCalendar export uses the Java standard library only. `info` (RF-14) holds the build and runtime information of `Help → About`; its classes are public, immutable, and independent of Swing, the domain, and the configuration. `i18n` (RF-16) holds the languages, the bundles' lookup and formatting, and the messages that are rendered when shown; it depends only on the JDK, and `config`, `export`, and `ui` use it.
 
 `Appearance` registers resources from `ui/theme` as a source of FlatLaf defaults and installs the saved theme on the EDT before creating the window, falling back to Light if needed; it is the only class that installs a look and feel. `FlatLaf.properties` contains radii, sizes, typography, and style classes shared by all themes; `FlatLightLaf.properties` and `FlatDarkLaf.properties` define the same `HybridWorkCalendar.*` keys with each theme's colors. `ApplicationTheme` enumerates the themes. `CalendarStyle` retains only the keys, reads values through `UIManager` when needed, and does not store colors in static fields. These resources are independent of the user's configuration file.
 
@@ -816,7 +890,10 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | `ExportGuard` | The export in progress shared by both formats: acquired when an action starts, released when it is cancelled or its file is written; tells both actions to update their enabled state. |
 | `ExportFileDialogs` / `ExportDestinations` | The file dialogs every export uses, and the shared save dialog loop (extension, folder, and replacement checks), cleanup note, and menu shortcut key. |
 | `FileChooserExportDialogs` | The Swing file dialogs of an export, with its title and filter (one for PDF, one for iCalendar): `JFileChooser` save dialog, replacement confirmation, and problem messages; remembers the last folder for the session. |
-| `CalendarExportRequest` | Immutable export request: scope (`ExportScope.MONTH` or `YEAR`), period, and the captured active `WorkSchedule`; English period title, first day and exclusive end, and default file name with `.pdf` or another extension. |
+| `ApplicationLanguage` / `Messages` | The two languages (locale, autonym, saved value), and the checked texts of one language: lookup, `MessageFormat` formatting, month, weekday, date, and week names, and rendering of a `Localizable`. Immutable and safe on any thread (RF-16). |
+| `LocalizedMessage` / `LocalizedValue` / `LocalizedReason` | A message key with typed arguments, rendered only when shown, so a status, warning, or reason can be shown again in another language; `LocalizedReason` exceptions keep an English `getMessage()` for logs. `FileProblems` turns file exceptions into reasons. |
+| `SavedPreferences` | The theme and language a configuration save leaves in the file, so the window knows which preference is durable. |
+| `CalendarExportRequest` | Immutable export request: scope (`ExportScope.MONTH` or `YEAR`), period, the captured active `WorkSchedule`, and the captured language (RF-16); period title in that language, first day and exclusive end, and default file name with `.pdf` or another extension. |
 | `WorkdayFilter` / `ICalendarExportRequest` | Which workdays an iCalendar export holds, and the immutable request: a `CalendarExportRequest` and a filter, with its workdays (Monday to Friday of the period, classified by `WorkSchedule`, filtered) computed once; refuses periods outside the years 0001 to 9999. |
 | `ICalendarExporter` / `ICalendarContentWriter` | Write the RFC 5545 file of a request (one all-day event per workday, UTC stamp from an injected clock, random UIDs) to a stream or, through `ExportFiles`, to a file, refusing a request without events; UTF-8, CRLF, folding at 75 octets, and TEXT escaping. No Swing, no configuration access. |
 | `PdfCalendarExporter` | Writes the one-page A4 landscape document of a request with PDFBox, to a stream or, through `ExportFiles`, to a file. No Swing, no configuration access. |
@@ -907,14 +984,16 @@ Create and display the UI using `SwingUtilities.invokeLater` or `EventQueue.invo
 
 ```java
 public static void main(String[] args) {
-    JComponent.setDefaultLocale(Locale.ENGLISH);
     ApplicationConfigStore configStore = new ApplicationConfigStore(
             ApplicationConfigStore.defaultConfigFile());
     ConfigLoadResult loaded = configStore.load();
     ApplicationInfo applicationInfo = ApplicationInfo.load();
+    Messages messages = startupMessages(loaded.startupLanguage(), Messages::of); // English fallback
+    JComponent.setDefaultLocale(messages.getLocale());
     SwingUtilities.invokeLater(() -> {
         Appearance.installAtStartup(loaded.startupTheme());
-        MainFrame frame = new MainFrame(configStore, loaded, applicationInfo);
+        MainFrame.useLocale(messages.getLocale()); // standard Swing texts, after the look and feel
+        MainFrame frame = new MainFrame(configStore, loaded, applicationInfo, messages);
         frame.setVisible(true);
     });
 }
@@ -931,9 +1010,9 @@ All mutations of Swing components must occur on the EDT. Calculating 42 dates is
 | RNF-03 | Navigate and redraw the calendar without perceptible freezes under normal conditions. |
 | RNF-04 | Use bounded memory: represent only the visible month (42 dates) or, in the annual view (RF-12), the visible year (12 × 42 slots), not all possible years. |
 | RNF-05 | Separate domain logic and the graphical UI to allow testing without a graphical environment. |
-| RNF-06 | Use English class, method, variable, and package names; all user-visible text must be in English (including month and day names, tooltips, messages, and dialogs; use `Locale.ENGLISH` where appropriate). |
+| RNF-06 | Use English class, method, variable, and package names, comments, logs, and documentation. User-visible text, including month and day names, tooltips, accessible names, messages, dialogs, and exported documents, is in the language shown, English or Spanish (RF-16), from the resource bundles only; never from the host's default locale. |
 | RNF-07 | Keep dates as `LocalDate` or `YearMonth`, not strings or timestamps, for cycle calculation. |
-| RNF-08 | Persist only the valid cycle and theme (RF-10) in the local file defined in RF-08; do not send data outside the application. A PDF document (RF-13) or an iCalendar file (RF-15) is written only where and when the user chooses; neither is sent anywhere. The About dialog (RF-14) sends nothing and copies its system information only on request; its links open in the browser only when clicked. |
+| RNF-08 | Persist only the valid cycle, theme (RF-10), and language (RF-16) in the local file defined in RF-08; do not send data outside the application. A PDF document (RF-13) or an iCalendar file (RF-15) is written only where and when the user chooses; neither is sent anywhere. The About dialog (RF-14) sends nothing and copies its system information only on request; its links open in the browser only when clicked. |
 | RNF-09 | Maintain readable contrast, keyboard navigation, and standard Swing controls whenever possible. In both themes, text maintains at least 4.5:1 contrast against its actual backgrounds (including translucent hover and selection overlays), and essential outlines and indicators, as well as muted text for days in adjacent months, maintain at least 3:1. |
 | RNF-10 | Provide reproducible build, test, and execution instructions in `README.md`. |
 
@@ -1006,6 +1085,7 @@ Use temporary directories (JUnit `@TempDir`), never the actual home directory.
 ### 9.4. Manual UI verification
 
 - First startup, restoration of the saved cycle, current month, and all text in English.
+- Language (RF-16): `View → Language → Español` and back several times, with the mouse and with `Alt+V`, `L` / `Alt+V`, `I`, in both views, both themes, with pending settings, a visible error, and an export in progress; no English left in Spanish (menus, settings, both calendars, tooltips, legend, status, About, export dialogs, the file chooser's own buttons); Spanish layout at 100–200% scaling and at the minimum window size, without cut text; restart in Spanish; Spanish PDF and iCalendar files opened in a viewer and imported into a test calendar.
 - Row hover from any day, including weekends and child components; selection maintained after moving the cursor; distinguish hover from selection.
 - Verify neutral Saturday/Sunday even when selected; check legend, today's indicator, contrast, and keyboard navigation.
 - Generate 3×1 and 2×2, compare examples, navigate in both directions, and verify shared weeks.
@@ -1067,6 +1147,21 @@ Files are read back with a small test reader that checks the octets (UTF-8 witho
 | T60 | Files | `.ics` name rule (with spaces and non-ASCII names, mixed case, numeric suffixes, `.pdf` refused) alongside the unchanged PDF rule; through `ExportFiles` with the real exporter: complete new file, a file created meanwhile kept, confirmed replacement, write failure, failed publication, unsupported hard links, failed atomic replacement, cleanup failure after publication; on POSIX, owner-only temporary and new files, and a private file still private after replacement. |
 | T61 | Action and options | Enabled only with an active schedule, `Ctrl+I`, `I`, description; checks eligibility itself; defaults per view and reset at each opening; options labels with the cursor's month (`Month — June 2028` in Annual 2028), file name following the period only, mnemonics, Tab order, Escape, both themes; cancel at each step; no-match message before the save dialog, options reopened with the choice kept, then export or cancel; unsupported year; save dialog checks returning to the save dialog; capture before the options; one export at a time under repeated commands; shared guard with PDF in both directions; `Reset` during an export; failure and retry; cleanup warning; unexpected error; refused submission; work off the EDT. |
 | T62 | Window | Both exports disabled without a cycle and enabled by `Generate` or a restored cycle; snapshot of the cursor and view (annual scroll ignored, opening a month); the cursor's month exported from Annual; pending edits ignored; an export started during a `Generate` save written after it with the previous schedule; `Reset` during a write leaving both disabled; both disabled while either's dialogs are open; About and themes available meanwhile; configuration bytes and timestamp, cycle, view, cursor, selection, controls, and theme unchanged, and only the chosen file created; same events in both themes; failure on the status line and retry; `Ctrl+E` and `Ctrl+I` bound by no component of the window. |
+
+### 9.9. Language tests (RF-16)
+
+Headless, with `@TempDir` configuration files, scripted dialogs, and no real clipboard, browser, or network; the host's default locale is changed only inside tests that restore it.
+
+| ID | Scenario | Expected result |
+| --- | --- | --- |
+| T63 | Bundles | Both bundles exist as UTF-8 files with identical keys, no blank or duplicate key, valid `MessageFormat` patterns, and the same arguments; Spanish accents read back; English is chosen on a Spanish, Turkish, or other host; no fallback to the host's bundle. |
+| T64 | Startup language | Saved Spanish starts in Spanish; Spanish texts that cannot be used start in English; English texts that cannot be used stop the startup. |
+| T65 | Persistence | First start writes `language=ENGLISH`; absent, empty, and unknown values give English without a rewrite; a valid language survives an invalid cycle or theme; unreliable files give English and are kept; language saves keep everything else and refuse unreliable files; `Generate`, `Reset`, and theme saves keep the language; older readers still parse the file. |
+| T66 | Menus and switching | Spanish menus, mnemonics unique and present in their texts, autonyms, accelerators, one handler per item, exact selection; the saved language is a no-op; a failed load or presentation shows the previous language again and saves nothing. |
+| T67 | State and status | Repeated switches keep the cycle, selection, hover, uncommitted spinner text, single-day drafts, view, cursor, and annual scroll, and change the file only in its language line; status and warnings rendered again with their severity; save failure, retry, rapid switches, and a cycle save after a failed language save. |
+| T68 | Themes | Every theme and language combination keeps the texts and state; the standard Swing texts follow the language after a theme change. |
+| T69 | Exports | Spanish PDF title, metadata, schedule lines, names, labels, marks counted against `WorkSchedule`, margins and overlaps, Helvetica in WinAnsi; Spanish `SUMMARY` with the same dates and properties; file names independent of the language; an export keeps the language it began in while the window switches. |
+| T70 | Dialogs and About | Spanish destination problems, options labels and mnemonics, no-match and unsupported-year messages, cleanup note; About labels, copied report, `Desconocido`, clipboard and browser failures in Spanish. |
 
 ## 10. MVP acceptance criteria
 
@@ -1133,6 +1228,16 @@ Acceptance criteria for RF-15 (post-MVP, version 0.2.0 development; see 11.21):
 - [x] The snapshot is captured before the options; pending settings, saves in progress, navigation, and theme changes do not change the file; exporting changes no state or configuration.
 - [x] The save dialog rules and the safe, owner-only publication of RF-13 apply to iCalendar files; PDF export and About are unchanged.
 - [ ] Manual graphical verification and a manual import into a calendar application (section 9.4) in a desktop session.
+
+Acceptance criteria for RF-16 (post-MVP, version 0.2.0 development; see 11.22):
+
+- [x] `View → Language` holds `English` and `Español`; the whole interface, both calendars, the dialogs, About, and both exports are shown in the chosen language, English by default whatever the host's locale.
+- [x] Switching is immediate and in place, keeps every state and pending setting, and saves only the language; the saved language is restored at startup.
+- [x] Missing or invalid language values give English without invalidating the cycle or theme or rewriting the file; `Generate`, `Reset`, and theme saves keep the language.
+- [x] A failed switch keeps the previous language and saves nothing; a failed save keeps the language for the session and can be retried.
+- [x] Exports keep the language they began in; file names, `PRODID`, saved values, and the schedule rules are the same in both languages.
+- [x] Both bundles are in the executable JAR, unfiltered; the packaged runtime shows Spanish standard Swing texts.
+- [ ] Manual graphical verification (section 9.4) in a desktop session, in both languages.
 
 ## 11. Incremental development plan
 
@@ -1535,12 +1640,39 @@ The contents of version 0.2.0 are not defined: any new functionality requires an
 
 **Out of scope:** subscriptions, synchronization, online calendar integrations, automatic import, alarms or notifications, recurrence rules, working hours, time zones, holidays or vacations, CSV export, new schedule types, export preferences or history, and Windows or macOS packaging.
 
+### 11.22. Post-0.1.0 iteration — Internationalization (English and Spanish)
+
+**Objective:** show the interface, its dialogs, and both exports in English or Spanish (RF-16), switched in place and restored at startup, without changing the domain, the schema version, the dependencies, or the version. No release.
+
+**Decisions:**
+
+- Texts: two UTF-8 `ResourceBundle` files loaded with no host fallback, and `Messages`, an immutable language-bound lookup passed explicitly (no global current language); month and weekday names in the bundles, so Spanish needs no JDK locale data.
+- Re-rendering: status messages, configuration warnings, and file problems are kept as keys with typed arguments (`LocalizedMessage`, `LocalizedReason`) and rendered when shown, so a switch shows them again in the new language, and identity comparisons replace text comparisons for save errors.
+- In place: `MainFrame` applies a language to the actions, the panel, and the menu bar; selectors keep their enum models and change renderers only, so no action fires.
+- Standard dialogs: the component and `UIManager` default locales are set on the EDT, also after a theme change; the JVM's default locale is never changed.
+- Exports: the language is part of the export snapshot; the PDF keeps the standard Helvetica fonts, whose WinAnsi encoding holds the Spanish characters used.
+- Persistence: an optional `language` entry like `theme`, with its own save; saves report the preferences they leave in the file (`SavedPreferences`), so a cycle save cannot pass a failed language save for durable.
+- Startup: an unusable Spanish bundle falls back to English; an unusable English bundle stops with an error.
+
+**Tasks:**
+
+- [x] `i18n` package and bundles, with tests (T63).
+- [x] Configuration language, load warnings as messages, and tests (T64, T65).
+- [x] Localized calendars, settings, status, menus, actions, dialogs, About, and language switching, with tests (T66–T68, T70).
+- [x] Localized PDF and iCalendar exports, with tests (T69).
+- [x] Release checks for both bundles; a Spanish smoke test with the packaged runtime's modules.
+- [x] Documentation: this specification, `AGENTS.md`, `README.md`, and `CHANGELOG.md`.
+- [ ] Manual graphical verification (section 9.4) in a desktop session.
+
+**Out of scope:** other languages or variants, detecting the system language, translating the documentation or license texts, right-to-left layouts, downloadable translations, and changes to schedules, export formats, or themes.
+
 ## 12. Possible future enhancements (not committed)
 
 - Indicator of the next on-site week and countdown.
 - Direct month and year selector.
 - Export to CSV (PDF export was added as RF-13, iCalendar export as RF-15).
 - Additional themes, system theme detection, and custom colors.
+- Additional interface languages (English and Spanish were added as RF-16).
 - Additional preferences (window size or position, last visited month) in the existing local file.
 - Exceptions for holidays, vacations, or cycle changes from a specified date.
 

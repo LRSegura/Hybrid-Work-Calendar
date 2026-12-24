@@ -4,11 +4,13 @@ import java.time.LocalDate;
 import java.time.Month;
 import java.time.Year;
 import java.time.YearMonth;
-import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Objects;
 
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
+import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedValue;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /**
  * Immutable description of one export: the period (a month or a whole year) and the schedule
@@ -20,7 +22,6 @@ import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
  */
 public final class CalendarExportRequest {
 
-    private static final DateTimeFormatter MONTH_TITLE = DateTimeFormatter.ofPattern("MMMM uuuu", Locale.ENGLISH);
     private static final String FILE_NAME_PREFIX = "hybrid-work-calendar-";
     private static final String PDF_EXTENSION = ".pdf";
 
@@ -29,12 +30,15 @@ public final class CalendarExportRequest {
     /** The exported month, or null when the whole year is exported. */
     private final Month month;
     private final WorkSchedule schedule;
+    private final ApplicationLanguage language;
 
-    private CalendarExportRequest(ExportScope scope, Year year, Month month, WorkSchedule schedule) {
+    private CalendarExportRequest(ExportScope scope, Year year, Month month, WorkSchedule schedule,
+            ApplicationLanguage language) {
         this.scope = scope;
         this.year = year;
         this.month = month;
         this.schedule = Objects.requireNonNull(schedule, "An export needs an active schedule.");
+        this.language = Objects.requireNonNull(language, "Language must not be null.");
     }
 
     /**
@@ -46,7 +50,8 @@ public final class CalendarExportRequest {
      */
     public static CalendarExportRequest forMonth(YearMonth month, WorkSchedule schedule) {
         Objects.requireNonNull(month, "Month must not be null.");
-        return new CalendarExportRequest(ExportScope.MONTH, Year.of(month.getYear()), month.getMonth(), schedule);
+        return new CalendarExportRequest(ExportScope.MONTH, Year.of(month.getYear()), month.getMonth(), schedule,
+                ApplicationLanguage.DEFAULT);
     }
 
     /**
@@ -58,7 +63,16 @@ public final class CalendarExportRequest {
      */
     public static CalendarExportRequest forYear(Year year, WorkSchedule schedule) {
         Objects.requireNonNull(year, "Year must not be null.");
-        return new CalendarExportRequest(ExportScope.YEAR, year, null, schedule);
+        return new CalendarExportRequest(ExportScope.YEAR, year, null, schedule, ApplicationLanguage.DEFAULT);
+    }
+
+    /**
+     * The same request in another language: the language of the document's texts, captured with
+     * the period when the export begins. The requests of {@link #forMonth} and {@link #forYear}
+     * are in English.
+     */
+    public CalendarExportRequest inLanguage(ApplicationLanguage language) {
+        return new CalendarExportRequest(scope, year, month, schedule, language);
     }
 
     public ExportScope getScope() {
@@ -85,11 +99,35 @@ public final class CalendarExportRequest {
         return schedule;
     }
 
-    /** The period in English, as the document title shows it: {@code January 2027} or {@code 2027}. */
+    /** The language of the document. */
+    public ApplicationLanguage getLanguage() {
+        return language;
+    }
+
+    /** The texts of the document, in its language. */
+    public Messages getMessages() {
+        return Messages.of(language);
+    }
+
+    /**
+     * The period in the request's language, as the document title shows it: {@code January 2027}
+     * or {@code 2027}, {@code Enero de 2027}.
+     */
     public String getPeriodTitle() {
         return switch (scope) {
-            case MONTH -> getMonth().format(MONTH_TITLE);
-            case YEAR -> Integer.toString(year.getValue());
+            case MONTH -> getMessages().monthTitle(getMonth());
+            case YEAR -> getMessages().year(year.getValue());
+        };
+    }
+
+    /**
+     * The period as a message shows it, within a sentence, in the language of the message:
+     * {@code January 2027}, {@code enero de 2027}, {@code 2027}.
+     */
+    public LocalizedValue getPeriodName() {
+        return switch (scope) {
+            case MONTH -> LocalizedValue.monthInSentence(getMonth());
+            case YEAR -> LocalizedValue.year(year);
         };
     }
 
@@ -145,16 +183,17 @@ public final class CalendarExportRequest {
         if (!(other instanceof CalendarExportRequest that)) {
             return false;
         }
-        return scope == that.scope && year.equals(that.year) && month == that.month && schedule.equals(that.schedule);
+        return scope == that.scope && year.equals(that.year) && month == that.month && schedule.equals(that.schedule)
+                && language == that.language;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(scope, year, month, schedule);
+        return Objects.hash(scope, year, month, schedule, language);
     }
 
     @Override
     public String toString() {
-        return "CalendarExportRequest[" + getPeriodTitle() + ", " + schedule + "]";
+        return "CalendarExportRequest[" + getPeriodTitle() + ", " + schedule + ", " + language + "]";
     }
 }

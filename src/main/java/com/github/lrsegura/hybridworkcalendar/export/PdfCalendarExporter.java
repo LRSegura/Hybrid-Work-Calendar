@@ -48,7 +48,7 @@ public final class PdfCalendarExporter {
             try (PDPageContentStream stream = new PDPageContentStream(document, page)) {
                 CalendarPages pages = new CalendarPages(new PdfCanvas(stream, PdfStyle.PAGE.getHeight()),
                         new PDType1Font(Standard14Fonts.FontName.HELVETICA),
-                        new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD));
+                        new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD), request.getMessages());
                 switch (request.getScope()) {
                     case MONTH -> pages.drawMonth(PrintedMonth.of(request.getMonth(), request.getSchedule()),
                             request.getPeriodTitle(), request.getSchedule());

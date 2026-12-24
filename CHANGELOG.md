@@ -50,6 +50,15 @@ with its files; see "Releasing a new version" in the README.
 - The version shown comes from `pom.xml`, which Maven writes into the application at build time
   (`application-info.properties`); the release checks verify it in the JAR and the application
   image.
+- Internationalization (English and Spanish): **View → Language** shows the whole application in
+  **English** or **Español**, immediately and without restarting, keeping the schedule, pending
+  values, view and scroll position. Menus, settings, both calendars, the legend, messages, tooltips,
+  the standard dialogs, About and both exports follow the language; PDF documents and iCalendar
+  event names (`Trabajo presencial`, `Trabajo remoto`) use the language shown when the export
+  starts, and file names do not change. English remains the default whatever the operating
+  system's language. The choice is saved as an optional `language` entry (`ENGLISH` or
+  `SPANISH`) in the configuration file, without a new schema version; files without it start in
+  English and are not rewritten. The release checks verify both translation files in the JAR.
 
 ### Changed
 

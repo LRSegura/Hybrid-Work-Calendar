@@ -25,8 +25,10 @@ Hybrid Work Calendar shows a large monthly calendar in which every working day i
 The application then classifies any past or future date. An **annual view** shows the twelve
 months of a year at a glance with the same colors, and opens any of them in the monthly calendar.
 The month or year shown can be **exported to PDF**, as a one-page A4 document ready to print or
-share. **Help → About** tells which version is running. It runs entirely offline and keeps only
-the last applied schedule and the chosen theme in a small local file.
+share, or **exported to iCalendar** to import into another calendar. **Help → About** tells which
+version is running. The interface is available in **English** and **Spanish**. It runs entirely
+offline and keeps only the last applied schedule, the chosen theme and the chosen language in a
+small local file.
 
 It is not an appointment, attendance or HR tool: there are no holidays, vacations, exceptions,
 accounts or synchronization.
@@ -574,6 +576,11 @@ shows as a one-page PDF document:
 - in the **Annual** view, the twelve months of the year shown, four by three, with `R` or `O` next
   to every working day, whatever part of the year is scrolled into view.
 
+The document is in the language the application shows when you choose **Export to PDF...** (see
+[Language](#language)): in Spanish, `Remoto`, `Presencial` and `Día no laborable`, and `R` or `P`
+in the annual view, with Spanish month and weekday names and schedule lines. The file name is the
+same in both languages.
+
 The document is an A4 landscape page with white background and the light colors, whatever the
 theme. It names the period, describes the active schedule and its reference (for example
 `Weekly cycle: 3 remote weeks + 1 on-site week, repeating` and `Reference: week starting Sunday
@@ -621,7 +628,8 @@ A small dialog asks what to export:
   remote days**.
 
 Each workday, Monday to Friday, becomes its own all-day event named `On-site Work` or
-`Remote Work`, marked as free so that it does not block your availability. Weekends and the
+`Remote Work` (in Spanish, `Trabajo presencial` or `Trabajo remoto`, depending on the language
+shown when the export starts), marked as free so that it does not block your availability. Weekends and the
 neighboring months' days are never included. For example, with a 3×1 cycle that starts the week of
 Sunday, January 3, 2027, January 2027 has 5 on-site days (January 4 to 8) and 16 remote days. The
 events do not repeat by themselves: export a longer period, or export again, when you need more.
@@ -648,8 +656,9 @@ connect to any calendar service. In Google Calendar, use **Settings → Import &
 - Import into a **separate calendar** created for this purpose, such as "Hybrid work". That keeps
   the events apart from your appointments, lets you hide them, and makes them easy to remove.
 - Every export is a new snapshot: importing the same or overlapping periods again may **duplicate**
-  the events, and importing a new file does not change or remove events imported before. When
-  your schedule changes, delete the old events (or the separate calendar) and import a new file.
+  the events, and importing a new file does not change or remove events imported before, even
+  when it was exported in another language. When your schedule changes, delete the old events (or
+  the separate calendar) and import a new file.
 - Reminders and notifications are not included; set them up in your calendar application if you
   want them.
 
@@ -679,8 +688,9 @@ being exported, and it changes nothing: closing it returns to the calendar exact
   FlatLaf version: 3.8
   ```
 
-  It holds no user name, folder, host name or schedule, and is copied only when you ask and never
-  sent anywhere. If the clipboard is unavailable, the text is shown so that you can select it.
+  In Spanish, the labels are in Spanish (`Versión de la aplicación: 0.2.0-SNAPSHOT`, and
+  `Desconocido` for an unknown version), with the same facts in the same order. It holds no user
+  name, folder, host name or schedule, and is copied only when you ask and never sent anywhere. If the clipboard is unavailable, the text is shown so that you can select it.
 - **Third-party licenses**, collapsed at first, lists the libraries the application includes and
   their license (see [Third-party software](#third-party-software)); the complete license texts
   stay in the JAR file.
@@ -721,6 +731,39 @@ saved cycle.
 
 The window keeps the operating system's own title bar in both themes, and the
 [application icon](#application-icon) is the same in both.
+
+### Language
+
+The application can be shown in **English** or **Spanish**, chosen in **View → Language** (with
+the keyboard: Alt+V, then L; in Spanish, **Vista → Idioma**, Alt+V, then I). The two items are
+always named in their own language, `English` and `Español`, so you can always find your way
+back, whichever language is shown. English is the default, even when the operating system uses
+Spanish or another language: the application never chooses a language by itself.
+
+The language changes immediately, without restarting: menus, buttons, fields, both calendars,
+the legend, tooltips, the message below the fields and every dialog opened afterwards, including
+the standard file and confirmation dialogs. Nothing else changes: the schedule, the selected week,
+pending values (even text still being typed), the view, the month or year shown and the scroll
+position stay as they are, and **Generate** is not needed. The keyboard shortcuts `Ctrl+E` and
+`Ctrl+I` are the same in both languages; menu mnemonics follow the language (in Spanish, Alt+A
+opens **Archivo** and Alt+Y **Ayuda**).
+
+- The chosen language is saved at once in the [configuration file](#configuration-file) and
+  restored at the next start. **Generate**, **Reset** and a theme change keep it, and choosing a
+  language keeps the schedule and the theme.
+- If the language is applied but cannot be saved, it stays for the session and the message below
+  the fields says so; choosing it again retries the save.
+- If a language cannot be shown, the application stays in the language it was in and says why.
+  If the saved language cannot be used at startup, the application starts in English and leaves
+  the saved preference as it is.
+- Exports use the language shown when they start: a PDF or iCalendar export that is still being
+  written when you switch keeps its language. File names never change with the language.
+- The application name, technical names such as Java, FlatLaf or iCalendar, versions, the author,
+  the copyright line and the `MIT License` name are not translated; neither is this documentation.
+- Texts that come from the operating system or Java itself, such as the window's title bar
+  buttons or the detail of a file system error, may follow the operating system's language.
+- Spanish texts are longer: at the minimum window width, with a wide system font, the schedule
+  settings may use two rows instead of one, and the annual view then scrolls at the initial size.
 
 ### Example patterns
 
@@ -767,7 +810,8 @@ The next on-site days are Jan 27 and Feb 24, 2027, and the previous one was Nov 
 
 ## Configuration file
 
-The last applied schedule and the chosen theme are stored locally in a Java properties file:
+The last applied schedule, the chosen theme and the chosen language are stored locally in a Java
+properties file:
 
 | System | Location |
 | --- | --- |
@@ -778,7 +822,7 @@ The location is derived from the Java `user.home` property. No other data is sto
 size, visited month, export folder, history or personal data), and nothing is sent over the network.
 Exported PDF documents are written only where you choose to save them.
 
-With an active weekly cycle and the Dark theme:
+With an active weekly cycle, the Dark theme and Spanish:
 
 ```properties
 schemaVersion=2
@@ -787,6 +831,7 @@ remoteWeeks=3
 onSiteWeeks=1
 referenceWeekStart=2026-12-13
 theme=DARK
+language=SPANISH
 ```
 
 With one on-site day every four weeks:
@@ -809,10 +854,13 @@ theme=DARK
 - `theme` is `LIGHT` or `DARK`, exactly as written here. It is optional: a file without it, such as
   one written by an earlier version, is valid and uses Light; it is not rewritten for that reason,
   and gets the property on its next save.
+- `language` is `ENGLISH` or `SPANISH`, exactly as written here. Like `theme`, it is optional: a
+  file without it uses English and is not rewritten for that reason.
 - On first start, the directory and the file are created with `schemaVersion=2`,
-  `scheduleType=WEEKLY`, `remoteWeeks=3`, `onSiteWeeks=1`, an empty `referenceWeekStart` and
-  `theme=LIGHT`. **Reset** writes the same cycle values and keeps the saved theme, so after
-  **Reset** in Dark the file holds `referenceWeekStart=` and `theme=DARK`, whichever type was active.
+  `scheduleType=WEEKLY`, `remoteWeeks=3`, `onSiteWeeks=1`, an empty `referenceWeekStart`,
+  `theme=LIGHT` and `language=ENGLISH`. **Reset** writes the same cycle values and keeps the saved
+  theme and language, so after **Reset** in Dark the file holds `referenceWeekStart=` and
+  `theme=DARK`, whichever type was active.
 
 **Files of version 0.1.0** have `schemaVersion=1` and no `scheduleType`; they always hold a weekly
 cycle. They keep working without any change: the saved cycle and theme are restored, and the file
@@ -822,10 +870,10 @@ files: if you go back to it after saving with a newer version, it reports an unk
 `schemaVersion` and starts without a cycle, leaving the file unchanged until you press
 **Generate** or **Reset** there.
 
-The file is written by **Generate**, **Reset** and a theme change, immediately, and never when the
+The file is written by **Generate**, **Reset**, a theme change and a language change, immediately, and never when the
 application closes. **Generate** and **Reset** save before the new state is shown. Every save reads
 the current file and changes only its own entries: **Generate** and **Reset** keep the theme, and
-a theme change keeps the cycle exactly as the file holds it, even if it is invalid. Each write goes
+a theme or language change keeps the cycle exactly as the file holds it, even if it is invalid. Each write goes
 to a temporary file in the same directory, which then replaces `config.properties` (atomically
 where the file system supports it, otherwise with a plain replace), so the file is never left
 half-written. File operations run in the background, one at a time and in the order they were
@@ -845,7 +893,11 @@ scroll position are never saved.
 - An invalid `theme` (for example `theme=UNKNOWN`) starts the application with Light and logs a
   warning on the standard error output; a valid cycle in the same file is restored, and the file
   is not modified. **Generate**, **Reset** or choosing a theme writes a valid value.
-- A theme change never replaces a file it cannot keep as it is (unreadable, malformed or with an
+- An empty or unknown `language` (for example `language=FRENCH`) starts the application in
+  English and logs a warning; a valid cycle and theme in the same file are restored, and the file
+  is not modified. **Generate** and **Reset** keep the value as written; choosing a language in
+  **View → Language** writes a valid one. A file that cannot be read at all starts in English.
+- A theme or language change never replaces a file it cannot keep as it is (unreadable, malformed or with an
   unknown `schemaVersion`): the theme stays active for the session and the message explains why
   it was not saved. **Generate** and **Reset** replace such a file, with the Light theme.
 - If the file cannot be created on first start, a warning is shown and the calendar opens
@@ -886,6 +938,8 @@ src/main/java/com/github/lrsegura/hybridworkcalendar/
 ├── export/      The PDF document of a month or a year (PdfCalendarExporter, with Apache PDFBox),
 │                the iCalendar file of its workdays (ICalendarExporter, with the JDK only), and
 │                their safe writing (ExportFiles), without Swing
+├── i18n/        The two languages (ApplicationLanguage), their texts and formats (Messages), and
+│                messages shown again in another language, with the JDK only
 ├── info/        Build information (ApplicationInfo), runtime facts and bundled libraries for
 │                Help → About, without Swing
 └── ui/          Swing window, monthly calendar grid, annual overview, controls, the PDF and
@@ -897,6 +951,10 @@ src/main/resources/META-INF/
 
 src/main/resources/com/github/lrsegura/hybridworkcalendar/info/
 └── application-info.properties  Name, version, address and FlatLaf version, filled in by Maven
+
+src/main/resources/com/github/lrsegura/hybridworkcalendar/i18n/
+├── messages.properties      Every text of the interface and the exports, in English
+└── messages_es.properties   The same texts in Spanish, with exactly the same keys
 
 src/main/resources/com/github/lrsegura/hybridworkcalendar/ui/
 ├── icons/                   The application icon (see Application icon below)
@@ -910,7 +968,7 @@ The look of the application lives in these theme files, which FlatLaf loads on t
 defaults; the two color files define the same keys, and the Java code only refers to those keys and
 to the style classes. In `ui/`, `Appearance` installs and changes the theme (it never reads or
 writes files), `ApplicationTheme` links each saved `ThemePreference` to its FlatLaf look and feel,
-and `MainMenuBar` holds the File → Export to PDF... and Export to iCalendar..., View → Appearance and Help → About menus. The theme files are unrelated to the user
+and `MainMenuBar` holds the File → Export to PDF... and Export to iCalendar..., View → Appearance, View → Language and Help → About menus. The theme files are unrelated to the user
 configuration file.
 
 [`CHANGELOG.md`](CHANGELOG.md) lists the changes of every version. [`SPECIFICATION.md`](SPECIFICATION.md) describes the requirements, current architecture, and completed development phases; [`AGENTS.md`](AGENTS.md) defines the development conventions and constraints. All three project documents are maintained in English.
