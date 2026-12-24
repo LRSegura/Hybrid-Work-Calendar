@@ -9,6 +9,11 @@ with its files; see "Releasing a new version" in the README.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
+Second public release: a second schedule type, an annual view, PDF and iCalendar export, a fuller
+About window, and the interface in English or Spanish.
+
 ### Added
 
 - New schedule type **One on-site day every 4 weeks**, chosen in **Schedule type** next to the
@@ -64,8 +69,12 @@ with its files; see "Releasing a new version" in the README.
 
 - The configuration file is now written with `schemaVersion=2`, which names the schedule type
   (`scheduleType`) and holds only the entries of that type (`onSiteDay` for the new type). Files
-  of version 0.1.0 (`schemaVersion=1`) still load unchanged and are converted by the next
-  **Generate** or **Reset**; version 0.1.0 does not read files written in the new format.
+  of version 0.1.0 (`schemaVersion=1`) still load unchanged, are not rewritten at startup, and are
+  converted by the next **Generate** or **Reset**; choosing a theme or a language alone keeps them
+  in version 1. The language is an optional entry, not a third schema version. Version 0.1.0 does
+  not read files written in the new format (it reports an unknown `schemaVersion` and starts
+  without a cycle), so keep a copy of `~/.hybrid-work-calendar/config.properties` before upgrading
+  if you may need to go back to 0.1.0.
 - The minimum window width is now 1000 pixels (previously 720) at 100% scale, so that the schedule
   settings stay on one row at the minimum size.
 - The executable JAR, the portable archive and the Debian package now also bundle Apache PDFBox
@@ -103,5 +112,6 @@ First public release.
   checks of the release notes script.
 - Dependabot, which opens weekly pull requests that update the GitHub Actions of the workflows.
 
-[Unreleased]: https://github.com/LRSegura/Hybrid-Work-Calendar/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/LRSegura/Hybrid-Work-Calendar/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/LRSegura/Hybrid-Work-Calendar/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/LRSegura/Hybrid-Work-Calendar/releases/tag/v0.1.0

@@ -230,7 +230,7 @@ mvn clean package
 If a Maven Wrapper exists, prefer `./mvnw` over `mvn`. `mvn clean package` generates a self-contained executable JAR with Maven Shade, including FlatLaf, Apache PDFBox and its dependencies, and their licenses:
 
 ```bash
-java -jar target/hybrid-work-calendar-0.2.0-SNAPSHOT.jar
+java -jar target/hybrid-work-calendar-0.2.0.jar
 ```
 
 To run from compiled classes, FlatLaf, PDFBox, and PDFBox's dependencies must be on the classpath (see the command in `README.md`). Keep the actual execution command documented in `README.md` if packaging changes.
@@ -248,10 +248,10 @@ Continuous integration and releases (requested by the user after the MVP): `.git
 
 ```bash
 packaging/release/build-release-assets.sh                     # dist/: .deb, .tar.gz, JAR and SHA256SUMS
-packaging/release/validate-release-version.sh v0.2.0 "$(packaging/release/project-version.sh)" # expected to fail while SNAPSHOT
+packaging/release/validate-release-version.sh v0.2.0 "$(packaging/release/project-version.sh)" # passes for the 0.2.0 candidate; fails for a SNAPSHOT
 ```
 
-The version in `pom.xml` is the single source of version information (`X.Y.Z-SNAPSHOT` between releases). The About dialog takes it from `info/application-info.properties`, the only resource Maven filters (excluded from the unfiltered resource set so it is copied once); do not add a version constant, read the POM or JAR name at runtime, or filter other resources. `verify-release-assets.sh` checks the resource in the release JARs. Version 0.1.0, the first public release with the complete MVP, was published on 2026-12-14 (tag `v0.1.0`); the current development version is `0.2.0-SNAPSHOT`. Published releases and their tags are not modified. An agent does not create or push tags, publish releases, change the POM or `CHANGELOG.md` version without explicit instruction, or add write permissions outside the `publish` job. Keep actions pinned to commit SHAs with their version in a comment. Record relevant changes in the `Unreleased` section of `CHANGELOG.md`.
+The version in `pom.xml` is the single source of version information (`X.Y.Z-SNAPSHOT` between releases). The About dialog takes it from `info/application-info.properties`, the only resource Maven filters (excluded from the unfiltered resource set so it is copied once); do not add a version constant, read the POM or JAR name at runtime, or filter other resources. `verify-release-assets.sh` checks the resource in the release JARs. Version 0.1.0, the first public release with the complete MVP, was published on 2026-12-14 (tag `v0.1.0`). The source now sets the stable version `0.2.0`, the release candidate with RF-11 to RF-16 and a dated `CHANGELOG.md` entry; it is not published until the maintainer tags it `v0.2.0`, and the next development version (`0.3.0-SNAPSHOT`) is a separate change after publication. Published releases and their tags are not modified. An agent does not create or push tags, publish releases, change the POM or `CHANGELOG.md` version without explicit instruction, or add write permissions outside the `publish` job. Keep actions pinned to commit SHAs with their version in a comment. Record relevant changes in the `Unreleased` section of `CHANGELOG.md`.
 
 Release notes (`packaging/release/release-notes.sh`) take changes from `CHANGELOG.md`: for a SNAPSHOT version, from its version entry or from `Unreleased`, and if neither documents changes, generate `No changes documented yet. This is a development build.`; a stable version without changes in its own entry must still fail. When modifying the script, run `packaging/release/test-release-notes.sh` (Bash only; CI runs it in the `Build and test (JDK 25)` job) and extend its cases if behavior changes.
 
