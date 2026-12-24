@@ -19,7 +19,8 @@ import javax.swing.JRadioButtonMenuItem;
  *
  * <pre>
  * File
- * └── Export to PDF...   Ctrl+E
+ * ├── Export to PDF...         Ctrl+E
+ * └── Export to iCalendar...   Ctrl+I
  *
  * View
  * └── Appearance
@@ -30,8 +31,9 @@ import javax.swing.JRadioButtonMenuItem;
  * └── About
  * </pre>
  *
- * <p>The export item shows the {@link PdfExportAction}, which enables it, and its shortcut, only
- * while a cycle is active and no export is under way.
+ * <p>The export items show the {@link PdfExportAction} and the {@link ICalendarExportAction}, which
+ * enable them, and their shortcuts, only while a cycle is active and no export of either format is
+ * under way.
  *
  * <p>About is always enabled: with or without a cycle, in both views, and while a save or an
  * export is under way.
@@ -46,6 +48,7 @@ final class MainMenuBar extends JMenuBar {
     private final ButtonGroup themeGroup = new ButtonGroup();
     private final JMenu fileMenu = new JMenu("File");
     private final JMenuItem exportItem;
+    private final JMenuItem iCalendarExportItem;
     private final JMenu viewMenu = new JMenu("View");
     private final JMenu appearanceMenu = new JMenu("Appearance");
     private final JMenu helpMenu = new JMenu("Help");
@@ -55,20 +58,21 @@ final class MainMenuBar extends JMenuBar {
      * Creates the menu bar.
      *
      * @param exportAction exports the month or year shown to a PDF document
+     * @param iCalendarExportAction exports a month or year of the active cycle to an iCalendar file
      * @param aboutHandler shows the About dialog; it is called on the Event Dispatch Thread
      * @param themeChanger changes to the chosen theme; it is called on the Event Dispatch Thread
      */
-    MainMenuBar(Action exportAction, Runnable aboutHandler, Consumer<ApplicationTheme> themeChanger) {
+    MainMenuBar(Action exportAction, Action iCalendarExportAction, Runnable aboutHandler,
+            Consumer<ApplicationTheme> themeChanger) {
         Objects.requireNonNull(exportAction, "Export action must not be null.");
+        Objects.requireNonNull(iCalendarExportAction, "iCalendar export action must not be null.");
         Objects.requireNonNull(aboutHandler, "About handler must not be null.");
         Objects.requireNonNull(themeChanger, "Theme changer must not be null.");
         fileMenu.setMnemonic(KeyEvent.VK_F);
-        exportItem = new JMenuItem(exportAction);
-        Object description = exportAction.getValue(Action.LONG_DESCRIPTION);
-        if (description != null) {
-            exportItem.getAccessibleContext().setAccessibleDescription(description.toString());
-        }
+        exportItem = actionItem(exportAction);
         fileMenu.add(exportItem);
+        iCalendarExportItem = actionItem(iCalendarExportAction);
+        fileMenu.add(iCalendarExportItem);
         add(fileMenu);
 
         viewMenu.setMnemonic(KeyEvent.VK_V);
@@ -114,6 +118,20 @@ final class MainMenuBar extends JMenuBar {
 
     JMenuItem getExportItem() {
         return exportItem;
+    }
+
+    JMenuItem getICalendarExportItem() {
+        return iCalendarExportItem;
+    }
+
+    /** A menu item of an action, whose long description is read by assistive technologies. */
+    private static JMenuItem actionItem(Action action) {
+        JMenuItem item = new JMenuItem(action);
+        Object description = action.getValue(Action.LONG_DESCRIPTION);
+        if (description != null) {
+            item.getAccessibleContext().setAccessibleDescription(description.toString());
+        }
+        return item;
     }
 
     JMenu getViewMenu() {

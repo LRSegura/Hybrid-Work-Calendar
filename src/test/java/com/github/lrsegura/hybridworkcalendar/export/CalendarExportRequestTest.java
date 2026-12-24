@@ -86,4 +86,23 @@ class CalendarExportRequestTest {
                 () -> assertNotEquals(january, CalendarExportRequest.forMonth(YearMonth.of(2027, 2), WEEKLY_3X1)),
                 () -> assertNotEquals(january, CalendarExportRequest.forYear(Year.of(2027), WEEKLY_3X1)));
     }
+
+    @Test
+    @DisplayName("The period's first day and the day after it; names with another extension, from the same period")
+    void boundsAndExtensions() {
+        CalendarExportRequest february = CalendarExportRequest.forMonth(YearMonth.of(2024, 2), WEEKLY_3X1);
+        CalendarExportRequest december = CalendarExportRequest.forMonth(YearMonth.of(2027, 12), WEEKLY_3X1);
+        CalendarExportRequest year = CalendarExportRequest.forYear(Year.of(2027), WEEKLY_3X1);
+        assertAll(
+                () -> assertEquals(LocalDate.of(2024, 2, 1), february.getFirstDate()),
+                () -> assertEquals(LocalDate.of(2024, 3, 1), february.getEndExclusive()),
+                () -> assertEquals(LocalDate.of(2028, 1, 1), december.getEndExclusive()),
+                () -> assertEquals(LocalDate.of(2027, 1, 1), year.getFirstDate()),
+                () -> assertEquals(LocalDate.of(2028, 1, 1), year.getEndExclusive()),
+                () -> assertEquals("hybrid-work-calendar-2024-02.ics", february.getDefaultFileName(".ics")),
+                () -> assertEquals("hybrid-work-calendar-2027.ics", year.getDefaultFileName(".ics")),
+                () -> assertEquals(february.getDefaultFileName(), february.getDefaultFileName(".pdf")),
+                () -> assertThrows(java.time.DateTimeException.class,
+                        () -> CalendarExportRequest.forYear(Year.of(Year.MAX_VALUE), WEEKLY_3X1).getEndExclusive()));
+    }
 }

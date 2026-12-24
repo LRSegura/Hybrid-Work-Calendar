@@ -1,0 +1,246 @@
+package com.github.lrsegura.hybridworkcalendar.ui;
+
+import java.awt.BorderLayout;
+import java.awt.FlowLayout;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
+import javax.swing.AbstractAction;
+import javax.swing.BoxLayout;
+import javax.swing.ButtonGroup;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JRadioButton;
+import javax.swing.KeyStroke;
+
+import com.formdev.flatlaf.FlatClientProperties;
+import com.formdev.flatlaf.util.UIScale;
+import com.github.lrsegura.hybridworkcalendar.export.ExportScope;
+import com.github.lrsegura.hybridworkcalendar.export.ICalendarExportRequest;
+import com.github.lrsegura.hybridworkcalendar.export.WorkdayFilter;
+
+/**
+ * Content of the Export to iCalendar dialog (RF-15): the period (the cursor's month or its year)
+ * and the workdays to include, each a group of standard radio buttons, the suggested file name,
+ * and Export... and Cancel. Escape cancels. It is a panel so that it can be tested without a
+ * display; {@link ICalendarExportDialogs} shows it in a modal dialog.
+ *
+ * <p>The labels name the actual period, such as {@code Month — January 2027} and
+ * {@code Year — 2027}, so that the choice is clear in either view.
+ */
+final class ICalendarOptionsPanel extends JPanel {
+
+    static final String PERIOD_HEADING = "Export period";
+    static final String WORKDAYS_HEADING = "Include workdays";
+    static final String FILE_NAME_CAPTION = "Suggested file name:";
+    static final String EXPORT = "Export...";
+    static final String CANCEL = "Cancel";
+
+    private static final String CANCEL_ACTION = "cancelICalendarExport";
+
+    private final ICalendarExportAction.Snapshot snapshot;
+    private final Map<ExportScope, JRadioButton> periodButtons = new EnumMap<>(ExportScope.class);
+    private final Map<WorkdayFilter, JRadioButton> filterButtons = new EnumMap<>(WorkdayFilter.class);
+    private final JLabel fileNameLabel = new JLabel();
+    private final JButton exportButton = new JButton(EXPORT);
+    private final JButton cancelButton = new JButton(CANCEL);
+
+    /**
+     * Creates the panel.
+     *
+     * @param snapshot what the export started from: the cursor names the periods
+     * @param initial  the choices selected at first
+     * @param onExport receives the chosen options when Export... is pressed
+     * @param onCancel runs on Cancel or Escape
+     */
+    ICalendarOptionsPanel(ICalendarExportAction.Snapshot snapshot, ICalendarExportAction.Options initial,
+            Consumer<ICalendarExportAction.Options> onExport, Runnable onCancel) {
+        super(new BorderLayout());
+        this.snapshot = Objects.requireNonNull(snapshot, "Snapshot must not be null.");
+        Objects.requireNonNull(initial, "Initial options must not be null.");
+        Objects.requireNonNull(onExport, "Export handler must not be null.");
+        Objects.requireNonNull(onCancel, "Cancel handler must not be null.");
+
+        JPanel form = new JPanel(new GridBagLayout());
+        form.setBorder(CalendarStyle.padding(16, 20, 12, 20));
+        int row = 0;
+        form.add(heading(PERIOD_HEADING), headingCell(row++, 0));
+        JPanel periods = group(PERIOD_HEADING);
+        ButtonGroup periodGroup = new ButtonGroup();
+        for (ExportScope scope : ExportScope.values()) {
+            JRadioButton button = radio(periodLabel(scope), scope == ExportScope.MONTH ? KeyEvent.VK_M : KeyEvent.VK_Y,
+                    PERIOD_HEADING);
+            button.addItemListener(event -> showFileName());
+            periodGroup.add(button);
+            periodButtons.put(scope, button);
+            periods.add(button);
+        }
+        form.add(periods, groupCell(row++));
+
+        form.add(heading(WORKDAYS_HEADING), headingCell(row++, UIScale.scale(10)));
+        JPanel filters = group(WORKDAYS_HEADING);
+        ButtonGroup filterGroup = new ButtonGroup();
+        for (WorkdayFilter filter : WorkdayFilter.values()) {
+            JRadioButton button = radio(filterLabel(filter), filterMnemonic(filter), WORKDAYS_HEADING);
+            if (filter == WorkdayFilter.ON_SITE_AND_REMOTE) {
+                // Alt+A, on the "a" of "and"; the "O" of its first word belongs to On-site days only.
+                button.setDisplayedMnemonicIndex(filterLabel(filter).indexOf("and"));
+            }
+            filterGroup.add(button);
+            filterButtons.put(filter, button);
+            filters.add(button);
+        }
+        form.add(filters, groupCell(row++));
+
+        JPanel fileName = new JPanel(new FlowLayout(FlowLayout.LEADING, UIScale.scale(6), 0));
+        JLabel caption = new JLabel(FILE_NAME_CAPTION);
+        caption.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HINT);
+        caption.setLabelFor(fileNameLabel);
+        fileName.add(caption);
+        fileName.add(fileNameLabel);
+        fileNameLabel.getAccessibleContext().setAccessibleName(FILE_NAME_CAPTION.replace(":", ""));
+        GridBagConstraints fileNameCell = groupCell(row);
+        fileNameCell.insets = new Insets(UIScale.scale(12), 0, 0, 0);
+        form.add(fileName, fileNameCell);
+        add(form, BorderLayout.CENTER);
+
+        exportButton.setMnemonic(KeyEvent.VK_E);
+        exportButton.addActionListener(event -> onExport.accept(getSelectedOptions()));
+        cancelButton.addActionListener(event -> onCancel.run());
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, UIScale.scale(8), 0));
+        buttons.setBorder(CalendarStyle.padding(0, 20, 16, 14));
+        buttons.add(exportButton);
+        buttons.add(cancelButton);
+        add(buttons, BorderLayout.SOUTH);
+
+        getInputMap(WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), CANCEL_ACTION);
+        getActionMap().put(CANCEL_ACTION, new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent event) {
+                onCancel.run();
+            }
+        });
+
+        periodButtons.get(initial.scope()).setSelected(true);
+        filterButtons.get(initial.filter()).setSelected(true);
+        showFileName();
+    }
+
+    /** The options selected now. */
+    ICalendarExportAction.Options getSelectedOptions() {
+        return new ICalendarExportAction.Options(selected(periodButtons), selected(filterButtons));
+    }
+
+    /** What has the focus when the dialog opens: the selected period. */
+    JComponent getInitialFocus() {
+        return periodButtons.get(selected(periodButtons));
+    }
+
+    JRadioButton getPeriodButton(ExportScope scope) {
+        return periodButtons.get(scope);
+    }
+
+    JRadioButton getFilterButton(WorkdayFilter filter) {
+        return filterButtons.get(filter);
+    }
+
+    JLabel getFileNameLabel() {
+        return fileNameLabel;
+    }
+
+    JButton getExportButton() {
+        return exportButton;
+    }
+
+    JButton getCancelButton() {
+        return cancelButton;
+    }
+
+    /** The label of a period: {@code Month — January 2027} or {@code Year — 2027}. */
+    String periodLabel(ExportScope scope) {
+        String title = snapshot.period(scope).getPeriodTitle();
+        return switch (scope) {
+            case MONTH -> "Month \u2014 " + title;
+            case YEAR -> "Year \u2014 " + title;
+        };
+    }
+
+    static String filterLabel(WorkdayFilter filter) {
+        return switch (filter) {
+            case ON_SITE_ONLY -> "On-site days only";
+            case REMOTE_ONLY -> "Remote days only";
+            case ON_SITE_AND_REMOTE -> "On-site and remote days";
+        };
+    }
+
+    private static int filterMnemonic(WorkdayFilter filter) {
+        return switch (filter) {
+            case ON_SITE_ONLY -> KeyEvent.VK_O;
+            case REMOTE_ONLY -> KeyEvent.VK_R;
+            case ON_SITE_AND_REMOTE -> KeyEvent.VK_A;
+        };
+    }
+
+    /** The file name the save dialog suggests for the selected period, whatever the filter. */
+    private void showFileName() {
+        ExportScope scope = selected(periodButtons);
+        if (scope != null) {
+            fileNameLabel.setText(snapshot.period(scope).getDefaultFileName(ICalendarExportRequest.EXTENSION));
+        }
+    }
+
+    private static <K> K selected(Map<K, JRadioButton> buttons) {
+        for (Map.Entry<K, JRadioButton> entry : buttons.entrySet()) {
+            if (entry.getValue().isSelected()) {
+                return entry.getKey();
+            }
+        }
+        return null;
+    }
+
+    private static JLabel heading(String text) {
+        JLabel label = new JLabel(text);
+        label.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HEADING);
+        return label;
+    }
+
+    /** A group of radio buttons, named after its heading for assistive technologies. */
+    private static JPanel group(String heading) {
+        JPanel group = new JPanel();
+        group.setLayout(new BoxLayout(group, BoxLayout.PAGE_AXIS));
+        group.setBorder(CalendarStyle.padding(2, 12, 0, 0));
+        group.getAccessibleContext().setAccessibleName(heading);
+        return group;
+    }
+
+    private static JRadioButton radio(String text, int mnemonic, String group) {
+        JRadioButton button = new JRadioButton(text);
+        button.setMnemonic(mnemonic);
+        button.getAccessibleContext().setAccessibleDescription(group);
+        return button;
+    }
+
+    private static GridBagConstraints headingCell(int row, int top) {
+        GridBagConstraints cell = groupCell(row);
+        cell.insets = new Insets(top, 0, UIScale.scale(2), 0);
+        return cell;
+    }
+
+    private static GridBagConstraints groupCell(int row) {
+        GridBagConstraints cell = new GridBagConstraints();
+        cell.gridx = 0;
+        cell.gridy = row;
+        cell.anchor = GridBagConstraints.LINE_START;
+        cell.fill = GridBagConstraints.HORIZONTAL;
+        cell.weightx = 1;
+        return cell;
+    }
+}

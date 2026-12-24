@@ -1,0 +1,295 @@
+package com.github.lrsegura.hybridworkcalendar.ui;
+
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.io.IOException;
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
+import java.nio.file.Path;
+import java.time.Year;
+import java.time.YearMonth;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import javax.swing.AbstractAction;
+import javax.swing.KeyStroke;
+import javax.swing.SwingWorker;
+
+import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
+import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
+import com.github.lrsegura.hybridworkcalendar.export.CalendarExportRequest;
+import com.github.lrsegura.hybridworkcalendar.export.ExportFiles;
+import com.github.lrsegura.hybridworkcalendar.export.ExportScope;
+import com.github.lrsegura.hybridworkcalendar.export.ICalendarExportRequest;
+import com.github.lrsegura.hybridworkcalendar.export.WorkdayFilter;
+
+/**
+ * File → Export to iCalendar...: saves the workdays of a month or a year of the active schedule as
+ * an iCalendar file (RF-15), which other calendar applications can import.
+ *
+ * <p>The action is enabled only while a schedule is active and no export of either format is under
+ * way, the {@link ExportGuard} it shares with the PDF export; it checks both again when it runs.
+ * When it starts, it captures a {@link Snapshot} on the Event Dispatch Thread, before its first
+ * dialog: the active schedule, the navigation cursor and the view. The options dialog then offers
+ * the cursor's month or year, and which workdays to include; the file holds what was chosen from
+ * that snapshot, whatever happens meanwhile (navigation, pending edits, Generate, Reset, a theme
+ * change). A choice with no matching workday, or a period an iCalendar file cannot hold, is
+ * explained and the options dialog opens again; no file is created for it.
+ *
+ * <p>The file is created and written on the file executor, the one the configuration uses, and the
+ * outcome is reported on the Event Dispatch Thread. Exporting reads and writes no configuration and
+ * changes no state of the window.
+ */
+final class ICalendarExportAction extends AbstractAction {
+
+    static final String NAME_TEXT = "Export to iCalendar...";
+    static final String DESCRIPTION = "Save a month or year of the active cycle as an iCalendar file";
+
+    private static final Logger LOGGER = System.getLogger(ICalendarExportAction.class.getName());
+
+    private final Supplier<Optional<Snapshot>> snapshots;
+    private final Dialogs dialogs;
+    private final Exporter exporter;
+    private final Executor executor;
+    private final ExportGuard guard;
+    private final Consumer<String> onSuccess;
+    private final Consumer<String> onFailure;
+
+    /**
+     * What an export starts from, captured on the Event Dispatch Thread before its first dialog.
+     *
+     * @param schedule the active schedule
+     * @param cursor   the navigation cursor: the month of the monthly view, whose year the annual
+     *                 view shows, whatever part of the year is scrolled into view
+     * @param view     the view shown, which chooses the period offered first
+     */
+    record Snapshot(WorkSchedule schedule, YearMonth cursor, CalendarView view) {
+
+        Snapshot {
+            Objects.requireNonNull(schedule, "Schedule must not be null.");
+            Objects.requireNonNull(cursor, "Cursor must not be null.");
+            Objects.requireNonNull(view, "View must not be null.");
+        }
+
+        /** The period of a scope: the cursor's month or its year, with the captured schedule. */
+        CalendarExportRequest period(ExportScope scope) {
+            return switch (scope) {
+                case MONTH -> CalendarExportRequest.forMonth(cursor, schedule);
+                case YEAR -> CalendarExportRequest.forYear(Year.of(cursor.getYear()), schedule);
+            };
+        }
+
+        /** The options offered first: the period of the view shown, and on-site days only. */
+        Options defaultOptions() {
+            return new Options(view == CalendarView.ANNUAL ? ExportScope.YEAR : ExportScope.MONTH,
+                    WorkdayFilter.ON_SITE_ONLY);
+        }
+    }
+
+    /**
+     * The choices of the options dialog, for one export only; they are not saved.
+     *
+     * @param scope  the cursor's month or its year
+     * @param filter which workdays to include
+     */
+    record Options(ExportScope scope, WorkdayFilter filter) {
+
+        Options {
+            Objects.requireNonNull(scope, "Scope must not be null.");
+            Objects.requireNonNull(filter, "Filter must not be null.");
+        }
+    }
+
+    /** The dialogs of an iCalendar export, on the Event Dispatch Thread. Tests answer them without windows. */
+    interface Dialogs extends ExportFileDialogs {
+
+        /**
+         * Asks for the period and the workdays to include.
+         *
+         * @param snapshot what the export started from, for the period labels and file name
+         * @param initial  the choices to show selected
+         * @return the chosen options, or null if the user cancelled
+         */
+        Options chooseOptions(Snapshot snapshot, Options initial);
+
+        /** Tells something that is not an error, such as a choice without matching workdays. */
+        void showInformation(String message);
+    }
+
+    /**
+     * Creates the file and writes it; it runs on the file executor. It returns once the file is
+     * published, and throws if nothing was published.
+     */
+    @FunctionalInterface
+    interface Exporter {
+
+        ExportFiles.Publication export(ICalendarExportRequest request, Path destination, boolean replaceExisting)
+                throws IOException;
+    }
+
+    /**
+     * Creates the action, disabled until {@link #refreshEnabled()} finds an active schedule.
+     *
+     * @param snapshots what to start from now, or empty without an active schedule
+     * @param executor  runs file operations one at a time, off the Event Dispatch Thread
+     * @param guard     the export under way, shared with the other export actions
+     * @param onSuccess receives a sentence that tells how many workdays were saved where, and, if
+     *                  its temporary file could not be removed, which file the user can delete
+     * @param onFailure receives a sentence that tells why no file was saved
+     */
+    ICalendarExportAction(Supplier<Optional<Snapshot>> snapshots, Dialogs dialogs, Exporter exporter,
+            Executor executor, ExportGuard guard, Consumer<String> onSuccess, Consumer<String> onFailure) {
+        super(NAME_TEXT);
+        this.snapshots = Objects.requireNonNull(snapshots, "Snapshot source must not be null.");
+        this.dialogs = Objects.requireNonNull(dialogs, "Dialogs must not be null.");
+        this.exporter = Objects.requireNonNull(exporter, "Exporter must not be null.");
+        this.executor = Objects.requireNonNull(executor, "Executor must not be null.");
+        this.guard = Objects.requireNonNull(guard, "Export guard must not be null.");
+        this.onSuccess = Objects.requireNonNull(onSuccess, "Success handler must not be null.");
+        this.onFailure = Objects.requireNonNull(onFailure, "Failure handler must not be null.");
+        putValue(MNEMONIC_KEY, KeyEvent.VK_I);
+        putValue(ACCELERATOR_KEY, KeyStroke.getKeyStroke(KeyEvent.VK_I, ExportDestinations.menuShortcutModifier()));
+        putValue(LONG_DESCRIPTION, DESCRIPTION);
+        guard.addListener(this::refreshEnabled);
+        refreshEnabled();
+    }
+
+    /**
+     * Enables the action when a schedule is active and no export is under way. It is called when
+     * the active schedule changes and when an export of either format starts or ends.
+     */
+    void refreshEnabled() {
+        setEnabled(!guard.isBusy() && snapshots.get().isPresent());
+    }
+
+    /** True while an export of either format is under way. */
+    boolean isBusy() {
+        return guard.isBusy();
+    }
+
+    @Override
+    public void actionPerformed(ActionEvent event) {
+        start();
+    }
+
+    /** Captures the snapshot, asks for the options and the destination, and queues the export. */
+    void start() {
+        if (guard.isBusy()) {
+            return;
+        }
+        Optional<Snapshot> captured = snapshots.get();
+        if (captured.isEmpty()) {
+            // A stale menu item or shortcut: nothing to export without an active schedule.
+            refreshEnabled();
+            return;
+        }
+        Snapshot snapshot = captured.get();
+        if (!guard.acquire()) {
+            return;
+        }
+        boolean queued = false;
+        try {
+            ICalendarExportRequest request = chooseRequest(snapshot);
+            if (request == null) {
+                return;
+            }
+            ExportDestinations.Destination destination = ExportDestinations.choose(dialogs,
+                    Path.of(request.getDefaultFileName()), ExportFiles::withIcsExtension, "iCalendar file");
+            if (destination != null) {
+                queued = queue(request, destination);
+            }
+        } finally {
+            if (!queued) {
+                guard.release();
+            }
+        }
+    }
+
+    /**
+     * Asks for the options until the user cancels or chooses a period an iCalendar file can hold
+     * with at least one matching workday. The choices are kept when the dialog opens again.
+     *
+     * @return the request, or null if the user cancelled
+     */
+    private ICalendarExportRequest chooseRequest(Snapshot snapshot) {
+        Options options = snapshot.defaultOptions();
+        while (true) {
+            Options chosen = dialogs.chooseOptions(snapshot, options);
+            if (chosen == null) {
+                return null;
+            }
+            options = chosen;
+            ICalendarExportRequest request;
+            try {
+                request = ICalendarExportRequest.of(snapshot.period(chosen.scope()), chosen.filter());
+            } catch (IllegalArgumentException unsupported) {
+                dialogs.showProblem(unsupported.getMessage());
+                continue;
+            }
+            if (request.getWorkdays().isEmpty()) {
+                // A calendar must hold at least one event: no file for an empty choice.
+                dialogs.showInformation("No matching workdays in " + request.getPeriodTitle()
+                        + ". Choose another period or workday filter.");
+                continue;
+            }
+            return request;
+        }
+    }
+
+    /** Queues the export; false, after reporting it, if the executor no longer accepts work. */
+    private boolean queue(ICalendarExportRequest request, ExportDestinations.Destination destination) {
+        SwingWorker<ExportFiles.Publication, Void> worker = new SwingWorker<>() {
+            @Override
+            protected ExportFiles.Publication doInBackground() throws IOException {
+                return exporter.export(request, destination.file(), destination.replaceExisting());
+            }
+
+            @Override
+            protected void done() {
+                guard.release();
+                ExportFiles.Publication publication;
+                try {
+                    publication = get();
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    return;
+                } catch (ExecutionException exception) {
+                    onFailure.accept(failureMessage(request, exception.getCause()));
+                    return;
+                }
+                onSuccess.accept(successMessage(request, destination.file(), publication));
+            }
+        };
+        try {
+            executor.execute(worker);
+        } catch (RejectedExecutionException closing) {
+            // Only once the window is closing: nothing was written.
+            onFailure.accept("Could not export " + request.getPeriodTitle()
+                    + " (the application is closing). No file was saved.");
+            return false;
+        }
+        return true;
+    }
+
+    private static String successMessage(ICalendarExportRequest request, Path file, ExportFiles.Publication publication) {
+        int count = request.getWorkdays().size();
+        return "Exported " + count + (count == 1 ? " workday" : " workdays") + " for " + request.getPeriodTitle()
+                + " to " + file + "." + ExportDestinations.cleanupNote(publication);
+    }
+
+    private static String failureMessage(ICalendarExportRequest request, Throwable cause) {
+        String reason;
+        if (cause instanceof IOException ioException) {
+            reason = ApplicationConfigStore.describe(ioException);
+        } else {
+            // Not an expected file problem: the details go to the log, not to the window.
+            LOGGER.log(Level.ERROR, "The iCalendar file of " + request.getPeriodTitle() + " could not be created.", cause);
+            reason = "unexpected error";
+        }
+        return "Could not export " + request.getPeriodTitle() + " (" + reason + "). No file was saved.";
+    }
+}
