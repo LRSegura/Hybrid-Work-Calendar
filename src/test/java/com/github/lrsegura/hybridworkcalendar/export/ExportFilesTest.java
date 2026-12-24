@@ -83,6 +83,37 @@ class ExportFilesTest {
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> ExportFiles.withPdfExtension(folder.resolve("calendar.pdf.docx"))));
         }
+
+        @ParameterizedTest(name = "{0} -> {1}")
+        @CsvSource(delimiter = '|', value = {
+                "hybrid-work-calendar-2027-01.ics | hybrid-work-calendar-2027-01.ics",
+                "calendar | calendar.ics",
+                "calendar.ICS | calendar.ICS",
+                "Calendar.Ics | Calendar.Ics",
+                "January 2027 | January 2027.ics",
+                "calendar 2027.1 | calendar 2027.1.ics",
+                "calendario de año | calendario de año.ics",
+                ".hidden | .hidden.ics",
+                "calendar. | calendar..ics"})
+        @DisplayName("No extension receives .ics; an .ics extension in any case is kept, by the same rule as .pdf")
+        void icsExtension(String chosen, String expected) {
+            Path inFolder = folder.resolve("with space").resolve(chosen);
+            assertEquals(folder.resolve("with space").resolve(expected), ExportFiles.withIcsExtension(inFolder));
+        }
+
+        @ParameterizedTest
+        @CsvSource({"notes.txt, notes.ics", "calendar.pdf, calendar.ics", "calendar.ics.pdf, calendar.ics.ics"})
+        @DisplayName("Another extension, .pdf included, is refused for an iCalendar file with a suggestion")
+        void otherExtensionRefusedForIcs(String chosen, String suggestion) {
+            IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                    () -> ExportFiles.withIcsExtension(folder.resolve(chosen)));
+            assertAll(
+                    () -> assertTrue(refused.getMessage().contains("\"" + chosen + "\" is not an iCalendar file name"),
+                            refused.getMessage()),
+                    () -> assertTrue(refused.getMessage().contains("\"" + suggestion + "\""), refused.getMessage()),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> ExportFiles.withPdfExtension(folder.resolve("calendar.ics")), "and .ics for a PDF"));
+        }
     }
 
     @Nested

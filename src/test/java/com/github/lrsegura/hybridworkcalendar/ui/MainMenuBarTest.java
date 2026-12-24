@@ -86,6 +86,9 @@ class MainMenuBarTest {
     private Runnable aboutHandler = () -> { };
     private Consumer<ApplicationTheme> installer = Appearance::install;
     private PdfExportAction exportAction;
+    private ICalendarExportAction iCalendarExportAction;
+    private final ExportGuard exportGuard = new ExportGuard();
+    private final ScriptedICalendarDialogs iCalendarDialogs = new ScriptedICalendarDialogs();
 
     @BeforeEach
     void createMenuBar() {
@@ -95,11 +98,15 @@ class MainMenuBarTest {
         // As MainFrame does, but without real dialogs and reporting failures to the test.
         exportAction = onEdt(() -> {
             PdfExportAction action = new PdfExportAction(panel::exportRequest, new ScriptedExportDialogs(),
-                    (request, destination, replace) -> new ExportFiles.Publication(destination, Optional.empty()), ioExecutor, message -> { }, message -> { });
-            panel.setActiveScheduleListener(action::refreshEnabled);
+                    (request, destination, replace) -> new ExportFiles.Publication(destination, Optional.empty()), ioExecutor,
+                    exportGuard, message -> { }, message -> { });
+            iCalendarExportAction = new ICalendarExportAction(panel::exportSnapshot, iCalendarDialogs,
+                    (request, destination, replace) -> new ExportFiles.Publication(destination, Optional.empty()), ioExecutor,
+                    exportGuard, message -> { }, message -> { });
+            panel.setActiveScheduleListener(exportGuard::refresh);
             return action;
         });
-        menuBar = onEdt(() -> new MainMenuBar(exportAction, () -> {
+        menuBar = onEdt(() -> new MainMenuBar(exportAction, iCalendarExportAction, () -> {
             aboutRequests.incrementAndGet();
             aboutHandler.run();
         }, theme -> {
@@ -128,16 +135,20 @@ class MainMenuBarTest {
     }
 
     @Test
-    @DisplayName("The menu bar holds only File → Export to PDF..., View → Appearance with Light and Dark, and Help → About")
+    @DisplayName("The menu bar holds only File → Export to PDF... and Export to iCalendar..., View → Appearance with Light and Dark, and Help → About")
     void structure() {
         onEdt(() -> {
             assertEquals(3, menuBar.getMenuCount(), "no empty Edit menu");
             JMenu file = menuBar.getMenu(0);
             assertEquals("File", file.getText());
-            assertEquals(1, file.getMenuComponentCount());
+            assertEquals(2, file.getMenuComponentCount());
             JMenuItem export = assertInstanceOf(JMenuItem.class, file.getMenuComponent(0));
             assertEquals("Export to PDF...", export.getText());
             assertSame(exportAction, export.getAction(), "one contextual action for both views");
+            JMenuItem iCalendar = assertInstanceOf(JMenuItem.class, file.getMenuComponent(1));
+            assertSame(menuBar.getICalendarExportItem(), iCalendar);
+            assertEquals("Export to iCalendar...", iCalendar.getText());
+            assertSame(iCalendarExportAction, iCalendar.getAction());
             JMenu view = menuBar.getMenu(1);
             assertEquals("View", view.getText());
             assertEquals(1, view.getMenuComponentCount());
@@ -168,6 +179,11 @@ class MainMenuBarTest {
                         menuBar.getExportItem().getAccelerator()),
                 () -> assertEquals(PdfExportAction.DESCRIPTION,
                         menuBar.getExportItem().getAccessibleContext().getAccessibleDescription()),
+                () -> assertEquals(KeyEvent.VK_I, menuBar.getICalendarExportItem().getMnemonic()),
+                () -> assertEquals(KeyStroke.getKeyStroke(KeyEvent.VK_I, InputEvent.CTRL_DOWN_MASK),
+                        menuBar.getICalendarExportItem().getAccelerator()),
+                () -> assertEquals("Save a month or year of the active cycle as an iCalendar file",
+                        menuBar.getICalendarExportItem().getAccessibleContext().getAccessibleDescription()),
                 () -> assertEquals(KeyEvent.VK_V, menuBar.getViewMenu().getMnemonic()),
                 () -> assertEquals(KeyEvent.VK_A, menuBar.getAppearanceMenu().getMnemonic()),
                 () -> assertEquals(KeyEvent.VK_L, menuBar.getThemeItem(ApplicationTheme.LIGHT).getMnemonic()),
@@ -187,6 +203,39 @@ class MainMenuBarTest {
                 () -> assertFalse(List.of(KeyEvent.VK_S, KeyEvent.VK_D, KeyEvent.VK_R, KeyEvent.VK_O, KeyEvent.VK_G,
                         KeyEvent.VK_M, KeyEvent.VK_N, KeyEvent.VK_F, KeyEvent.VK_V)
                         .contains(menuBar.getHelp().getMnemonic()), "Alt+H is free")));
+    }
+
+    @Test
+    @DisplayName("Ctrl+E and Ctrl+I reach the menu: no component of the window binds them itself")
+    void exportShortcutsAreFree() {
+        List<KeyStroke> shortcuts = List.of(KeyStroke.getKeyStroke(KeyEvent.VK_E, InputEvent.CTRL_DOWN_MASK),
+                KeyStroke.getKeyStroke(KeyEvent.VK_I, InputEvent.CTRL_DOWN_MASK));
+        List<String> bound = onEdt(() -> {
+            List<String> found = new ArrayList<>();
+            collectBindings(panel, shortcuts, found);
+            return found;
+        });
+        assertEquals(List.of(), bound);
+    }
+
+    /** Components whose focused or ancestor key bindings hold one of the shortcuts. */
+    private static void collectBindings(java.awt.Component component, List<KeyStroke> shortcuts, List<String> found) {
+        if (component instanceof javax.swing.JComponent swing) {
+            for (int condition : new int[] {javax.swing.JComponent.WHEN_FOCUSED,
+                    javax.swing.JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT}) {
+                javax.swing.InputMap map = swing.getInputMap(condition);
+                for (KeyStroke shortcut : shortcuts) {
+                    if (map != null && map.get(shortcut) != null) {
+                        found.add(swing.getClass().getSimpleName() + " binds " + shortcut);
+                    }
+                }
+            }
+        }
+        if (component instanceof java.awt.Container container) {
+            for (java.awt.Component child : container.getComponents()) {
+                collectBindings(child, shortcuts, found);
+            }
+        }
     }
 
     @Test
@@ -340,6 +389,32 @@ class MainMenuBarTest {
         assertEquals(3, aboutRequests.get());
         exportExecutor.runNext();
         waitOnEdtUntil(() -> !busyExport.isBusy(), "the export finishes");
+    }
+
+    @Test
+    @DisplayName("While an iCalendar export is under way, both export items are disabled; About and the themes are not")
+    void iCalendarExportKeepsAboutAndThemes() {
+        selectWeek(WEEK_OF_DECEMBER_13);
+        onEdt(() -> panel.getGenerateButton().doClick(0));
+        waitOnEdtUntil(() -> !panel.isBusy(), "the cycle is saved");
+        assertAll(
+                () -> assertTrue(onEdt(() -> menuBar.getExportItem().isEnabled())),
+                () -> assertTrue(onEdt(() -> menuBar.getICalendarExportItem().isEnabled())));
+        List<Boolean> meanwhile = new ArrayList<>();
+        iCalendarDialogs.cancelOptions().whileChoosingOptions(() -> {
+            meanwhile.add(menuBar.getExportItem().isEnabled());
+            meanwhile.add(menuBar.getICalendarExportItem().isEnabled());
+            meanwhile.add(menuBar.getAboutItem().isEnabled());
+            meanwhile.add(menuBar.getThemeItem(ApplicationTheme.DARK).isEnabled());
+            menuBar.getAboutItem().doClick(0);
+        });
+        onEdt(() -> menuBar.getICalendarExportItem().doClick(0));
+        assertAll(
+                () -> assertEquals(List.of(false, false, true, true), meanwhile),
+                () -> assertEquals(1, aboutRequests.get(), "About works during the export"),
+                () -> assertEquals(1, iCalendarDialogs.shownOptions().size()),
+                () -> assertTrue(onEdt(() -> menuBar.getExportItem().isEnabled()), "available again after cancelling"),
+                () -> assertTrue(onEdt(() -> menuBar.getICalendarExportItem().isEnabled())));
     }
 
     @Test

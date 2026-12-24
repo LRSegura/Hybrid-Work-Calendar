@@ -1,6 +1,6 @@
 package com.github.lrsegura.hybridworkcalendar.export;
 
-/** The period a PDF export covers. */
+/** The period an export covers. */
 public enum ExportScope {
 
     /** One month, as the monthly view shows it. */

@@ -191,7 +191,7 @@ final class MainPanel extends JPanel {
     private LocalDate selectedWeekStart;
     /** Cycle applied by the last successful Generate or restored at startup, or null. */
     private WorkSchedule activeSchedule;
-    /** Told whenever the active cycle is applied or removed, such as the PDF export action. */
+    /** Told whenever the active cycle is applied or removed, such as the export actions. */
     private Runnable activeScheduleListener = () -> {
     };
     /** True while Generate or Reset is saving; no other one may start meanwhile. */
@@ -463,7 +463,7 @@ final class MainPanel extends JPanel {
         activeScheduleListener.run();
     }
 
-    // ---- PDF export ------------------------------------------------------------------------
+    // ---- PDF and iCalendar export ----------------------------------------------------------
 
     /**
      * What a PDF export of the current view would contain: the month shown in the monthly view, or
@@ -481,6 +481,20 @@ final class MainPanel extends JPanel {
             case MONTHLY -> CalendarExportRequest.forMonth(cursor, activeSchedule);
             case ANNUAL -> CalendarExportRequest.forYear(Year.of(cursor.getYear()), activeSchedule);
         });
+    }
+
+    /**
+     * What an iCalendar export starts from: the active cycle, the navigation cursor (the month of
+     * the monthly view, whose year the annual view shows, whatever part of it is scrolled into
+     * view) and the view. Pending settings and the selected week are never part of it.
+     *
+     * @return the snapshot, or empty when no cycle is active
+     */
+    Optional<ICalendarExportAction.Snapshot> exportSnapshot() {
+        if (activeSchedule == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new ICalendarExportAction.Snapshot(activeSchedule, visibleMonth.getYearMonth(), view));
     }
 
     /**

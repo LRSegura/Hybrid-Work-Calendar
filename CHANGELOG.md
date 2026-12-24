@@ -31,6 +31,15 @@ with its files; see "Releasing a new version" in the README.
   confirmation, a new file appears only once complete, and a failed export leaves no partial
   file; folders on file systems without hard links (such as FAT or exFAT drives) cannot receive a
   new export. Nothing is saved in the configuration file.
+- **File → Export to iCalendar...** (`Ctrl+I`): saves the on-site days, remote days, or both of
+  the month or year the calendar is on, chosen in a small dialog, as an iCalendar (`.ics`) file to
+  import by hand into Google Calendar, Outlook, Apple Calendar, Thunderbird or another calendar
+  application. Each workday becomes its own all-day event (`On-site Work` or `Remote Work`) marked
+  as free; weekends are never included, and there are no repeating events, time zones, reminders
+  or personal details. Available once a schedule is active, from either view; one export (PDF or
+  iCalendar) at a time, written as safely as the PDF export. Choices without a matching workday
+  create no file. Each export is a new snapshot, so importing again may duplicate events; nothing
+  is saved in the configuration file, and no calendar service is contacted.
 - **Help → About**: shows the icon, name and exact version of the running build (with
   `Development build` for a SNAPSHOT version), the description, author, copyright and MIT license,
   and buttons that open the project page and its issue list in the default browser. Two sections,

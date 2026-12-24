@@ -27,6 +27,7 @@ After the 0.1.0 release, the user requested a second schedule type (RF-11): a si
 - As of RF-11, alternatively apply one on-site day every four weeks, chosen as a weekday of the selected week.
 - As of RF-12, also view the twelve months of a year at a glance, with the same active schedule, and open any month from it.
 - As of RF-13, export the month or year shown, with the active schedule, as a one-page A4 landscape PDF document.
+- As of RF-15, export the on-site days, remote days, or both of a month or year of the active schedule as an iCalendar (`.ics`) file that other calendar applications can import.
 - As of RF-14, identify the running build in `Help → About`: name, exact Maven version, author, copyright, license, project and issue links, copyable system information, and the third-party licenses.
 - Restore the last applied cycle when the application restarts (and, as of RF-10, the last saved theme).
 - Calculate the work mode for any date before or after the reference.
@@ -40,7 +41,7 @@ After the 0.1.0 release, the user requested a second schedule type (RF-11): a si
 - Users, authentication, backend, REST APIs, cloud services, or synchronization.
 - Integration with Google Calendar, Outlook, or other calendars.
 - Vacations, holidays, leave, absences, exceptional changes, or different patterns for historical periods.
-- Export to PDF, CSV, or ICS, annual view, notifications, and advanced theme customization. (The user subsequently requested an annual view, see RF-12 and 11.18, and PDF export of the month or year shown, see RF-13 and 11.19; CSV and ICS export, printing, and the other items remain out of scope.)
+- Export to PDF, CSV, or ICS, annual view, notifications, and advanced theme customization. (The user subsequently requested an annual view, see RF-12 and 11.18, PDF export of the month or year shown, see RF-13 and 11.19, and iCalendar export of a month or year, see RF-15 and 11.21; CSV export, printing, and the other items remain out of scope.)
 - Native installers and package publication for each operating system. (The user subsequently requested a Debian package for Linux, see 11.13, and automated release publication on GitHub Releases, see 11.14. Windows and macOS installers remain out of scope.)
 
 These features may be considered later but must not be implemented as part of the MVP without an explicit request.
@@ -267,12 +268,12 @@ In Annual, the title shows only the year (for example `2027`) and the arrows and
 
 ### RF-13. PDF export
 
-Requirement added after the 0.1.0 release at the user's explicit request. It supersedes the exclusion of PDF export from the MVP (section 2.2) and authorizes Apache PDFBox for it (section 7.1). It does not add printing, CSV, ICS, or any other export.
+Requirement added after the 0.1.0 release at the user's explicit request. It supersedes the exclusion of PDF export from the MVP (section 2.2) and authorizes Apache PDFBox for it (section 7.1). It does not add printing, CSV, or any other export; iCalendar export was requested later as RF-15.
 
 **Action.**
 
 - A `File` menu (mnemonic `Alt+F`), placed before `View`, holds `Export to PDF...` (mnemonic `E`, accelerator `Ctrl+E`, or the platform's menu shortcut key), with the description `Save the month or year shown, with the active cycle, as a PDF document` as its accessible description.
-- The action is enabled only while a schedule is active (restored at startup or applied by a successful `Generate`) and no export is in progress; a successful `Reset` disables it. The action checks both conditions again when it runs, so a stale menu item or accelerator never opens a dialog or writes a file.
+- The action is enabled only while a schedule is active (restored at startup or applied by a successful `Generate`) and no export is in progress, of either format once RF-15 added the iCalendar export; a successful `Reset` disables it. The action checks both conditions again when it runs, so a stale menu item or accelerator never opens a dialog or writes a file.
 
 **What is exported.**
 
@@ -353,6 +354,74 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 - `pom.xml` stays the only source of the version. Maven resource filtering completes `com/github/lrsegura/hybridworkcalendar/info/application-info.properties` (`application.name`, `application.version`, `application.url`, `flatlaf.version`) from the POM; only that resource is filtered, and it is excluded from the unfiltered resources, so it is in the JAR once and every other resource (icons, themes, licenses, notices) is copied unchanged. No version constant in Java, no reading of the POM, JAR name, or manifest at runtime, no Maven or network call.
 - `ApplicationInfo` reads it once at startup on the main thread, before the window exists, with UTF-8. A missing, unreadable, blank, malformed, or unresolved value (a launch from sources Maven did not process) is not shown as real: the version and FlatLaf version are `Unknown` (without the development indicator), the name falls back to `Hybrid Work Calendar`, the project page to the address above; the problems are logged as a warning and the application starts. A normal Maven build never shows this fallback.
 - Expanded sections are session-only and never saved; the configuration file is not read or written.
+
+### RF-15. iCalendar export
+
+Requirement added after the 0.1.0 release at the user's explicit request. It supersedes the exclusion of ICS export (section 2.2). It is a static snapshot to import by hand, not a subscription, synchronization, or integration with any calendar service; it needs no account or network access and adds no dependency.
+
+**Action.**
+
+- The `File` menu holds, after `Export to PDF...`, `Export to iCalendar...` (mnemonic `I`, accelerator `Ctrl+I` or the platform's menu shortcut key), with the accessible description `Save a month or year of the active cycle as an iCalendar file`. `Export to PDF...` and `Ctrl+E` are unchanged; no component of the window binds `Ctrl+I` or `Ctrl+E` itself.
+- Both exports share one export in progress: from the moment either action starts (its first dialog included) until it is cancelled, refused, or its file is written, neither action is enabled, opens a dialog, or queues a file. Each is enabled only while a schedule is active and no export is in progress, and checks both again when it runs. A successful `Reset` disables both; a failed `Generate` or `Reset` leaves them as they were. About and the theme items stay available during an export.
+
+**Snapshot.**
+
+- When the action starts, before any dialog, it captures on the EDT the active `WorkSchedule`, the navigation cursor (`YearMonth`, shared by both views, RF-12), and the view. The file is built from that snapshot and the options, never from the controls: pending settings are never exported, not even while a `Generate` is saving, and navigation, theme changes, a new active schedule, or a `Reset` after the capture do not change it.
+- Exporting changes nothing else: no setting, view, period, scroll position, selection, theme, or configuration file entry. The options, folder, and file names are not saved; the save dialog's last folder is remembered for the session only.
+
+**Options dialog.**
+
+- An application-modal dialog owned by the main window, titled `Export to iCalendar`, with two groups of standard radio buttons:
+  - `Export period`: `Month — <month of the cursor>` (`M`), such as `Month — January 2027`, and `Year — <year of the cursor>` (`Y`), such as `Year — 2027`. Both are offered from either view. Monthly selects the month first, Annual the year. In Annual, the month is the cursor's, not today's nor the month scrolled into view: Annual 2028 reached from June 2027 offers `Month — June 2028` and `Year — 2028`.
+  - `Include workdays`: `On-site days only` (`O`, the default), `Remote days only` (`R`), and `On-site and remote days` (`A`).
+- It shows the suggested file name of the selected period, and `Export...` (`E`, the default button) and `Cancel`; Escape and the window's close button cancel. The choices start from the defaults at each opening.
+- If the choice has no matching workday (for example a month inside a long remote block), `No matching workdays in January 2027. Choose another period or workday filter.` is shown before any save dialog, and the options open again with the choice kept; no file is created. A period an iCalendar date cannot hold is explained in the same way (see below).
+
+**Events.**
+
+- The period is exactly the month (its first day up to the first day of the next month, exclusive) or the year (January 1 up to January 1 of the next year), never the 42 slots of a month grid: no adjacent-month dates and no duplicates, in date order.
+- Saturdays and Sundays are always left out, before the filter: `WorkSchedule.getWorkMode` classifies weekends too, so it does not tell what a working day is. Each remaining date takes its work mode from `WorkSchedule.getWorkMode` only, and is kept if the filter includes that mode.
+- One independent all-day event per kept workday; no event spans several days, and there is no recurrence.
+- An iCalendar `DATE` has a four-digit year: the period's first day and the day after it must be in the years 0001 to 9999. December 9999 and the year 9999 are refused (their last workday would end on January 1, 10000), as are years before 0001, with `<period> cannot be exported to iCalendar, which can only hold dates of the years 0001 to 9999. Choose another period.`; navigation and the schedule are not limited.
+
+**File format (RFC 5545).**
+
+- One `VCALENDAR` with `VERSION:2.0` and `PRODID:-//Hybrid Work Calendar//EN`, then one `VEVENT` per workday, in date order, with exactly:
+  - `UID`: a new random UUID (`UUID.randomUUID()`) per event, unique in the file and across exports, without personal data.
+  - `DTSTAMP`: the moment of the export in UTC (`yyyyMMdd'T'HHmmss'Z'`), the same for every event of the file.
+  - `DTSTART;VALUE=DATE` (the workday, `yyyyMMdd`) and `DTEND;VALUE=DATE` (the next day, exclusive, also after a Friday or December 31).
+  - `SUMMARY`: `On-site Work` or `Remote Work`.
+  - `TRANSP:TRANSPARENT`, so the events do not mark the user busy.
+- No `RRULE`, `RDATE`, `EXDATE`, `TZID`, `VTIMEZONE`, `VALARM`, `METHOD`, `ORGANIZER`, attendees, locations, provider-specific properties, or personal metadata.
+- UTF-8 without a byte order mark; every line, the last included, ends with CRLF; lines longer than 75 octets are folded with a CRLF and one space (which counts toward the 75), never inside a character; TEXT values escape `\`, `;`, `,`, and line breaks (`\n`), so a value can never start a property. The writer is a small part of the application written with the Java standard library, not a general iCalendar library.
+- Example of a one-event file (UID and stamp illustrative):
+
+  ```text
+  BEGIN:VCALENDAR
+  VERSION:2.0
+  PRODID:-//Hybrid Work Calendar//EN
+  BEGIN:VEVENT
+  UID:550e8400-e29b-41d4-a716-446655440000
+  DTSTAMP:20261223T220000Z
+  DTSTART;VALUE=DATE:20270104
+  DTEND;VALUE=DATE:20270105
+  SUMMARY:On-site Work
+  TRANSP:TRANSPARENT
+  END:VEVENT
+  END:VCALENDAR
+  ```
+
+- An export without events is never written: a calendar needs a component (RFC 5545, section 3.4), and the exporter refuses an empty request before writing or publishing anything.
+- Each export is a new snapshot with new UIDs: importing the same or overlapping periods twice may duplicate events, depending on the calendar application, and a new export does not update or remove events imported before. The application creates no alarms or notifications; the receiving calendar handles reminders.
+
+**Save dialog and file safety.**
+
+- A standard save dialog titled `Export calendar to iCalendar`, with an `iCalendar files (*.ics)` filter, suggests `hybrid-work-calendar-2027-01.ics` for a month and `hybrid-work-calendar-2027.ics` for a year, from the chosen period only (not the filter, theme, or current date). The PDF rules apply with `.ics`: a name without extension receives `.ics`; `.ics` in any case is kept; another extension (`.pdf`, `.txt`) is refused with an explanation; a missing folder or a folder chosen as the file is explained; an existing file is replaced only after an explicit `Replace` (`Cancel` is the default); each of these reopens the save dialog, not the options. Cancelling the save dialog ends the export without writing anything.
+- The file is written by `ExportFiles` exactly as RF-13 describes: completely to a private temporary file in the destination folder, then published by a hard link (new file; refused on file systems without hard links, without fallback) or an atomic move (confirmed replacement); a failure leaves an existing file intact and no temporary file; a temporary file left after publication is reported with the success; on POSIX the file is owner-only and a private file stays private.
+
+**Execution and messages.**
+
+- The options and file dialogs run on the EDT; the file is created and written on the single executor that serializes the configuration file operations and PDF exports, in order with them; closing the window lets a queued export finish. The outcome is shown on the status line: `Exported 5 workdays for January 2027 to <file>.` (`1 workday` in the singular), with the cleanup note of RF-13 when a temporary file remains, or `Could not export January 2027 (<reason>). No file was saved.`; an unexpected error is logged and shown as `unexpected error`.
 
 ## 5. Business rules and algorithm
 
@@ -615,6 +684,10 @@ hybrid-work-calendar/
     │           ├── export/
     │           │   ├── CalendarExportRequest.java
     │           │   ├── ExportScope.java
+    │           │   ├── WorkdayFilter.java
+    │           │   ├── ICalendarExportRequest.java
+    │           │   ├── ICalendarExporter.java
+    │           │   ├── ICalendarContentWriter.java
     │           │   ├── PdfCalendarExporter.java
     │           │   ├── ExportFiles.java
     │           │   ├── PrintedMonth.java
@@ -637,6 +710,12 @@ hybrid-work-calendar/
     │               ├── CompactMonthPanel.java
     │               ├── CompactDayCell.java
     │               ├── PdfExportAction.java
+    │               ├── ICalendarExportAction.java
+    │               ├── ICalendarOptionsPanel.java
+    │               ├── ICalendarExportDialogs.java
+    │               ├── ExportGuard.java
+    │               ├── ExportFileDialogs.java
+    │               ├── ExportDestinations.java
     │               ├── FileChooserExportDialogs.java
     │               ├── AboutPanel.java
     │               ├── AboutDialog.java
@@ -663,7 +742,11 @@ hybrid-work-calendar/
                 │   ├── PrintedMonthTest.java
                 │   ├── ExportFilesTest.java
                 │   ├── PdfCalendarExporterTest.java
-                │   └── PdfWords.java
+                │   ├── PdfWords.java
+                │   ├── ICalendarExportRequestTest.java
+                │   ├── ICalendarContentWriterTest.java
+                │   ├── ICalendarExporterTest.java
+                │   └── ICalendarReader.java
                 └── ui/
                     ├── AboutPanelTest.java
                     ├── AnnualCalendarPanelTest.java
@@ -680,6 +763,10 @@ hybrid-work-calendar/
                     ├── MainMenuBarTest.java
                     ├── MainPanelPersistenceTest.java
                     ├── PdfExportActionTest.java
+                    ├── ICalendarExportActionTest.java
+                    ├── ICalendarOptionsPanelTest.java
+                    ├── MainPanelICalendarExportTest.java
+                    ├── ScriptedICalendarDialogs.java
                     ├── ScriptedExportDialogs.java
                     ├── SwingTestSupport.java
                     ├── ThemeContrastTest.java
@@ -688,7 +775,7 @@ hybrid-work-calendar/
                     └── WrapLayoutTest.java
 ```
 
-Classes in `ui` other than `Appearance`, `MainFrame`, `MainPanel`, and `CalendarPanel` are presentation helpers and are declared with package visibility. In `export`, only `CalendarExportRequest`, `ExportScope`, `PdfCalendarExporter`, and `ExportFiles` are public; the page layout classes are package-private. `export` depends on `domain` and PDFBox, never on Swing, `ui`, or `config`, and only `export` uses PDFBox. `info` (RF-14) holds the build and runtime information of `Help → About`; its classes are public, immutable, and independent of Swing, the domain, and the configuration.
+Classes in `ui` other than `Appearance`, `MainFrame`, `MainPanel`, and `CalendarPanel` are presentation helpers and are declared with package visibility. In `export`, only `CalendarExportRequest`, `ExportScope`, `PdfCalendarExporter`, `ExportFiles`, and, for RF-15, `WorkdayFilter`, `ICalendarExportRequest`, and `ICalendarExporter` are public; the page layout classes and `ICalendarContentWriter` are package-private. `export` depends on `domain` and PDFBox, never on Swing, `ui`, or `config`, and only `export` uses PDFBox; the iCalendar export uses the Java standard library only. `info` (RF-14) holds the build and runtime information of `Help → About`; its classes are public, immutable, and independent of Swing, the domain, and the configuration.
 
 `Appearance` registers resources from `ui/theme` as a source of FlatLaf defaults and installs the saved theme on the EDT before creating the window, falling back to Light if needed; it is the only class that installs a look and feel. `FlatLaf.properties` contains radii, sizes, typography, and style classes shared by all themes; `FlatLightLaf.properties` and `FlatDarkLaf.properties` define the same `HybridWorkCalendar.*` keys with each theme's colors. `ApplicationTheme` enumerates the themes. `CalendarStyle` retains only the keys, reads values through `UIManager` when needed, and does not store colors in static fields. These resources are independent of the user's configuration file.
 
@@ -711,7 +798,7 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | `ApplicationTheme` | Enum with `LIGHT` and `DARK`, their display name, FlatLaf look and feel, and `ThemePreference`. |
 | `ApplicationIcons` | Loads the application icon from PNGs in `ui/icons` in all sizes, skipping missing or unreadable files with a warning. Does not generate or transform images. |
 | `MainFrame` | Main window (title, icon, size, closing behavior, and menu bar); contains `MainPanel`, connects the menu to `Appearance` and theme saving, and opens one `AboutDialog` at a time with the build information. |
-| `MainMenuBar` | `File → Export to PDF...`, `View → Appearance → Light/Dark` (synchronized with the installed theme), and `Help → About` (always enabled, runs the handler it is given). |
+| `MainMenuBar` | `File → Export to PDF...` and `Export to iCalendar...` (RF-15), `View → Appearance → Light/Dark` (synchronized with the installed theme), and `Help → About` (always enabled, runs the handler it is given). |
 | `AboutDialog` | `Help → About` (RF-14): application-modal dialog owned by the main window, sized to its content within the usable screen, centered, closed by `Close`, Escape, or the window control; uses `Desktop` and the system clipboard through `AboutPanel`'s production adapters. |
 | `AboutPanel` | Content of the About dialog, testable headless: identity, `GitHub` and `Report an issue`, the collapsed `System information` (with `Copy information`) and `Third-party licenses` sections, messages, and `Close`. The browser opener, its executor, and the clipboard are injected; nothing happens without a click. |
 | `ApplicationInfo` | Immutable build information from the Maven-filtered `application-info.properties`: name, exact version, development indicator, project and issue addresses, FlatLaf version; validates every value and falls back to `Unknown` or the established name and address. In `info`, without Swing. |
@@ -723,11 +810,17 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | `AnnualCalendarPanel` | Annual overview: shows the twelve months of a year for a given current date and active schedule, lays them out and scrolls them, and reports only the month the user opens. Reads and writes no file and keeps no schedule of its own. |
 | `CompactMonthPanel` | One miniature month: heading button, weekday headings, and 42 slots from `CalendarMonth`; adjacent-month slots are placeholders. Work modes come from `WorkSchedule`. |
 | `CompactDayCell` | One compact slot: day number on the work-mode color with today's outline, description as tooltip and accessible name, or an empty placeholder. Not focusable. |
-| `PdfExportAction` | `Export to PDF...` action (RF-13): enabled with an active schedule and no export in progress; captures the request, runs the save dialog loop (extension, folder, and replacement checks), queues one export on the shared executor, and reports the outcome on the EDT. Dialogs and the exporter are injected. |
-| `FileChooserExportDialogs` | The Swing dialogs of the export: `JFileChooser` save dialog, replacement confirmation, and problem messages; remembers the last folder for the session. |
-| `CalendarExportRequest` | Immutable export request: scope (`ExportScope.MONTH` or `YEAR`), period, and the captured active `WorkSchedule`; English period title and default file name. |
+| `PdfExportAction` | `Export to PDF...` action (RF-13): enabled with an active schedule and no export of either format in progress; captures the request, runs the save dialog loop, queues one export on the shared executor, and reports the outcome on the EDT. Dialogs and the exporter are injected. |
+| `ICalendarExportAction` | `Export to iCalendar...` action (RF-15): same eligibility; captures a `Snapshot` (active schedule, cursor, view) before any dialog, loops on the options until a period with matching workdays is chosen, runs the save dialog loop, queues one export on the shared executor, and reports the outcome on the EDT. Dialogs and the exporter are injected. |
+| `ICalendarOptionsPanel` / `ICalendarExportDialogs` | The options content (period and workday radio groups, suggested file name, `Export...`, `Cancel`, Escape), testable headless, and its application-modal dialog, with the iCalendar file dialogs and the no-match message. |
+| `ExportGuard` | The export in progress shared by both formats: acquired when an action starts, released when it is cancelled or its file is written; tells both actions to update their enabled state. |
+| `ExportFileDialogs` / `ExportDestinations` | The file dialogs every export uses, and the shared save dialog loop (extension, folder, and replacement checks), cleanup note, and menu shortcut key. |
+| `FileChooserExportDialogs` | The Swing file dialogs of an export, with its title and filter (one for PDF, one for iCalendar): `JFileChooser` save dialog, replacement confirmation, and problem messages; remembers the last folder for the session. |
+| `CalendarExportRequest` | Immutable export request: scope (`ExportScope.MONTH` or `YEAR`), period, and the captured active `WorkSchedule`; English period title, first day and exclusive end, and default file name with `.pdf` or another extension. |
+| `WorkdayFilter` / `ICalendarExportRequest` | Which workdays an iCalendar export holds, and the immutable request: a `CalendarExportRequest` and a filter, with its workdays (Monday to Friday of the period, classified by `WorkSchedule`, filtered) computed once; refuses periods outside the years 0001 to 9999. |
+| `ICalendarExporter` / `ICalendarContentWriter` | Write the RFC 5545 file of a request (one all-day event per workday, UTC stamp from an injected clock, random UIDs) to a stream or, through `ExportFiles`, to a file, refusing a request without events; UTF-8, CRLF, folding at 75 octets, and TEXT escaping. No Swing, no configuration access. |
 | `PdfCalendarExporter` | Writes the one-page A4 landscape document of a request with PDFBox, to a stream or, through `ExportFiles`, to a file. No Swing, no configuration access. |
-| `ExportFiles` | PDF file name rule and safe publication: complete temporary file in the destination folder, a hard link for a new file (never overwriting a file that appeared meanwhile, and refused on file systems without hard links) or an atomic move for a confirmed replacement, cleanup on failure, and a cleanup failure after publication reported in the `Publication` result rather than as a failed export. File system operations are replaceable in tests only. |
+| `ExportFiles` | PDF and iCalendar file name rule (one rule, two extensions) and safe publication: complete temporary file in the destination folder, a hard link for a new file (never overwriting a file that appeared meanwhile, and refused on file systems without hard links) or an atomic move for a confirmed replacement, cleanup on failure, and a cleanup failure after publication reported in the `Publication` result rather than as a failed export. File system operations are replaceable in tests only. |
 | `PrintedMonth` / `CalendarPages` | The 42 printed slots of a month (blank, non-working, remote, on-site) from `CalendarMonth` and `WorkSchedule`, and their monthly and annual page layout. |
 | `ApplicationConfigStore` | Read (schema versions 1 and 2), validate, and save the cycle of either type and the theme using a properties file; solely responsible for writing it; injectable path. Does not depend on Swing. |
 | `ConfigLoadResult` | Immutable load result: file created, no cycle, cycle restored, invalid or inaccessible file, with the corresponding warning, and the saved theme with its possible warning. |
@@ -796,6 +889,10 @@ Main -- loaded configuration --> MainFrame / MainPanel
 Main -- build information (application-info.properties) --> MainFrame --> AboutDialog / AboutPanel
 MainPanel -- period shown + active schedule --> PdfExportAction (CalendarExportRequest, captured on the EDT)
 PdfExportAction -- request + chosen file (background) --> PdfCalendarExporter --> ExportFiles (user's file)
+MainPanel -- active schedule + cursor + view --> ICalendarExportAction (Snapshot, captured on the EDT before the options)
+ICalendarExportAction -- options --> ICalendarExportRequest (workdays from WorkSchedule)
+ICalendarExportAction -- request + chosen file (background) --> ICalendarExporter --> ExportFiles (user's file)
+PdfExportAction / ICalendarExportAction -- one export at a time --> ExportGuard
 PdfCalendarExporter -- classification --> WorkSchedule (via PrintedMonth)
 ```
 
@@ -823,7 +920,7 @@ public static void main(String[] args) {
 }
 ```
 
-All mutations of Swing components must occur on the EDT. Calculating 42 dates is lightweight and can be performed directly in event handlers. The calculation does not require `SwingWorker`; file reading and writing must run off the EDT. The implementation loads configuration on the main thread at startup, then uses a single-thread executor owned by `MainFrame` for file operations, configuration saves and PDF exports (RF-13) alike, and updates the UI on the EDT. Closing the window lets queued saves and exports finish. The About dialog (RF-14) reads no file: its build information was read at startup, and a link is handed to the browser on a short-lived virtual thread, so it never waits behind a save or an export; its failure is shown on the EDT.
+All mutations of Swing components must occur on the EDT. Calculating 42 dates is lightweight and can be performed directly in event handlers. The calculation does not require `SwingWorker`; file reading and writing must run off the EDT. The implementation loads configuration on the main thread at startup, then uses a single-thread executor owned by `MainFrame` for file operations, configuration saves and PDF and iCalendar exports (RF-13, RF-15) alike, and updates the UI on the EDT. Closing the window lets queued saves and exports finish. The About dialog (RF-14) reads no file: its build information was read at startup, and a link is handed to the browser on a short-lived virtual thread, so it never waits behind a save or an export; its failure is shown on the EDT.
 
 ## 8. Non-functional requirements
 
@@ -836,7 +933,7 @@ All mutations of Swing components must occur on the EDT. Calculating 42 dates is
 | RNF-05 | Separate domain logic and the graphical UI to allow testing without a graphical environment. |
 | RNF-06 | Use English class, method, variable, and package names; all user-visible text must be in English (including month and day names, tooltips, messages, and dialogs; use `Locale.ENGLISH` where appropriate). |
 | RNF-07 | Keep dates as `LocalDate` or `YearMonth`, not strings or timestamps, for cycle calculation. |
-| RNF-08 | Persist only the valid cycle and theme (RF-10) in the local file defined in RF-08; do not send data outside the application. A PDF document (RF-13) is written only where and when the user chooses. The About dialog (RF-14) sends nothing and copies its system information only on request; its links open in the browser only when clicked. |
+| RNF-08 | Persist only the valid cycle and theme (RF-10) in the local file defined in RF-08; do not send data outside the application. A PDF document (RF-13) or an iCalendar file (RF-15) is written only where and when the user chooses; neither is sent anywhere. The About dialog (RF-14) sends nothing and copies its system information only on request; its links open in the browser only when clicked. |
 | RNF-09 | Maintain readable contrast, keyboard navigation, and standard Swing controls whenever possible. In both themes, text maintains at least 4.5:1 contrast against its actual backgrounds (including translucent hover and selection overlays), and essential outlines and indicators, as well as muted text for days in adjacent months, maintain at least 3:1. |
 | RNF-10 | Provide reproducible build, test, and execution instructions in `README.md`. |
 
@@ -917,6 +1014,7 @@ Use temporary directories (JUnit `@TempDir`), never the actual home directory.
 - Resize/maximize; test `Today`, `Reset`, and restart after generating and after resetting.
 - Annual view (RF-12): with an isolated configuration, switch to `Annual` and check twelve legible months and the weekday columns; compare 3×1, 2×2, and Wednesday every 4 weeks from the week of November 29, 2026 (December 2 and 30; January 27, 2027) with the monthly view; previous/next year, `Today` in both views, opening months with the mouse and the keyboard, focus after opening; pending edits, `Generate` from Annual, `Reset`, restart; Light↔Dark in both views; initial, minimum, and maximized sizes and 100–200% scales, with scrolling where needed and nothing clipped.
 - PDF export (RF-13): with an isolated configuration, `File → Export to PDF...` and `Ctrl+E` are unavailable without a cycle and available after `Generate` or restart; export January 2027 (3×1 from the week of January 3) in Monthly and 2027 in Annual and compare them with the views; export 2024 and the Wednesday every four weeks example; open the files in a PDF reader at 100% and fit-to-page, and in grayscale; navigate, scroll, edit settings without applying, and switch themes before exporting; cancel, other extensions, paths with spaces, refuse and confirm replacement, an unwritable folder and retry; from the JAR and the application image.
+- iCalendar export (RF-15), with an isolated configuration and a dedicated test calendar, never the user's real work calendar: `File → Export to iCalendar...`, `Alt+F`, `I`, and `Ctrl+I` unavailable without a cycle, available after `Generate` and restart, unavailable after `Reset`; `Ctrl+E` and `Alt+F`, `E` unchanged; open the options from Monthly and Annual (default period, month and year labels, the cursor's month in Annual, the other period selectable, the suggested name), with the keyboard only, Escape and the close button, Light and Dark, and larger scales; export January 2027 and 2027 for 3×1 from the week of January 3 with each filter and compare with the views; the Wednesday example of December 2026 and January 2027, 2024, and a period before the reference (no weekends, no adjacent-month days); a choice with no match, then another filter or Cancel; a path with spaces, a wrong extension, cancel, refuse and confirm replacement, an unwritable folder and retry, and the permissions on Linux; import a file into at least one available calendar application (event count, dates, all-day duration, summaries, free/busy transparency, December 31 not on January 1) and record the application and version, or report the check as pending; pending edits, navigation, and theme changes before exporting; PDF export unchanged and About available during an export; from the JAR and, where available, the application image or Debian package.
 - About (RF-14): `Help → About` with the mouse and with `Alt+H`, `A`; exact version, icon, author, copyright, and license; modal, centered, closed by `Close`, Escape, and the window control, and reopened without leftovers; from Monthly and Annual, with and without a cycle, and the window unchanged afterwards; expand both sections with the keyboard, Tab and Shift+Tab order, copy the information and paste it in a text editor (nothing private); both links open the right pages when a browser is available, and the dialog works offline; Light and Dark, larger fonts or 125–200% scales, and a small screen (the content scrolls, `Close` stays visible); the application image or Debian package shows the same Maven version as the JAR.
 - Themes (RF-09): start in `Light`; switch to `Dark` and back several times; menu checkmarks; switch while viewing another month, with pending settings and a visible error; today and selected week overlapping; colors and legend; menus, tooltips, dialogs, and focus; initial, minimum, and maximized sizes; 100%, 125%, 150%, and 200% scales when available; `Generate` and `Reset` in both themes; execution from the JAR.
 
@@ -956,6 +1054,19 @@ Headless: the panel is tested without a dialog, the browser opener and clipboard
 | T54 | About panel | Icon, name, version, development indicator (SNAPSHOT only), description, author, copyright matching `LICENSE`, license; both sections collapsed with accessible collapsed/expanded states, toggled by their headers; system values equal the report; every bundled library and the project's license; fixed link destinations, nothing opened or copied at creation, link opened by the given executor off the EDT, unsupported and failed browser with the address shown, exact copied text, busy, missing, and refused clipboard with the text shown; `Close` and Escape; focusable named buttons in a logical order; both themes' styles; nothing cut at the preferred size, collapsed or expanded. |
 | T55 | Menu and window | Exactly `File`, `View`, `Help`; `Help → About` with its mnemonics and description and no accelerator; enabled without a cycle, in both views, and during an export; one handler call per click; using every About action leaves the configuration file's bytes and timestamp, the cycle, view, period, selection, pending values, status, and theme unchanged. |
 | T56 | Bundled libraries | The About list equals the runtime libraries in the JAR, each matching its dependency JAR, named in `META-INF/NOTICE`, with its license files present; every `META-INF/licenses/` folder is listed. The release check (`verify-release-assets.sh`) finds the build information once in the executable JAR and in the application image's JAR, with the POM version and no Maven expression. |
+
+### 9.8. iCalendar export tests (RF-15)
+
+Files are read back with a small test reader that checks the octets (UTF-8 without BOM, CRLF only, at most 75 octets a physical line), unfolds them as RFC 5545 describes, and splits the events; no third-party parser. Expected dates come from worked examples or from the week arithmetic of the specification, computed in the test, not from the exporter. Clocks are fixed, files are in `@TempDir`, and dialogs are scripted.
+
+| ID | Scenario | Expected result |
+| --- | --- | --- |
+| T57 | Workdays and filters | 3×1, 2×2, 1×1, 5×3, 52×52, and the single-day schedule on each weekday; months and years before and after the reference; all three filters: exactly the expected dates in order, modes equal to `WorkSchedule`, weekends and adjacent-month dates excluded, no duplicates, a year equal to its twelve months, on-site and remote together equal to all workdays; the worked examples (January 2027: 5 on-site, 16 remote, 21 in all; December 2 and 30, 2026, and January 27, 2027); leap day, blocks across the new year, far dates; empty results allowed in the request; years 0001 to 9999 only. |
+| T58 | File content | The exact one-event file apart from its UID; one calendar with `VERSION` and `PRODID`; exactly six properties once in every event; summaries, `TRANSP`, UTC `DTSTAMP` from a fixed clock in another zone, exclusive `DTEND` (Friday, December 31, 9999-11-30); no recurrence, time zone, alarm, attendee, or location; TEXT escaping, no injected property, folding at exactly 75 octets with the continuation space counted, multibyte and supplementary characters never split, exact unfolding. |
+| T59 | Identity and empty files | Distinct random version-4 UUIDs in a file and across exports; no user name, folder, or address; an empty request refused before writing to a stream or creating, replacing, or leaving any file. |
+| T60 | Files | `.ics` name rule (with spaces and non-ASCII names, mixed case, numeric suffixes, `.pdf` refused) alongside the unchanged PDF rule; through `ExportFiles` with the real exporter: complete new file, a file created meanwhile kept, confirmed replacement, write failure, failed publication, unsupported hard links, failed atomic replacement, cleanup failure after publication; on POSIX, owner-only temporary and new files, and a private file still private after replacement. |
+| T61 | Action and options | Enabled only with an active schedule, `Ctrl+I`, `I`, description; checks eligibility itself; defaults per view and reset at each opening; options labels with the cursor's month (`Month — June 2028` in Annual 2028), file name following the period only, mnemonics, Tab order, Escape, both themes; cancel at each step; no-match message before the save dialog, options reopened with the choice kept, then export or cancel; unsupported year; save dialog checks returning to the save dialog; capture before the options; one export at a time under repeated commands; shared guard with PDF in both directions; `Reset` during an export; failure and retry; cleanup warning; unexpected error; refused submission; work off the EDT. |
+| T62 | Window | Both exports disabled without a cycle and enabled by `Generate` or a restored cycle; snapshot of the cursor and view (annual scroll ignored, opening a month); the cursor's month exported from Annual; pending edits ignored; an export started during a `Generate` save written after it with the previous schedule; `Reset` during a write leaving both disabled; both disabled while either's dialogs are open; About and themes available meanwhile; configuration bytes and timestamp, cycle, view, cursor, selection, controls, and theme unchanged, and only the chosen file created; same events in both themes; failure on the status line and retry; `Ctrl+E` and `Ctrl+I` bound by no component of the window. |
 
 ## 10. MVP acceptance criteria
 
@@ -1010,6 +1121,18 @@ Acceptance criteria for RF-14 (post-MVP, version 0.2.0 development; see 11.20):
 - [x] `System information` and `Third-party licenses` start collapsed; the information is copied only on request, without personal data, and clipboard failures show the text; the license summary matches the bundled libraries, whose legal files are unchanged.
 - [x] Using About writes nothing and changes no window state, cycle, theme, or configuration.
 - [ ] Manual graphical verification (section 9.4) in a desktop session.
+
+
+Acceptance criteria for RF-15 (post-MVP, version 0.2.0 development; see 11.21):
+
+- [x] `File → Export to iCalendar...` (`Alt+F`, `I`, `Ctrl+I`) exists next to an unchanged `Export to PDF...`; both are enabled only with an active schedule and no export of either format in progress.
+- [x] The options dialog offers the cursor's month and year from either view and the three workday filters, `On-site days only` by default; nothing is saved.
+- [x] The file holds one independent, transparent, all-day event per matching Monday to Friday of exactly the chosen period, classified only by `WorkSchedule`, for both schedule types.
+- [x] RFC 5545 structure, UTF-8, CRLF, TEXT escaping, folding, random UIDs, UTC `DTSTAMP`, and exclusive `DTEND` are verified on the actual octets.
+- [x] A choice without matching workdays, or a period outside the years 0001 to 9999, creates no file.
+- [x] The snapshot is captured before the options; pending settings, saves in progress, navigation, and theme changes do not change the file; exporting changes no state or configuration.
+- [x] The save dialog rules and the safe, owner-only publication of RF-13 apply to iCalendar files; PDF export and About are unchanged.
+- [ ] Manual graphical verification and a manual import into a calendar application (section 9.4) in a desktop session.
 
 ## 11. Incremental development plan
 
@@ -1362,7 +1485,7 @@ The contents of version 0.2.0 are not defined: any new functionality requires an
 - [x] Documentation: this specification, `AGENTS.md`, `README.md`, and `CHANGELOG.md`.
 - [ ] Manual graphical verification (section 9.4) in a desktop session.
 
-**Out of scope:** printing or print dialogs, PDF preview or opening the file, CSV, ICS, or other formats, custom periods, paper sizes, orientations, or styles, export preferences or history, password protection or PDF/A, statistics, and new schedule types.
+**Out of scope:** printing or print dialogs, PDF preview or opening the file, CSV, ICS (added later as RF-15), or other formats, custom periods, paper sizes, orientations, or styles, export preferences or history, password protection or PDF/A, statistics, and new schedule types.
 
 ### 11.20. Post-0.1.0 iteration — About dialog
 
@@ -1387,11 +1510,36 @@ The contents of version 0.2.0 are not defined: any new functionality requires an
 
 **Out of scope:** update checks or notifications, telemetry or crash reports, automatic issue submission, build timestamps or commit hashes, a license text viewer, new artwork, new themes, preferences, and Windows or macOS packaging.
 
+### 11.21. Post-0.1.0 iteration — iCalendar export
+
+**Objective:** export the on-site days, remote days, or both of the cursor's month or year as an iCalendar file (RF-15), for both schedule types and both views, reusing the PDF export's request, file safety, and save dialog, without changing the domain, the configuration file, the dependencies, or the version. No release.
+
+**Decisions:**
+
+- Format: a small RFC 5545 writer in `export` with the Java standard library (`ICalendarContentWriter`): only the properties used, UTF-8, CRLF, folding, and TEXT escaping; no parser, recurrence, or iCalendar library.
+- Events: one all-day event per workday, never a multi-day span or a recurrence rule, so every client shows the same dates; transparent, so they do not block availability; new random UIDs at each export, since the file is a snapshot and not a synchronization.
+- Empty choices: an iCalendar file must hold a component, so the action refuses an empty choice before the save dialog and the exporter refuses it again before writing.
+- Dates: an iCalendar `DATE` has four digits, so periods are limited to the years 0001 to 9999 in the request, without limiting navigation.
+- Reuse: `CalendarExportRequest` gained the period's bounds and a file name with another extension; `ExportFiles` one extension rule for two extensions; the PDF action's save dialog loop moved to `ExportDestinations` with identical messages; `FileChooserExportDialogs` takes its title and filter.
+- One export at a time across formats: `ExportGuard`, shared by both actions in `MainFrame` and told of schedule changes, replaces the PDF action's own busy flag (a PDF action created alone gets a guard of its own).
+- The options are captured from a `Snapshot` (schedule, cursor, view) rather than a request, since the period is chosen in the dialog; options are per export and never saved.
+- Appearance: two style classes (`optionsHeading`, `optionsHint`) that reuse existing keys; no new color.
+
+**Tasks:**
+
+- [x] Request, filter, writer, and exporter, with tests (T57–T60).
+- [x] Shared file name rule, destination loop, file dialogs, and export guard, with the PDF tests unchanged.
+- [x] Options panel and dialog, action, menu item, `MainPanel` and `MainFrame` wiring, and tests (T61, T62, menu tests).
+- [x] Documentation: this specification, `AGENTS.md`, `README.md`, and `CHANGELOG.md`.
+- [ ] Manual graphical verification and a manual import (section 9.4) in a desktop session.
+
+**Out of scope:** subscriptions, synchronization, online calendar integrations, automatic import, alarms or notifications, recurrence rules, working hours, time zones, holidays or vacations, CSV export, new schedule types, export preferences or history, and Windows or macOS packaging.
+
 ## 12. Possible future enhancements (not committed)
 
 - Indicator of the next on-site week and countdown.
 - Direct month and year selector.
-- Export to ICS or CSV (PDF export was added as RF-13).
+- Export to CSV (PDF export was added as RF-13, iCalendar export as RF-15).
 - Additional themes, system theme detection, and custom colors.
 - Additional preferences (window size or position, last visited month) in the existing local file.
 - Exceptions for holidays, vacations, or cycle changes from a specified date.

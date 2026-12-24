@@ -1,5 +1,6 @@
 package com.github.lrsegura.hybridworkcalendar.export;
 
+import java.time.LocalDate;
 import java.time.Month;
 import java.time.Year;
 import java.time.YearMonth;
@@ -10,15 +11,18 @@ import java.util.Objects;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 
 /**
- * Immutable description of one PDF export: the period (a month or a whole year) and the schedule
+ * Immutable description of one export: the period (a month or a whole year) and the schedule
  * that was active when the export was requested. It is captured once, on the Event Dispatch
- * Thread, before the save dialog opens; later navigation, pending edits, theme changes or a new
- * active schedule do not change it, so the document always shows what was on screen.
+ * Thread, before the first dialog opens; later navigation, pending edits, theme changes or a new
+ * active schedule do not change it, so the document always shows what was on screen. A PDF export
+ * (RF-13) uses it as it is; an iCalendar export (RF-15) wraps it in an
+ * {@link ICalendarExportRequest} with the workdays to include.
  */
 public final class CalendarExportRequest {
 
     private static final DateTimeFormatter MONTH_TITLE = DateTimeFormatter.ofPattern("MMMM uuuu", Locale.ENGLISH);
     private static final String FILE_NAME_PREFIX = "hybrid-work-calendar-";
+    private static final String PDF_EXTENSION = ".pdf";
 
     private final ExportScope scope;
     private final Year year;
@@ -89,14 +93,47 @@ public final class CalendarExportRequest {
         };
     }
 
+    /** The first date of the period: the first day of the month, or January 1. */
+    public LocalDate getFirstDate() {
+        return switch (scope) {
+            case MONTH -> getMonth().atDay(1);
+            case YEAR -> year.atDay(1);
+        };
+    }
+
     /**
-     * The suggested file name, from the period only, whatever the locale or the current date:
+     * The day after the period, which the period does not include: the first day of the next month,
+     * or January 1 of the next year.
+     *
+     * @throws java.time.DateTimeException if that day is beyond the dates {@link LocalDate} supports
+     */
+    public LocalDate getEndExclusive() {
+        return switch (scope) {
+            case MONTH -> getMonth().plusMonths(1).atDay(1);
+            case YEAR -> year.plusYears(1).atDay(1);
+        };
+    }
+
+    /**
+     * The suggested PDF file name, from the period only, whatever the locale or the current date:
      * {@code hybrid-work-calendar-2027-01.pdf} or {@code hybrid-work-calendar-2027.pdf}.
      */
     public String getDefaultFileName() {
+        return getDefaultFileName(PDF_EXTENSION);
+    }
+
+    /**
+     * The suggested file name with another extension, from the period only, as
+     * {@link #getDefaultFileName()} builds it: {@code hybrid-work-calendar-2027-01.ics}.
+     *
+     * @param extension the extension with its dot, such as {@code .ics}
+     */
+    public String getDefaultFileName(String extension) {
+        Objects.requireNonNull(extension, "Extension must not be null.");
         return switch (scope) {
-            case MONTH -> String.format(Locale.ROOT, "%s%04d-%02d.pdf", FILE_NAME_PREFIX, year.getValue(), month.getValue());
-            case YEAR -> String.format(Locale.ROOT, "%s%04d.pdf", FILE_NAME_PREFIX, year.getValue());
+            case MONTH -> String.format(Locale.ROOT, "%s%04d-%02d%s", FILE_NAME_PREFIX, year.getValue(),
+                    month.getValue(), extension);
+            case YEAR -> String.format(Locale.ROOT, "%s%04d%s", FILE_NAME_PREFIX, year.getValue(), extension);
         };
     }
 

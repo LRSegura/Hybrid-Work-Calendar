@@ -46,9 +46,10 @@ import java.util.regex.Pattern;
 public final class ExportFiles {
 
     private static final String PDF_EXTENSION = ".pdf";
+    private static final String ICS_EXTENSION = ".ics";
     /**
      * What counts as a file extension: letters and digits, at least one of them a letter. A name
-     * such as {@code calendar 2027.1} has no extension and receives {@code .pdf}.
+     * such as {@code calendar 2027.1} has no extension and receives {@code .pdf} or {@code .ics}.
      */
     private static final Pattern EXTENSION = Pattern.compile("[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*");
 
@@ -141,21 +142,43 @@ public final class ExportFiles {
      *                                  extension, which would mislabel a PDF document
      */
     public static Path withPdfExtension(Path chosen) {
+        return withExtension(chosen, PDF_EXTENSION, "a PDF", "PDF document");
+    }
+
+    /**
+     * Gives a chosen file the {@code .ics} extension, by the same rule as
+     * {@link #withPdfExtension}: a name without extension receives it, an {@code .ics} extension in
+     * any case is kept, and another extension is refused.
+     *
+     * @param chosen the file the user chose
+     * @return the file to write
+     * @throws IllegalArgumentException with a message for the user, if the name has another
+     *                                  extension, which would mislabel an iCalendar file
+     */
+    public static Path withIcsExtension(Path chosen) {
+        return withExtension(chosen, ICS_EXTENSION, "an iCalendar", "iCalendar file");
+    }
+
+    /**
+     * @param format   the format's name with its article: {@code "x" is not a PDF file name}
+     * @param document what the file holds: {@code Choose a file name for the PDF document}
+     */
+    private static Path withExtension(Path chosen, String extension, String format, String document) {
         Objects.requireNonNull(chosen, "File must not be null.");
         Path fileName = chosen.getFileName();
         if (fileName == null) {
-            throw new IllegalArgumentException("Choose a file name for the PDF document.");
+            throw new IllegalArgumentException("Choose a file name for the " + document + ".");
         }
         String name = fileName.toString();
         int dot = name.lastIndexOf('.');
         if (dot <= 0 || !EXTENSION.matcher(name.substring(dot + 1)).matches()) {
-            return chosen.resolveSibling(name + PDF_EXTENSION);
+            return chosen.resolveSibling(name + extension);
         }
-        if (name.substring(dot).toLowerCase(Locale.ROOT).equals(PDF_EXTENSION)) {
+        if (name.substring(dot).toLowerCase(Locale.ROOT).equals(extension)) {
             return chosen;
         }
-        throw new IllegalArgumentException("\"" + name + "\" is not a PDF file name. Use a name that ends in "
-                + PDF_EXTENSION + ", such as \"" + name.substring(0, dot) + PDF_EXTENSION + "\".");
+        throw new IllegalArgumentException("\"" + name + "\" is not " + format + " file name. Use a name that ends in "
+                + extension + ", such as \"" + name.substring(0, dot) + extension + "\".");
     }
 
     /**

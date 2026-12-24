@@ -1,17 +1,10 @@
 package com.github.lrsegura.hybridworkcalendar.ui;
 
-import java.awt.GraphicsEnvironment;
-import java.awt.Toolkit;
 import java.awt.event.ActionEvent;
-import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
-import java.nio.file.AccessDeniedException;
-import java.nio.file.FileSystemException;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
@@ -31,8 +24,9 @@ import com.github.lrsegura.hybridworkcalendar.export.ExportFiles;
  * File → Export to PDF...: saves the month or year being viewed, with the active schedule, as a
  * PDF document (RF-13).
  *
- * <p>The action is enabled only while a schedule is active and no export is under way; it checks
- * both again when it runs, whatever started it. It captures the {@link CalendarExportRequest} on
+ * <p>The action is enabled only while a schedule is active and no export of either format is under
+ * way (the {@link ExportGuard} it shares with the iCalendar export); it checks both again when it
+ * runs, whatever started it. It captures the {@link CalendarExportRequest} on
  * the Event Dispatch Thread before the save dialog opens, so what happens while the dialog is open
  * or the document is being written (navigation, pending edits, Generate, Reset, a theme change)
  * does not change the document. The dialogs run on the Event Dispatch Thread; the document is
@@ -54,27 +48,14 @@ final class PdfExportAction extends AbstractAction {
     private final Consumer<String> onSuccess;
     private final Consumer<String> onFailure;
 
-    /** True from the moment the action runs until its dialog is closed or its document written. */
-    private boolean busy;
+    /** Held from the moment the action runs until its dialog is closed or its document written. */
+    private final ExportGuard guard;
 
     /**
-     * The dialogs of an export, on the Event Dispatch Thread. Tests answer them without windows.
+     * The dialogs of a PDF export, on the Event Dispatch Thread: the file dialogs every export
+     * uses. Tests answer them without windows.
      */
-    interface Dialogs {
-
-        /**
-         * Asks where to save the document.
-         *
-         * @param suggested a file name, or a file in the folder last used
-         * @return the chosen file, or null if the user cancelled
-         */
-        Path chooseDestination(Path suggested);
-
-        /** Asks whether to replace an existing file; false keeps it. */
-        boolean confirmReplace(Path file);
-
-        /** Explains why a chosen file cannot be used; the user then chooses again. */
-        void showProblem(String message);
+    interface Dialogs extends ExportFileDialogs {
     }
 
     /**
@@ -89,17 +70,28 @@ final class PdfExportAction extends AbstractAction {
     }
 
     /**
+     * Creates the action with an export guard of its own, as when it is the only export.
+     *
+     * @see #PdfExportAction(Supplier, Dialogs, Exporter, Executor, ExportGuard, Consumer, Consumer)
+     */
+    PdfExportAction(Supplier<Optional<CalendarExportRequest>> requests, Dialogs dialogs, Exporter exporter,
+            Executor executor, Consumer<String> onSuccess, Consumer<String> onFailure) {
+        this(requests, dialogs, exporter, executor, new ExportGuard(), onSuccess, onFailure);
+    }
+
+    /**
      * Creates the action, disabled until {@link #refreshEnabled()} finds an active schedule.
      *
      * @param requests  what to export now: the period shown and the active schedule, or empty
      *                  without an active schedule
      * @param executor  runs file operations one at a time, off the Event Dispatch Thread
+     * @param guard     the export under way, shared with the other export actions
      * @param onSuccess receives a sentence that tells which document was saved where, and, if
      *                  its temporary file could not be removed, which file the user can delete
      * @param onFailure receives a sentence that tells why no document was saved
      */
     PdfExportAction(Supplier<Optional<CalendarExportRequest>> requests, Dialogs dialogs, Exporter exporter,
-            Executor executor, Consumer<String> onSuccess, Consumer<String> onFailure) {
+            Executor executor, ExportGuard guard, Consumer<String> onSuccess, Consumer<String> onFailure) {
         super(NAME_TEXT);
         this.requests = Objects.requireNonNull(requests, "Request source must not be null.");
         this.dialogs = Objects.requireNonNull(dialogs, "Dialogs must not be null.");
@@ -107,22 +99,25 @@ final class PdfExportAction extends AbstractAction {
         this.executor = Objects.requireNonNull(executor, "Executor must not be null.");
         this.onSuccess = Objects.requireNonNull(onSuccess, "Success handler must not be null.");
         this.onFailure = Objects.requireNonNull(onFailure, "Failure handler must not be null.");
+        this.guard = Objects.requireNonNull(guard, "Export guard must not be null.");
         putValue(MNEMONIC_KEY, KeyEvent.VK_E);
-        putValue(ACCELERATOR_KEY, KeyStroke.getKeyStroke(KeyEvent.VK_E, menuShortcutModifier()));
+        putValue(ACCELERATOR_KEY, KeyStroke.getKeyStroke(KeyEvent.VK_E, ExportDestinations.menuShortcutModifier()));
         putValue(LONG_DESCRIPTION, DESCRIPTION);
+        guard.addListener(this::refreshEnabled);
         refreshEnabled();
     }
 
     /**
      * Enables the action when a schedule is active and no export is under way. It is called when
-     * the active schedule changes and when an export ends.
+     * the active schedule changes and when an export of either format starts or ends.
      */
     void refreshEnabled() {
-        setEnabled(!busy && requests.get().isPresent());
+        setEnabled(!guard.isBusy() && requests.get().isPresent());
     }
 
+    /** True while an export of either format is under way. */
     boolean isBusy() {
-        return busy;
+        return guard.isBusy();
     }
 
     @Override
@@ -132,7 +127,7 @@ final class PdfExportAction extends AbstractAction {
 
     /** Captures the request, asks for the destination and queues the export. */
     void start() {
-        if (busy) {
+        if (guard.isBusy()) {
             return;
         }
         Optional<CalendarExportRequest> captured = requests.get();
@@ -142,64 +137,25 @@ final class PdfExportAction extends AbstractAction {
             return;
         }
         CalendarExportRequest request = captured.get();
-        setBusy(true);
+        if (!guard.acquire()) {
+            return;
+        }
         boolean queued = false;
         try {
-            Destination destination = chooseDestination(request);
+            ExportDestinations.Destination destination = ExportDestinations.choose(dialogs,
+                    Path.of(request.getDefaultFileName()), ExportFiles::withPdfExtension, "PDF document");
             if (destination != null) {
                 queue(request, destination);
                 queued = true;
             }
         } finally {
             if (!queued) {
-                setBusy(false);
+                guard.release();
             }
         }
     }
 
-    /**
-     * Asks for a file until the user cancels or chooses one that can be written: a PDF file name,
-     * not a folder, in an existing folder, and either new or confirmed to be replaced.
-     *
-     * @return the file and whether it replaces an existing one, or null if the user cancelled
-     */
-    private Destination chooseDestination(CalendarExportRequest request) {
-        Path suggested = Path.of(request.getDefaultFileName());
-        while (true) {
-            Path chosen = dialogs.chooseDestination(suggested);
-            if (chosen == null) {
-                return null;
-            }
-            suggested = chosen;
-            Path file;
-            try {
-                file = ExportFiles.withPdfExtension(chosen).toAbsolutePath();
-            } catch (IllegalArgumentException exception) {
-                // Also an InvalidPathException, for a name the file system does not accept.
-                dialogs.showProblem(exception.getMessage());
-                continue;
-            }
-            suggested = file;
-            Path folder = file.getParent();
-            if (folder == null || !Files.isDirectory(folder)) {
-                dialogs.showProblem("The folder " + folder + " does not exist. Choose an existing folder.");
-                continue;
-            }
-            if (Files.isDirectory(file)) {
-                dialogs.showProblem(file + " is a folder. Choose a file name for the PDF document.");
-                continue;
-            }
-            if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
-                if (dialogs.confirmReplace(file)) {
-                    return new Destination(file, true);
-                }
-                continue;
-            }
-            return new Destination(file, false);
-        }
-    }
-
-    private void queue(CalendarExportRequest request, Destination destination) {
+    private void queue(CalendarExportRequest request, ExportDestinations.Destination destination) {
         SwingWorker<ExportFiles.Publication, Void> worker = new SwingWorker<>() {
             @Override
             protected ExportFiles.Publication doInBackground() throws IOException {
@@ -208,7 +164,7 @@ final class PdfExportAction extends AbstractAction {
 
             @Override
             protected void done() {
-                setBusy(false);
+                guard.release();
                 ExportFiles.Publication publication;
                 try {
                     publication = get();
@@ -231,24 +187,7 @@ final class PdfExportAction extends AbstractAction {
      */
     private static String successMessage(CalendarExportRequest request, Path file,
             ExportFiles.Publication publication) {
-        String exported = "Exported " + request.getPeriodTitle() + " to " + file + ".";
-        if (publication.cleanupFailure().isEmpty()) {
-            return exported;
-        }
-        ExportFiles.CleanupFailure leftover = publication.cleanupFailure().get();
-        return exported + " Its temporary file " + leftover.temporaryFile() + " could not be removed ("
-                + cleanupReason(leftover.cause()) + "); you can delete it.";
-    }
-
-    /** Why a file could not be removed, without repeating its name, which the message gives. */
-    private static String cleanupReason(IOException cause) {
-        if (cause instanceof AccessDeniedException) {
-            return "permission denied";
-        }
-        if (cause instanceof FileSystemException fileSystem && fileSystem.getReason() != null) {
-            return fileSystem.getReason();
-        }
-        return ApplicationConfigStore.describe(cause);
+        return "Exported " + request.getPeriodTitle() + " to " + file + "." + ExportDestinations.cleanupNote(publication);
     }
 
     private static String failureMessage(CalendarExportRequest request, Throwable cause) {
@@ -263,20 +202,4 @@ final class PdfExportAction extends AbstractAction {
         return "Could not export " + request.getPeriodTitle() + " (" + reason + "). No document was saved.";
     }
 
-    private void setBusy(boolean busy) {
-        this.busy = busy;
-        refreshEnabled();
-    }
-
-    /**
-     * Ctrl on Linux and Windows, Command on macOS. Headless, where the toolkit cannot tell, Ctrl.
-     */
-    private static int menuShortcutModifier() {
-        return GraphicsEnvironment.isHeadless() ? InputEvent.CTRL_DOWN_MASK
-                : Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
-    }
-
-    /** A file that can be written, and whether the user agreed to replace it. */
-    private record Destination(Path file, boolean replaceExisting) {
-    }
 }

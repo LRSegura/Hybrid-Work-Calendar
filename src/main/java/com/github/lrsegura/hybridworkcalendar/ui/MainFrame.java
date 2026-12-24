@@ -23,6 +23,7 @@ import com.formdev.flatlaf.util.UIScale;
 
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult;
+import com.github.lrsegura.hybridworkcalendar.export.ICalendarExporter;
 import com.github.lrsegura.hybridworkcalendar.export.PdfCalendarExporter;
 import com.github.lrsegura.hybridworkcalendar.info.ApplicationInfo;
 import com.github.lrsegura.hybridworkcalendar.ui.Appearance.ThemeChangeException;
@@ -30,8 +31,8 @@ import com.github.lrsegura.hybridworkcalendar.ui.Appearance.ThemeChangeException
 /**
  * Main window of the application: the application icon, the menu bar and, as content,
  * {@link MainPanel}, which coordinates the pending, active and persisted cycle and saves the chosen
- * theme. It connects the PDF export of the File menu to the content and to the file executor, and
- * Help → About to the {@link AboutDialog}.
+ * theme. It connects the PDF and iCalendar exports of the File menu to the content, to the file
+ * executor and to one shared {@link ExportGuard}, and Help → About to the {@link AboutDialog}.
  */
 public final class MainFrame extends JFrame {
 
@@ -77,7 +78,7 @@ public final class MainFrame extends JFrame {
         // Every available size, so the platform picks the best one for each place it shows the
         // icon. The icon is the same in every theme, so theme changes leave it as it is.
         setIconImages(ApplicationIcons.load());
-        // A single thread runs every file operation in order: configuration saves and PDF exports.
+        // A single thread runs every file operation in order: configuration saves and exports.
         // It is not a daemon thread, and it is shut down when the window closes, so a save or an
         // export in progress completes before the JVM exits.
         ExecutorService ioExecutor = Executors.newSingleThreadExecutor(
@@ -92,14 +93,20 @@ public final class MainFrame extends JFrame {
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         MainPanel content = new MainPanel(clock, configStore, loaded, ioExecutor);
         setContentPane(content);
-        // The export shares the file executor: its document is written in turn with the
+        // Both exports share the file executor: their files are written in turn with the
         // configuration saves, and an accepted export completes before the application exits.
+        // They also share one guard, so only one export of either format is under way at a time.
+        ExportGuard exportGuard = new ExportGuard();
         PdfCalendarExporter exporter = new PdfCalendarExporter();
         PdfExportAction exportAction = new PdfExportAction(content::exportRequest,
-                new FileChooserExportDialogs(this), exporter::export, ioExecutor,
+                new FileChooserExportDialogs(this), exporter::export, ioExecutor, exportGuard,
                 content::showExportSucceeded, content::showExportFailed);
-        content.setActiveScheduleListener(exportAction::refreshEnabled);
-        MainMenuBar menuBar = new MainMenuBar(exportAction, this::showAbout,
+        ICalendarExporter iCalendarExporter = new ICalendarExporter();
+        ICalendarExportAction iCalendarExportAction = new ICalendarExportAction(content::exportSnapshot,
+                new ICalendarExportDialogs(this), iCalendarExporter::export, ioExecutor, exportGuard,
+                content::showExportSucceeded, content::showExportFailed);
+        content.setActiveScheduleListener(exportGuard::refresh);
+        MainMenuBar menuBar = new MainMenuBar(exportAction, iCalendarExportAction, this::showAbout,
                 theme -> chooseTheme(theme, content, Appearance::changeTheme, this::reportThemeFailure));
         setJMenuBar(menuBar);
         setMinimumSize(fitToScreen(minimumSize(menuBar)));

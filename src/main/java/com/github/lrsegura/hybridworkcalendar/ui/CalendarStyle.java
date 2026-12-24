@@ -104,6 +104,8 @@ final class CalendarStyle {
     static final String STYLE_ABOUT_SECONDARY = "aboutSecondary";
     static final String STYLE_ABOUT_BADGE = "aboutBadge";
     static final String STYLE_ABOUT_SECTION = "aboutSection";
+    static final String STYLE_OPTIONS_HEADING = "optionsHeading";
+    static final String STYLE_OPTIONS_HINT = "optionsHint";
 
     private static final List<String> COLOR_KEYS = List.of(
             WORKING_DAY_BACKGROUND, NON_WORKING_DAY_BACKGROUND, REMOTE_BACKGROUND, ON_SITE_BACKGROUND,
@@ -127,7 +129,8 @@ final class CalendarStyle {
             "[style]Label." + STYLE_COMPACT_DAY_NAME, "[style]Label." + STYLE_COMPACT_DAY_NUMBER,
             "[style]Label." + STYLE_COMPACT_TODAY_NUMBER, "[style]Label." + STYLE_ABOUT_TITLE,
             "[style]Label." + STYLE_ABOUT_SECONDARY, "[style]Label." + STYLE_ABOUT_BADGE,
-            "[style]Button." + STYLE_ABOUT_SECTION);
+            "[style]Button." + STYLE_ABOUT_SECTION, "[style]Label." + STYLE_OPTIONS_HEADING,
+            "[style]Label." + STYLE_OPTIONS_HINT);
 
     private CalendarStyle() {
     }

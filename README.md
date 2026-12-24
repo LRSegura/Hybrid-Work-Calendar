@@ -605,6 +605,54 @@ months' days are left blank, and today is not marked.
 - Exporting changes nothing in the application and saves nothing in the configuration file; the
   last folder used is remembered only until the application closes. Exporting works offline.
 
+### Export to iCalendar
+
+**File → Export to iCalendar...** (or `Ctrl+I`; with the keyboard, Alt+F then I) saves workdays of
+the active schedule as an iCalendar (`.ics`) file, which most calendar applications can import:
+Google Calendar, Outlook, Apple Calendar, Thunderbird and others.
+
+A small dialog asks what to export:
+
+- **Export period**: the month or the year the calendar is on, such as `Month — January 2027` or
+  `Year — 2027`. The monthly view selects the month first; the annual view selects the year first,
+  and its month is the one the arrows are on (the annual view of 2028 reached from June 2027
+  offers June 2028), not the part of the year scrolled into view.
+- **Include workdays**: **On-site days only** (the default), **Remote days only**, or **On-site and
+  remote days**.
+
+Each workday, Monday to Friday, becomes its own all-day event named `On-site Work` or
+`Remote Work`, marked as free so that it does not block your availability. Weekends and the
+neighboring months' days are never included. For example, with a 3×1 cycle that starts the week of
+Sunday, January 3, 2027, January 2027 has 5 on-site days (January 4 to 8) and 16 remote days. The
+events do not repeat by themselves: export a longer period, or export again, when you need more.
+
+- Export is available once a schedule is active, like the PDF export, and always uses the
+  **active** schedule: changes not yet applied with **Generate** are never exported. Only one
+  export, PDF or iCalendar, runs at a time.
+- If the choice has no matching workday, for example a month inside a long remote block with
+  **On-site days only**, the dialog says so and opens again so that you can pick another period or
+  filter; no file is created.
+- The save dialog suggests `hybrid-work-calendar-2027-01.ics` for January 2027 or
+  `hybrid-work-calendar-2027.ics` for 2027. A name without an extension gets `.ics`, a name with
+  another extension is refused, and an existing file is replaced only after you confirm. The file
+  is written safely, exactly like a PDF export (see above, including the note on FAT and exFAT
+  drives), and on Linux it is readable only by you.
+- The file holds only the dates and summaries: no names, folders, accounts, times, time zones or
+  reminders. Exporting works offline and changes nothing in the application or the configuration
+  file; the choices in the dialog are not remembered.
+
+**Importing.** Import the file by hand in your calendar application; Hybrid Work Calendar does not
+connect to any calendar service. In Google Calendar, use **Settings → Import & export → Import**
+(see [Import events to Google Calendar](https://support.google.com/calendar/answer/37118)).
+
+- Import into a **separate calendar** created for this purpose, such as "Hybrid work". That keeps
+  the events apart from your appointments, lets you hide them, and makes them easy to remove.
+- Every export is a new snapshot: importing the same or overlapping periods again may **duplicate**
+  the events, and importing a new file does not change or remove events imported before. When
+  your schedule changes, delete the old events (or the separate calendar) and import a new file.
+- Reminders and notifications are not included; set them up in your calendar application if you
+  want them.
+
 ### About
 
 **Help → About** (with the keyboard: Alt+H, then A) opens a small window about the application.
@@ -835,12 +883,13 @@ src/main/java/com/github/lrsegura/hybridworkcalendar/
 ├── domain/      Schedule types, date classification and month dates, without Swing or file I/O
 ├── config/      The configuration file (ApplicationConfigStore) and the saved theme
 │                (ThemePreference), without Swing
-├── export/      The PDF document of a month or a year (PdfCalendarExporter, with Apache PDFBox)
-│                and its safe writing (ExportFiles), without Swing
+├── export/      The PDF document of a month or a year (PdfCalendarExporter, with Apache PDFBox),
+│                the iCalendar file of its workdays (ICalendarExporter, with the JDK only), and
+│                their safe writing (ExportFiles), without Swing
 ├── info/        Build information (ApplicationInfo), runtime facts and bundled libraries for
 │                Help → About, without Swing
-└── ui/          Swing window, monthly calendar grid, annual overview, controls, the PDF export
-                 action and dialogs, the About dialog, and the FlatLaf appearance
+└── ui/          Swing window, monthly calendar grid, annual overview, controls, the PDF and
+                 iCalendar export actions and dialogs, the About dialog, and the FlatLaf appearance
 
 src/main/resources/META-INF/
 ├── NOTICE       Licenses of this project and of every bundled library
@@ -861,7 +910,7 @@ The look of the application lives in these theme files, which FlatLaf loads on t
 defaults; the two color files define the same keys, and the Java code only refers to those keys and
 to the style classes. In `ui/`, `Appearance` installs and changes the theme (it never reads or
 writes files), `ApplicationTheme` links each saved `ThemePreference` to its FlatLaf look and feel,
-and `MainMenuBar` holds the File → Export to PDF..., View → Appearance and Help → About menus. The theme files are unrelated to the user
+and `MainMenuBar` holds the File → Export to PDF... and Export to iCalendar..., View → Appearance and Help → About menus. The theme files are unrelated to the user
 configuration file.
 
 [`CHANGELOG.md`](CHANGELOG.md) lists the changes of every version. [`SPECIFICATION.md`](SPECIFICATION.md) describes the requirements, current architecture, and completed development phases; [`AGENTS.md`](AGENTS.md) defines the development conventions and constraints. All three project documents are maintained in English.
