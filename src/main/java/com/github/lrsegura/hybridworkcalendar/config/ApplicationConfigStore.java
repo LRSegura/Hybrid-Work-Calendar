@@ -376,19 +376,23 @@ public final class ApplicationConfigStore {
                         themeText, ThemePreference.DEFAULT.name()));
             }
         }
-        Optional<ApplicationLanguage> language;
-        Optional<LocalizedMessage> languageWarning = Optional.empty();
         String languageText = value(properties, LANGUAGE_KEY);
-        if (languageText == null) {
-            language = Optional.of(ApplicationLanguage.DEFAULT);
-        } else {
-            language = ApplicationLanguage.parse(languageText);
-            if (language.isEmpty()) {
-                languageWarning = Optional.of(LocalizedMessage.of("config.language.unknown", configFile.toString(),
-                        LANGUAGE_KEY, languageText));
-            }
+        Optional<ApplicationLanguage> language = storedLanguage(languageText);
+        Optional<LocalizedMessage> languageWarning = Optional.empty();
+        if (language.isEmpty()) {
+            languageWarning = Optional.of(LocalizedMessage.of("config.language.unknown", configFile.toString(),
+                    LANGUAGE_KEY, languageText));
         }
         return new StoredPreferences(theme, themeWarning, language, languageWarning);
+    }
+
+    /**
+     * The valid language a {@code language} entry holds, read the same way at startup and after a
+     * cycle save: a missing entry is English, the default of files written before it existed, and
+     * an empty or unknown value holds none.
+     */
+    private static Optional<ApplicationLanguage> storedLanguage(String text) {
+        return text == null ? Optional.of(ApplicationLanguage.DEFAULT) : ApplicationLanguage.parse(text.strip());
     }
 
     private static LocalizedMessage missing(String key) {
@@ -452,9 +456,7 @@ public final class ApplicationConfigStore {
         entries.putAll(cycle);
         entries.put(THEME_KEY, theme.name());
         write(entries);
-        ApplicationLanguage language = Optional.ofNullable(entries.get(LANGUAGE_KEY)).map(String::strip)
-                .flatMap(ApplicationLanguage::parse).orElse(ApplicationLanguage.DEFAULT);
-        return new SavedPreferences(theme, language);
+        return new SavedPreferences(theme, storedLanguage(entries.get(LANGUAGE_KEY)));
     }
 
     /**

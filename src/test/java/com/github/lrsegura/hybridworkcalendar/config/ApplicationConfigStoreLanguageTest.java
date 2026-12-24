@@ -202,37 +202,64 @@ class ApplicationConfigStoreLanguageTest {
             assertEquals(content, readConfig());
         }
 
-        @Test
-        @DisplayName("Generate and Reset keep the language and report it")
-        void cycleSavesKeepLanguage() throws IOException {
-            writeConfig(WEEKLY_V2 + "theme=DARK\nlanguage=SPANISH\n");
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(ApplicationLanguage.class)
+        @DisplayName("Generate and Reset keep a valid language and report it as saved")
+        void cycleSavesKeepLanguage(ApplicationLanguage language) throws IOException {
+            writeConfig(WEEKLY_V2 + "theme=DARK\nlanguage=" + language.name() + "\n");
             SavedPreferences generated = store().saveSchedule(WEDNESDAY);
             String afterGenerate = readConfig();
             SavedPreferences reset = store().saveWithoutCycle();
+            SavedPreferences expected = new SavedPreferences(ThemePreference.DARK, Optional.of(language));
             assertAll(
-                    () -> assertEquals(new SavedPreferences(ThemePreference.DARK, ApplicationLanguage.SPANISH), generated),
-                    () -> assertTrue(afterGenerate.endsWith("theme=DARK\nlanguage=SPANISH\n"), afterGenerate),
-                    () -> assertEquals(new SavedPreferences(ThemePreference.DARK, ApplicationLanguage.SPANISH), reset),
+                    () -> assertEquals(expected, generated),
+                    () -> assertTrue(afterGenerate.endsWith("theme=DARK\nlanguage=" + language.name() + "\n"),
+                            afterGenerate),
+                    () -> assertEquals(expected, reset),
                     () -> assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
-                            + "referenceWeekStart=\ntheme=DARK\nlanguage=SPANISH\n", readConfig()));
+                            + "referenceWeekStart=\ntheme=DARK\nlanguage=" + language.name() + "\n", readConfig()));
         }
 
-        @Test
-        @DisplayName("Generate keeps an invalid language as written and reports English, the language it means")
-        void cycleSaveKeepsInvalidLanguage() throws IOException {
-            writeConfig(WEEKLY_V2 + "language=KLINGON\n");
-            SavedPreferences saved = store().saveSchedule(WEDNESDAY);
+        @ParameterizedTest(name = "language={0}")
+        @ValueSource(strings = {"FRENCH", "KLINGON", "", "english"})
+        @DisplayName("Generate and Reset keep an empty or unknown language as written and report no saved language")
+        void cycleSavesKeepInvalidLanguage(String value) throws IOException {
+            writeConfig(WEEKLY_V2 + "theme=DARK\nlanguage=" + value + "\n");
+            SavedPreferences generated = store().saveSchedule(WEDNESDAY);
+            String afterGenerate = readConfig();
+            SavedPreferences reset = store().saveWithoutCycle();
+            SavedPreferences expected = new SavedPreferences(ThemePreference.DARK, Optional.empty());
             assertAll(
-                    () -> assertEquals(ApplicationLanguage.ENGLISH, saved.language()),
-                    () -> assertTrue(readConfig().endsWith("language=KLINGON\n"), "not silently normalized"));
+                    () -> assertEquals(expected, generated, "English takes effect, but the file does not hold it"),
+                    () -> assertTrue(afterGenerate.endsWith("\nlanguage=" + value + "\n"), "not silently normalized"),
+                    () -> assertEquals(expected, reset),
+                    () -> assertTrue(readConfig().endsWith("\nlanguage=" + value + "\n"), "not silently normalized"));
         }
 
         @Test
-        @DisplayName("Generate on a file without a language does not add one")
+        @DisplayName("Generate and Reset on a file without a language do not add one and report English as saved")
         void cycleSaveWithoutLanguage() throws IOException {
             writeConfig(WEEKLY_V1 + "theme=DARK\n");
-            store().saveSchedule(WEDNESDAY);
-            assertTrue(!readConfig().contains("language="), this::toString);
+            SavedPreferences generated = store().saveSchedule(WEDNESDAY);
+            SavedPreferences reset = store().saveWithoutCycle();
+            SavedPreferences expected = new SavedPreferences(ThemePreference.DARK, Optional.of(ApplicationLanguage.ENGLISH));
+            assertAll(
+                    () -> assertEquals(expected, generated),
+                    () -> assertEquals(expected, reset),
+                    () -> assertTrue(!readConfig().contains("language"), this::toString));
+        }
+
+        @ParameterizedTest(name = "language={0}")
+        @ValueSource(strings = {"FRENCH", ""})
+        @DisplayName("A language save repairs an invalid language and keeps everything else")
+        void languageSaveRepairsInvalidLanguage(String value) throws IOException {
+            writeConfig(WEEKLY_V2 + "theme=DARK\nnote=kept\nlanguage=" + value + "\n");
+            store().saveLanguage(ApplicationLanguage.ENGLISH);
+            ConfigLoadResult result = store().load();
+            assertAll(
+                    () -> assertEquals(WEEKLY_V2 + "theme=DARK\nlanguage=ENGLISH\nnote=kept\n", readConfig()),
+                    () -> assertEquals(Optional.of(ApplicationLanguage.ENGLISH), result.language()),
+                    () -> assertTrue(result.languageWarning().isEmpty()));
         }
 
         @Test

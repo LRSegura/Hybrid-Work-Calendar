@@ -472,7 +472,7 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 
 - The RF-08 file holds an optional `language` property, `ENGLISH` or `SPANISH`; no schema version is added. A missing property means English, is not an error, and does not cause a rewrite; the first startup writes `language=ENGLISH`. An empty or unknown value means English with a logged warning and the file unchanged, and invalidates neither a valid cycle nor a valid theme; a valid language in a file with an invalid cycle or theme is still used. An unreadable, malformed, or unknown-schema file gives English and is preserved.
 - A language save, after a successful switch, runs on the single file executor and keeps the schema version and every other entry, invalid ones included; it never rewrites an unreadable, malformed, or unknown-schema file. It does not disable `Generate`, `Reset`, or the exports.
-- `Generate` and `Reset` keep the saved language and theme, and keep an invalid stored language as written; a theme save keeps the language and a language save keeps the theme.
+- `Generate` and `Reset` keep the saved language and theme, and keep an invalid stored language as written; a theme save keeps the language and a language save keeps the theme. An empty or unknown value is not a saved language, before or after a cycle save, so choosing `English`, already shown, saves it and repairs the entry; a missing entry is the saved English of older files.
 - A failed language save keeps the language for the session and reports `The language was applied, but your language preference could not be saved (<reason>). Choose the language again in View > Language to retry.`; a later success reports `Your language preference was saved.` Saves are tracked like the theme's: rapid switches leave the last choice in the file, a completion that has been superseded is not reported as the latest, a successful save does not replace an unrelated message, and a successful cycle save does not count a language whose own save failed as saved.
 
 ## 5. Business rules and algorithm
@@ -988,7 +988,9 @@ public static void main(String[] args) {
             ApplicationConfigStore.defaultConfigFile());
     ConfigLoadResult loaded = configStore.load();
     ApplicationInfo applicationInfo = ApplicationInfo.load();
-    Messages messages = startupMessages(loaded.startupLanguage(), Messages::of); // English fallback
+    // English fallback; the configuration warnings are logged with the English texts, so texts
+    // that cannot be used always reach the fatal startup error.
+    Messages messages = startupMessages(loaded, Messages::of, warning -> LOGGER.log(Level.WARNING, warning));
     JComponent.setDefaultLocale(messages.getLocale());
     SwingUtilities.invokeLater(() -> {
         Appearance.installAtStartup(loaded.startupTheme());
@@ -1156,7 +1158,7 @@ Headless, with `@TempDir` configuration files, scripted dialogs, and no real cli
 | --- | --- | --- |
 | T63 | Bundles | Both bundles exist as UTF-8 files with identical keys, no blank or duplicate key, valid `MessageFormat` patterns, and the same arguments; Spanish accents read back; English is chosen on a Spanish, Turkish, or other host; no fallback to the host's bundle. |
 | T64 | Startup language | Saved Spanish starts in Spanish; Spanish texts that cannot be used start in English; English texts that cannot be used stop the startup. |
-| T65 | Persistence | First start writes `language=ENGLISH`; absent, empty, and unknown values give English without a rewrite; a valid language survives an invalid cycle or theme; unreliable files give English and are kept; language saves keep everything else and refuse unreliable files; `Generate`, `Reset`, and theme saves keep the language; older readers still parse the file. |
+| T65 | Persistence | First start writes `language=ENGLISH`; absent, empty, and unknown values give English without a rewrite; a valid language survives an invalid cycle or theme; unreliable files give English and are kept; language saves keep everything else and refuse unreliable files; `Generate`, `Reset`, and theme saves keep the language, and an empty or unknown value they keep is repaired by choosing English; older readers still parse the file. |
 | T66 | Menus and switching | Spanish menus, mnemonics unique and present in their texts, autonyms, accelerators, one handler per item, exact selection; the saved language is a no-op; a failed load or presentation shows the previous language again and saves nothing. |
 | T67 | State and status | Repeated switches keep the cycle, selection, hover, uncommitted spinner text, single-day drafts, view, cursor, and annual scroll, and change the file only in its language line; status and warnings rendered again with their severity; save failure, retry, rapid switches, and a cycle save after a failed language save. |
 | T68 | Themes | Every theme and language combination keeps the texts and state; the standard Swing texts follow the language after a theme change. |

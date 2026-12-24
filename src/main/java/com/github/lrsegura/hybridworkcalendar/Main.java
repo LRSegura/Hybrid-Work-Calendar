@@ -4,6 +4,7 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.Locale;
 import java.util.MissingResourceException;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 import javax.swing.JComponent;
@@ -38,11 +39,9 @@ public final class Main {
         // component is created, so the window never opens in one theme and switches to another.
         ApplicationConfigStore configStore = new ApplicationConfigStore(ApplicationConfigStore.defaultConfigFile());
         ConfigLoadResult loaded = configStore.load();
-        loaded.themeWarning().ifPresent(warning -> LOGGER.log(Level.WARNING, Messages.english().render(warning)));
-        loaded.languageWarning().ifPresent(warning -> LOGGER.log(Level.WARNING, Messages.english().render(warning)));
         Messages messages;
         try {
-            messages = startupMessages(loaded.startupLanguage(), Messages::of);
+            messages = startupMessages(loaded, Messages::of, warning -> LOGGER.log(Level.WARNING, warning));
         } catch (MissingResourceException exception) {
             // Without its English texts the application cannot show anything.
             LOGGER.log(Level.ERROR, "The English texts of the application cannot be used.", exception);
@@ -79,6 +78,27 @@ public final class Main {
         JOptionPane.showMessageDialog(null, messages.format("startup.appearanceFailed", exception.getMessage()),
                 TITLE, JOptionPane.ERROR_MESSAGE);
         System.exit(1);
+    }
+
+    /**
+     * Loads the texts the application starts with and logs the configuration warnings, in English,
+     * with them. Everything that reads the texts happens here, so that English texts that cannot be
+     * used always end in the fatal startup error, whatever warnings the configuration has.
+     *
+     * @param loaded     the configuration read at startup
+     * @param loader     loads and checks the texts of a language; {@link Messages#of}
+     * @param warningLog receives each configuration warning, in English
+     * @return the texts of the saved language, or English as {@link #startupMessages(ApplicationLanguage, Function)} decides
+     * @throws MissingResourceException if the English texts cannot be used; nothing is logged then
+     */
+    static Messages startupMessages(ConfigLoadResult loaded, Function<ApplicationLanguage, Messages> loader,
+            Consumer<String> warningLog) {
+        // English is required whatever the saved language: every language is checked against it,
+        // and it is the language of the log.
+        Messages english = loader.apply(ApplicationLanguage.ENGLISH);
+        loaded.themeWarning().map(english::render).ifPresent(warningLog);
+        loaded.languageWarning().map(english::render).ifPresent(warningLog);
+        return startupMessages(loaded.startupLanguage(), loader);
     }
 
     /**

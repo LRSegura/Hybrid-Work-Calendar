@@ -27,6 +27,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.MissingResourceException;
+import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -53,6 +54,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
@@ -65,6 +67,7 @@ import com.github.lrsegura.hybridworkcalendar.export.ICalendarExporter;
 import com.github.lrsegura.hybridworkcalendar.export.PdfCalendarExporter;
 import com.github.lrsegura.hybridworkcalendar.export.WorkdayFilter;
 import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
+import com.github.lrsegura.hybridworkcalendar.i18n.Localizable;
 import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 import com.github.lrsegura.hybridworkcalendar.ui.MainPanel.StatusSeverity;
 
@@ -127,6 +130,8 @@ class LanguageSwitchTest {
         /** When set, showing this language fails after the content has changed. */
         ApplicationLanguage failToShow;
         Messages shown;
+        /** How many times the texts of a language were shown after the window was assembled. */
+        int presentations;
 
         Window(java.util.concurrent.Executor ioExecutor, Messages start) {
             ApplicationConfigStore store = store();
@@ -150,6 +155,7 @@ class LanguageSwitchTest {
         /** What the View → Language items do. */
         void choose(ApplicationLanguage language) {
             shown = MainFrame.chooseLanguage(language, shown, loader, next -> {
+                presentations++;
                 MainFrame.presentLanguage(next, pdfAction, iCalendarAction, panel, menuBar);
                 if (next.getLanguage() == failToShow) {
                     throw new IllegalStateException("simulated failure");
@@ -665,6 +671,186 @@ class LanguageSwitchTest {
         }
     }
 
+    // ---- Repairing an invalid language ------------------------------------------------------
+
+    @Nested
+    @DisplayName("Saved language state")
+    class SavedLanguageState {
+
+        private static final String WEEKLY_V2 =
+                "schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=2026-12-13\n";
+
+        @ParameterizedTest(name = "language=\"{0}\", {1}")
+        @CsvSource({"FRENCH, GENERATE", "FRENCH, RESET", "'', GENERATE", "'', RESET"})
+        @DisplayName("An empty or unknown language survives Generate and Reset, and choosing English repairs it")
+        void choosingEnglishRepairsInvalidLanguage(String value, String cycleSave) throws IOException {
+            String content = WEEKLY_V2 + "theme=DARK\nlanguage=" + value + "\nnote=kept\n";
+            writeConfig(content);
+            Window window = window();
+            assertAll(
+                    () -> assertEquals(content, readConfig(), "startup does not rewrite the file"),
+                    () -> assertEquals(ApplicationLanguage.ENGLISH, window.shown.getLanguage()),
+                    () -> assertNull(onEdt(window.panel::getExpectedSavedLanguage)));
+
+            if (cycleSave.equals("GENERATE")) {
+                generate(window, new WorkSchedule(WEEK_OF_DECEMBER_13, 2, 2));
+            } else {
+                onEdt(() -> window.panel.getResetButton().doClick(0));
+                window.waitForSaves();
+                assertNull(onEdt(window.panel::getActiveSchedule));
+            }
+            Properties afterCycleSave = readProperties();
+            WorkSchedule active = onEdt(window.panel::getActiveSchedule);
+            Localizable status = onEdt(window.panel::getStatusMessage);
+            assertAll(
+                    () -> assertEquals(value, afterCycleSave.getProperty("language"), "the cycle save keeps the entry"),
+                    () -> assertNull(onEdt(window.panel::getExpectedSavedLanguage), "English is not the saved language"));
+
+            window.clickLanguage(ApplicationLanguage.ENGLISH);
+            window.waitForSaves();
+            Properties repaired = readProperties();
+            Properties expected = new Properties();
+            expected.putAll(afterCycleSave);
+            expected.setProperty("language", "ENGLISH");
+            assertAll(
+                    () -> assertEquals(expected, repaired, "only the language changes: cycle, theme, schema and note stay"),
+                    () -> assertEquals(ApplicationLanguage.ENGLISH, onEdt(window.panel::getExpectedSavedLanguage)),
+                    () -> assertEquals(0, window.presentations, "the texts shown are not shown again"),
+                    () -> assertEquals(active, onEdt(window.panel::getActiveSchedule), "no cycle is applied"),
+                    () -> assertSame(status, onEdt(window.panel::getStatusMessage)));
+
+            // Once saved, choosing English again writes nothing.
+            Files.delete(configFile());
+            window.clickLanguage(ApplicationLanguage.ENGLISH);
+            window.waitForSaves();
+            assertAll(
+                    () -> assertFalse(Files.exists(configFile()), "nothing was written"),
+                    () -> assertEquals(0, window.presentations));
+        }
+
+        @Test
+        @DisplayName("A file without a language holds English: Generate and Reset add none, and choosing English writes nothing")
+        void missingLanguageIsSavedEnglish() throws IOException {
+            String content = "schemaVersion=1\nremoteWeeks=2\nonSiteWeeks=2\nreferenceWeekStart=2026-12-13\ntheme=DARK\n";
+            writeConfig(content);
+            Window window = window();
+            assertAll(
+                    () -> assertEquals(content, readConfig(), "startup does not rewrite the file"),
+                    () -> assertEquals(ApplicationLanguage.ENGLISH, onEdt(window.panel::getExpectedSavedLanguage)));
+            generate(window, new WorkSchedule(WEEK_OF_DECEMBER_13, 3, 1));
+            assertFalse(readConfig().contains("language"), "Generate adds no language");
+            onEdt(() -> window.panel.getResetButton().doClick(0));
+            window.waitForSaves();
+            String afterReset = readConfig();
+            assertAll(
+                    () -> assertFalse(afterReset.contains("language"), "Reset adds no language"),
+                    () -> assertEquals(ApplicationLanguage.ENGLISH, onEdt(window.panel::getExpectedSavedLanguage)));
+            window.clickLanguage(ApplicationLanguage.ENGLISH);
+            window.waitForSaves();
+            assertAll(
+                    () -> assertEquals(afterReset, readConfig(), "nothing was written"),
+                    () -> assertEquals(0, window.presentations));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(ApplicationLanguage.class)
+        @DisplayName("A valid saved language stays known after Generate and Reset: choosing it again writes nothing")
+        void validLanguageStaysKnown(ApplicationLanguage language) throws IOException {
+            writeConfig(WEEKLY_V2 + "theme=DARK\nlanguage=" + language.name() + "\n");
+            Window window = new Window(ioExecutor(), Messages.of(language));
+            window.waitForSaves();
+            generate(window, new WorkSchedule(WEEK_OF_DECEMBER_13, 2, 2));
+            onEdt(() -> window.panel.getResetButton().doClick(0));
+            window.waitForSaves();
+            assertAll(
+                    () -> assertTrue(readConfig().endsWith("theme=DARK\nlanguage=" + language.name() + "\n")),
+                    () -> assertEquals(language, onEdt(window.panel::getExpectedSavedLanguage)));
+            Files.delete(configFile());
+            window.clickLanguage(language);
+            window.waitForSaves();
+            assertFalse(Files.exists(configFile()), "nothing was written");
+        }
+
+        @Test
+        @DisplayName("A failed English save over an invalid entry is retried after a successful Generate")
+        void failedSaveIsRetriedAfterCycleSave() throws IOException {
+            String content = WEEKLY_V2 + "theme=DARK\nlanguage=FRENCH\n";
+            writeConfig(content);
+            Window window = window();
+            block();
+            window.clickLanguage(ApplicationLanguage.ENGLISH);
+            window.waitForSaves();
+            assertEquals(StatusSeverity.ERROR, onEdt(window.panel::getStatusSeverity), "the failure is reported");
+            unblock(content);
+
+            generate(window, new WorkSchedule(WEEK_OF_DECEMBER_13, 2, 2));
+            assertAll(
+                    () -> assertTrue(readConfig().endsWith("language=FRENCH\n"), "the file still holds the invalid entry"),
+                    () -> assertNull(onEdt(window.panel::getExpectedSavedLanguage),
+                            "the cycle save does not pass English for saved"));
+
+            window.clickLanguage(ApplicationLanguage.ENGLISH);
+            window.waitForSaves();
+            assertAll(
+                    () -> assertTrue(readConfig().endsWith("language=ENGLISH\n"), "choosing English again saves it"),
+                    () -> assertEquals(ApplicationLanguage.ENGLISH, onEdt(window.panel::getExpectedSavedLanguage)),
+                    () -> assertEquals(StatusSeverity.INFO, onEdt(window.panel::getStatusSeverity)),
+                    () -> assertEquals(0, window.presentations));
+        }
+
+        @Test
+        @DisplayName("A cycle save completing between queued language choices keeps the newest one")
+        void queuedCycleSaveKeepsNewestChoice() throws IOException {
+            String content = WEEKLY_V2 + "theme=DARK\nlanguage=FRENCH\n";
+            writeConfig(content);
+            ManualExecutor files = new ManualExecutor();
+            Window window = new Window(files, ENGLISH);
+            files.runAll();
+            window.chooseOnEdt(ApplicationLanguage.SPANISH);
+            clickGenerate(window, new WorkSchedule(WEEK_OF_DECEMBER_13, 2, 2));
+            window.chooseOnEdt(ApplicationLanguage.ENGLISH);
+            window.chooseOnEdt(ApplicationLanguage.SPANISH);
+            window.chooseOnEdt(ApplicationLanguage.ENGLISH);
+            assertEquals(5, files.pendingCount());
+
+            // The first Spanish save fails; it is superseded, so it is not reported.
+            block();
+            files.runNext();
+            unblock(content);
+            onEdt(() -> {
+            });
+            files.runAll();
+            window.waitForSaves();
+            assertAll(
+                    () -> assertTrue(readConfig().endsWith("language=ENGLISH\n")),
+                    () -> assertEquals(ApplicationLanguage.ENGLISH, onEdt(window.panel::getExpectedSavedLanguage)),
+                    () -> assertEquals(ApplicationLanguage.ENGLISH, window.shown.getLanguage()),
+                    () -> assertEquals(new WorkSchedule(WEEK_OF_DECEMBER_13, 2, 2), onEdt(window.panel::getActiveSchedule)),
+                    () -> assertEquals(StatusSeverity.INFO, onEdt(window.panel::getStatusSeverity),
+                            "the superseded failure is not reported"));
+        }
+
+        /** A folder where the file should be: it can be neither read nor replaced. */
+        private void block() throws IOException {
+            Files.delete(configFile());
+            Files.createDirectories(configFile().resolve("blocked"));
+        }
+
+        private void unblock(String content) throws IOException {
+            Files.delete(configFile().resolve("blocked"));
+            Files.delete(configFile());
+            writeConfig(content);
+        }
+
+        private Properties readProperties() throws IOException {
+            Properties properties = new Properties();
+            try (var reader = Files.newBufferedReader(configFile(), StandardCharsets.ISO_8859_1)) {
+                properties.load(reader);
+            }
+            return properties;
+        }
+    }
+
     // ---- Themes -----------------------------------------------------------------------------
 
     @Nested
@@ -809,6 +995,13 @@ class LanguageSwitchTest {
     }
 
     private static void generate(Window window, WorkSchedule schedule) {
+        clickGenerate(window, schedule);
+        window.waitForSaves();
+        assertEquals(schedule, onEdt(window.panel::getActiveSchedule));
+    }
+
+    /** Sets up a weekly schedule and clicks Generate, without waiting for its save. */
+    private static void clickGenerate(Window window, WorkSchedule schedule) {
         onEdt(() -> {
             MainPanel panel = window.panel;
             panel.getScheduleTypeComboBox().setSelectedItem(ScheduleType.WEEKLY);
@@ -817,8 +1010,6 @@ class LanguageSwitchTest {
             panel.getOnSiteWeeksSpinner().setValue(schedule.getOnSiteWeeks());
             panel.getGenerateButton().doClick(0);
         });
-        window.waitForSaves();
-        assertEquals(schedule, onEdt(window.panel::getActiveSchedule));
     }
 
     private static void selectWeek(MainPanel panel, LocalDate weekStart) {

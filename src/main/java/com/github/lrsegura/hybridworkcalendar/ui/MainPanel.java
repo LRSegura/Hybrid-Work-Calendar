@@ -447,14 +447,16 @@ final class MainPanel extends JPanel {
     /**
      * Generate and Reset keep the theme and language the file held; each is the expected one
      * unless a save of that preference follows. A cycle save therefore never marks a language whose
-     * save failed as saved: the file still holds the previous one, which it reports.
+     * save failed as saved: the file still holds the previous one, which it reports. An empty or
+     * unknown language entry, which the cycle save keeps, is not a saved language, so choosing the
+     * language shown still saves it and repairs the entry.
      */
     private void preferencesKeptBySave(SavedPreferences saved) {
         if (themeSavesCompleted == themeSavesRequested) {
             expectedSavedTheme = saved.theme();
         }
         if (languageSavesCompleted == languageSavesRequested) {
-            expectedSavedLanguage = saved.language();
+            expectedSavedLanguage = saved.language().orElse(null);
         }
     }
 
