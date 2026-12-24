@@ -22,6 +22,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedIllegalArgumentException;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedReason;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
+
 /**
  * File names and safe writing of exported documents.
  *
@@ -54,6 +59,7 @@ public final class ExportFiles {
     private static final Pattern EXTENSION = Pattern.compile("[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*");
 
     /** Why a new file cannot be published, on a file system without hard links. */
+    /** The English reason of {@link #cannotPublishNew}, as {@link FileSystemException#getReason()} gives it. */
     static final String CANNOT_PUBLISH_NEW = "this folder's file system cannot create the file safely";
 
     private static final Logger LOGGER = System.getLogger(ExportFiles.class.getName());
@@ -138,11 +144,11 @@ public final class ExportFiles {
      *
      * @param chosen the file the user chose
      * @return the file to write
-     * @throws IllegalArgumentException with a message for the user, if the name has another
-     *                                  extension, which would mislabel a PDF document
+     * @throws LocalizedIllegalArgumentException with a message for the user, if the name has
+     *                                           another extension, which would mislabel a PDF document
      */
     public static Path withPdfExtension(Path chosen) {
-        return withExtension(chosen, PDF_EXTENSION, "a PDF", "PDF document");
+        return withExtension(chosen, PDF_EXTENSION, "export.name.notPdf", "export.pdf.document");
     }
 
     /**
@@ -152,22 +158,23 @@ public final class ExportFiles {
      *
      * @param chosen the file the user chose
      * @return the file to write
-     * @throws IllegalArgumentException with a message for the user, if the name has another
-     *                                  extension, which would mislabel an iCalendar file
+     * @throws LocalizedIllegalArgumentException with a message for the user, if the name has
+     *                                           another extension, which would mislabel an iCalendar file
      */
     public static Path withIcsExtension(Path chosen) {
-        return withExtension(chosen, ICS_EXTENSION, "an iCalendar", "iCalendar file");
+        return withExtension(chosen, ICS_EXTENSION, "export.name.notIcs", "export.ics.document");
     }
 
     /**
-     * @param format   the format's name with its article: {@code "x" is not a PDF file name}
-     * @param document what the file holds: {@code Choose a file name for the PDF document}
+     * @param wrongName   the message key of a name with another extension: {@code "x" is not a PDF file name}
+     * @param documentKey the message key of what the file holds: {@code PDF document}
      */
-    private static Path withExtension(Path chosen, String extension, String format, String document) {
+    private static Path withExtension(Path chosen, String extension, String wrongName, String documentKey) {
         Objects.requireNonNull(chosen, "File must not be null.");
         Path fileName = chosen.getFileName();
         if (fileName == null) {
-            throw new IllegalArgumentException("Choose a file name for the " + document + ".");
+            throw new LocalizedIllegalArgumentException(LocalizedMessage.of("export.name.missing",
+                    LocalizedMessage.of(documentKey)));
         }
         String name = fileName.toString();
         int dot = name.lastIndexOf('.');
@@ -177,8 +184,8 @@ public final class ExportFiles {
         if (name.substring(dot).toLowerCase(Locale.ROOT).equals(extension)) {
             return chosen;
         }
-        throw new IllegalArgumentException("\"" + name + "\" is not " + format + " file name. Use a name that ends in "
-                + extension + ", such as \"" + name.substring(0, dot) + extension + "\".");
+        throw new LocalizedIllegalArgumentException(LocalizedMessage.of(wrongName, name, extension,
+                name.substring(0, dot) + extension));
     }
 
     /**
@@ -210,10 +217,10 @@ public final class ExportFiles {
             throw new NoSuchFileException(String.valueOf(folder), null, "the folder does not exist");
         }
         if (Files.isDirectory(file)) {
-            throw new FileSystemException(file.toString(), null, "it is a folder, not a file");
+            throw new Problem(file.toString(), LocalizedMessage.of("export.file.isFolder"));
         }
         if (!replaceExisting && Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
-            throw new FileAlreadyExistsException(file.toString(), null, "the file already exists");
+            throw new AlreadyExists(file.toString(), LocalizedMessage.of("export.file.alreadyExists"));
         }
 
         // Hidden, and named after the destination, so that a leftover is recognizable; it is in
@@ -273,7 +280,7 @@ public final class ExportFiles {
         try {
             operations.createLink(file, temporary);
         } catch (FileAlreadyExistsException exception) {
-            throw new FileAlreadyExistsException(file.toString(), null, "another program created the file meanwhile");
+            throw new AlreadyExists(file.toString(), LocalizedMessage.of("export.file.createdMeanwhile"));
         } catch (UnsupportedOperationException exception) {
             throw cannotPublishNew(file, exception);
         } catch (FileSystemException exception) {
@@ -292,12 +299,49 @@ public final class ExportFiles {
      * cause.
      */
     private static FileSystemException cannotPublishNew(Path file, Exception cause) {
-        String detail = cause instanceof FileSystemException fileSystem && fileSystem.getReason() != null
-                ? ", " + fileSystem.getReason() : "";
-        FileSystemException exception = new FileSystemException(file.toString(), null,
-                CANNOT_PUBLISH_NEW + detail);
+        String systemReason = cause instanceof FileSystemException fileSystem ? fileSystem.getReason() : null;
+        FileSystemException exception = new Problem(file.toString(), systemReason == null
+                ? LocalizedMessage.of("export.file.cannotPublishNew")
+                : LocalizedMessage.of("export.file.cannotPublishNew.because", systemReason));
         exception.initCause(cause);
         return exception;
+    }
+
+    // The exceptions of the problems this class detects keep their usual types, with an English
+    // reason for logs and a reason in the user's language for the window.
+
+    private static final class AlreadyExists extends FileAlreadyExistsException implements LocalizedReason {
+
+        private final transient LocalizedMessage reason;
+
+        AlreadyExists(String file, LocalizedMessage reason) {
+            super(file, null, english(reason));
+            this.reason = reason;
+        }
+
+        @Override
+        public LocalizedMessage localizedReason() {
+            return reason;
+        }
+    }
+
+    private static final class Problem extends FileSystemException implements LocalizedReason {
+
+        private final transient LocalizedMessage reason;
+
+        Problem(String file, LocalizedMessage reason) {
+            super(file, null, english(reason));
+            this.reason = reason;
+        }
+
+        @Override
+        public LocalizedMessage localizedReason() {
+            return reason;
+        }
+    }
+
+    private static String english(LocalizedMessage message) {
+        return Messages.english().render(message);
     }
 
     /**

@@ -153,7 +153,7 @@ class AppearancePreferenceTest {
             assertAll(
                     () -> assertEquals(Optional.of(ApplicationTheme.LIGHT), activeTheme()),
                     () -> assertEquals(ThemePreference.LIGHT, onEdt(panel::getExpectedSavedTheme)),
-                    () -> assertTrue(readConfig().endsWith("theme=LIGHT\n")));
+                    () -> assertTrue(readConfig().endsWith("theme=LIGHT\nlanguage=ENGLISH\n")));
         }
 
         @Test
@@ -497,7 +497,7 @@ class AppearancePreferenceTest {
             waitOnEdtUntil(() -> !panel.isBusy() && !panel.isThemeSavePending(), "both saves finish");
             assertAll(
                     () -> assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
-                            + "referenceWeekStart=2026-12-13\ntheme=DARK\n", readConfig()),
+                            + "referenceWeekStart=2026-12-13\ntheme=DARK\nlanguage=ENGLISH\n", readConfig()),
                     () -> assertEquals("Calendar generated and saved.", onEdt(panel::getStatusText)),
                     () -> assertEquals(ThemePreference.DARK, onEdt(panel::getExpectedSavedTheme)));
         }

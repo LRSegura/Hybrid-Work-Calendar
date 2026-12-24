@@ -37,6 +37,8 @@ import org.junit.jupiter.api.io.TempDir;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.export.CalendarExportRequest;
 import com.github.lrsegura.hybridworkcalendar.export.ExportFiles;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /**
  * The File → Export to PDF... action on its own: when it is enabled, the save dialog loop with its
@@ -44,6 +46,11 @@ import com.github.lrsegura.hybridworkcalendar.export.ExportFiles;
  * scripted and the export runs when the test decides.
  */
 class PdfExportActionTest {
+
+    /** The status messages are compared in English. */
+    private static String english(LocalizedMessage message) {
+        return Messages.english().render(message);
+    }
 
     private static final WorkSchedule WEEKLY_3X1 = new WorkSchedule(LocalDate.of(2027, 1, 3), 3, 1);
     private static final CalendarExportRequest JANUARY = CalendarExportRequest.forMonth(YearMonth.of(2027, 1), WEEKLY_3X1);
@@ -74,7 +81,7 @@ class PdfExportActionTest {
             ExportFiles.CleanupFailure cleanupFailure = nextCleanupFailure;
             nextCleanupFailure = null;
             return new ExportFiles.Publication(file, Optional.ofNullable(cleanupFailure));
-        }, executor, successes::add, failures::add));
+        }, executor, message -> successes.add(english(message)), message -> failures.add(english(message))));
     }
 
     @Test
@@ -311,7 +318,7 @@ class PdfExportActionTest {
     void unexpectedError() {
         PdfExportAction action = onEdt(() -> new PdfExportAction(current::get, dialogs, (request, file, replace) -> {
             throw new IllegalStateException("layout bug");
-        }, executor, successes::add, failures::add));
+        }, executor, message -> successes.add(english(message)), message -> failures.add(english(message))));
         dialogs.choose(folder.resolve("january.pdf"));
         onEdt(action::start);
         executor.runNext();
@@ -333,7 +340,7 @@ class PdfExportActionTest {
                         onEventThread.add(SwingUtilities.isEventDispatchThread());
                         return new ExportFiles.Publication(file, Optional.empty());
                     },
-                    realExecutor, successes::add, failures::add));
+                    realExecutor, message -> successes.add(english(message)), message -> failures.add(english(message))));
             dialogs.choose(folder.resolve("january.pdf"));
             onEdt(action::start);
             waitOnEdtUntil(() -> !action.isBusy(), "the export finishes");

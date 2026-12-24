@@ -38,10 +38,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult.StoredTheme;
+import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult.StoredPreferences;
 import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
+import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
+import com.github.lrsegura.hybridworkcalendar.i18n.FileProblems;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /**
  * File-based tests. Every test works in its own temporary directory, never in the real home.
@@ -54,6 +58,16 @@ class ApplicationConfigStoreTest {
 
     @TempDir
     Path temporaryDirectory;
+
+    /** A warning in English, as the tests compare it. */
+    private static String english(Optional<LocalizedMessage> warning) {
+        return Messages.english().render(warning.orElseThrow());
+    }
+
+    /** What a file problem says in English. */
+    private static String describe(IOException failure) {
+        return Messages.english().render(FileProblems.describe(failure));
+    }
 
     private Path configFile() {
         return temporaryDirectory.resolve(".hybrid-work-calendar").resolve("config.properties");
@@ -96,7 +110,7 @@ class ApplicationConfigStoreTest {
                     () -> assertEquals(ConfigLoadResult.Status.CREATED, result.status()),
                     () -> assertTrue(result.schedule().isEmpty()),
                     () -> assertTrue(result.warning().isEmpty()),
-                    () -> assertEquals(NO_CYCLE_CONTENT, Files.readString(configFile())),
+                    () -> assertEquals(NO_CYCLE_CONTENT + "language=ENGLISH\n", Files.readString(configFile())),
                     () -> assertEquals(List.of(Path.of("config.properties")), filesInConfigDirectory()));
         }
 
@@ -119,7 +133,7 @@ class ApplicationConfigStoreTest {
 
             assertAll(
                     () -> assertEquals(ConfigLoadResult.Status.UNAVAILABLE, result.status()),
-                    () -> assertTrue(result.warning().orElseThrow().startsWith("Could not create the configuration file")),
+                    () -> assertTrue(english(result.warning()).startsWith("Could not create the configuration file")),
                     () -> assertEquals("not a directory", Files.readString(blocker)));
         }
     }
@@ -241,8 +255,8 @@ class ApplicationConfigStoreTest {
             assertAll(
                     () -> assertEquals(ConfigLoadResult.Status.INVALID, result.status()),
                     () -> assertTrue(result.schedule().isEmpty()),
-                    () -> assertTrue(result.warning().orElseThrow().contains("cannot be used")),
-                    () -> assertTrue(result.warning().orElseThrow().endsWith(
+                    () -> assertTrue(english(result.warning()).contains("cannot be used")),
+                    () -> assertTrue(english(result.warning()).endsWith(
                             "Starting without a cycle; the file was not changed.")),
                     () -> assertArrayEquals(before, Files.readAllBytes(configFile())),
                     () -> assertEquals(List.of(Path.of("config.properties")), filesInConfigDirectory()));
@@ -264,14 +278,14 @@ class ApplicationConfigStoreTest {
         @DisplayName("T28 warnings name the problem in English")
         void warningsExplainTheProblem() throws IOException {
             writeConfig("schemaVersion=3\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n");
-            assertTrue(store().load().warning().orElseThrow().contains("unknown schemaVersion '3'"));
+            assertTrue(english(store().load().warning()).contains("unknown schemaVersion '3'"));
 
             writeConfig("schemaVersion=1\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=2026-12-14\n");
-            assertTrue(store().load().warning().orElseThrow()
+            assertTrue(english(store().load().warning())
                     .contains("'referenceWeekStart' must be a Sunday, but was 2026-12-14 (MONDAY)"));
 
             writeConfig("schemaVersion=1\nremoteWeeks=60\nonSiteWeeks=1\nreferenceWeekStart=\n");
-            assertTrue(store().load().warning().orElseThrow()
+            assertTrue(english(store().load().warning())
                     .contains("'remoteWeeks' must be a whole number between 1 and 52, but was '60'"));
         }
 
@@ -290,7 +304,7 @@ class ApplicationConfigStoreTest {
             ConfigLoadResult result = store().load();
             assertAll(
                     () -> assertEquals(ConfigLoadResult.Status.UNAVAILABLE, result.status()),
-                    () -> assertTrue(result.warning().orElseThrow().startsWith("Could not read the configuration file")),
+                    () -> assertTrue(english(result.warning()).startsWith("Could not read the configuration file")),
                     () -> assertTrue(Files.isDirectory(configFile())));
         }
     }
@@ -310,7 +324,7 @@ class ApplicationConfigStoreTest {
                     () -> store().saveSchedule(new WorkSchedule(WEEK_OF_DECEMBER_13, 3, 1)));
             assertThrows(IOException.class, () -> store().saveWithoutCycle());
             // The error names the configuration file, not the internal temporary file.
-            String description = ApplicationConfigStore.describe(failure);
+            String description = describe(failure);
             assertTrue(description.endsWith(configFile().toString()), description);
 
             assertAll(
@@ -333,8 +347,8 @@ class ApplicationConfigStoreTest {
                 assumeFalse(Files.isWritable(directory), "Permissions are not enforced (running as root?)");
                 IOException failure = assertThrows(IOException.class,
                         () -> store().saveSchedule(new WorkSchedule(WEEK_OF_DECEMBER_13, 2, 2)));
-                assertTrue(ApplicationConfigStore.describe(failure).startsWith("permission denied"),
-                        () -> ApplicationConfigStore.describe(failure));
+                assertTrue(describe(failure).startsWith("permission denied"),
+                        () -> describe(failure));
                 assertThrows(IOException.class, () -> store().saveWithoutCycle());
             } finally {
                 Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
@@ -358,7 +372,7 @@ class ApplicationConfigStoreTest {
                 ConfigLoadResult result = store().load();
                 assertAll(
                         () -> assertEquals(ConfigLoadResult.Status.UNAVAILABLE, result.status()),
-                        () -> assertTrue(result.warning().orElseThrow().contains("permission denied")));
+                        () -> assertTrue(english(result.warning()).contains("permission denied")));
             } finally {
                 Files.setPosixFilePermissions(configFile(), PosixFilePermissions.fromString("rw-------"));
             }
@@ -373,18 +387,19 @@ class ApplicationConfigStoreTest {
         Optional<ThemePreference> dark = Optional.of(ThemePreference.DARK);
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class, () -> new ConfigLoadResult(
-                        ConfigLoadResult.Status.NO_CYCLE, Optional.of(schedule), Optional.empty(), dark, Optional.empty())),
+                        ConfigLoadResult.Status.NO_CYCLE, Optional.of(schedule), Optional.empty(), dark, Optional.empty(), Optional.empty(), Optional.empty())),
                 () -> assertThrows(IllegalArgumentException.class, () -> new ConfigLoadResult(
-                        ConfigLoadResult.Status.INVALID, Optional.empty(), Optional.empty(), dark, Optional.empty())),
+                        ConfigLoadResult.Status.INVALID, Optional.empty(), Optional.empty(), dark, Optional.empty(), Optional.empty(), Optional.empty())),
                 () -> assertThrows(IllegalArgumentException.class, () -> new ConfigLoadResult(
-                        ConfigLoadResult.Status.NO_CYCLE, Optional.empty(), Optional.empty(), dark, Optional.of("x"))),
+                        ConfigLoadResult.Status.NO_CYCLE, Optional.empty(), Optional.empty(), dark,
+                        Optional.of(LocalizedMessage.of("status.restored")), Optional.empty(), Optional.empty())),
                 () -> assertThrows(IllegalArgumentException.class, () -> new ConfigLoadResult(
-                        ConfigLoadResult.Status.UNAVAILABLE, Optional.empty(), Optional.of("x"), dark, Optional.empty())),
-                () -> assertEquals(schedule, ConfigLoadResult.restored(schedule, StoredTheme.of(ThemePreference.DARK))
+                        ConfigLoadResult.Status.UNAVAILABLE, Optional.empty(), Optional.of(LocalizedMessage.of("status.restored")), dark, Optional.empty(), Optional.empty(), Optional.empty())),
+                () -> assertEquals(schedule, ConfigLoadResult.restored(schedule, StoredPreferences.of(ThemePreference.DARK, ApplicationLanguage.ENGLISH))
                         .schedule().orElseThrow()),
-                () -> assertEquals(ThemePreference.DARK, ConfigLoadResult.noCycle(StoredTheme.of(ThemePreference.DARK))
+                () -> assertEquals(ThemePreference.DARK, ConfigLoadResult.noCycle(StoredPreferences.of(ThemePreference.DARK, ApplicationLanguage.ENGLISH))
                         .startupTheme()),
-                () -> assertEquals(ThemePreference.LIGHT, ConfigLoadResult.unavailable("x").startupTheme()));
+                () -> assertEquals(ThemePreference.LIGHT, ConfigLoadResult.unavailable(LocalizedMessage.of("status.restored")).startupTheme()));
     }
 
     @Nested
@@ -401,7 +416,7 @@ class ApplicationConfigStoreTest {
             assertAll(
                     () -> assertEquals(Optional.of(ThemePreference.LIGHT), result.theme()),
                     () -> assertTrue(result.themeWarning().isEmpty()),
-                    () -> assertEquals(NO_CYCLE_CONTENT, Files.readString(configFile())));
+                    () -> assertEquals(NO_CYCLE_CONTENT + "language=ENGLISH\n", Files.readString(configFile())));
         }
 
         @Test
@@ -425,7 +440,7 @@ class ApplicationConfigStoreTest {
             store().saveTheme(theme);
             assertAll(
                     () -> assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
-                            + "referenceWeekStart=\ntheme=" + theme.name() + "\n", Files.readString(configFile())),
+                            + "referenceWeekStart=\ntheme=" + theme.name() + "\nlanguage=ENGLISH\n", Files.readString(configFile())),
                     () -> assertEquals(Optional.of(theme), store().load().theme()),
                     () -> assertEquals(theme, new ApplicationConfigStore(configFile()).load().startupTheme()));
         }
@@ -442,9 +457,9 @@ class ApplicationConfigStoreTest {
                     () -> assertEquals(new WorkSchedule(WEEK_OF_DECEMBER_13, 2, 2), result.schedule().orElseThrow()),
                     () -> assertTrue(result.theme().isEmpty()),
                     () -> assertEquals(ThemePreference.LIGHT, result.startupTheme()),
-                    () -> assertTrue(result.themeWarning().orElseThrow().contains("unknown theme"),
-                            () -> result.themeWarning().orElseThrow()),
-                    () -> assertTrue(result.themeWarning().orElseThrow().endsWith("The file was not changed.")),
+                    () -> assertTrue(english(result.themeWarning()).contains("unknown theme"),
+                            () -> english(result.themeWarning())),
+                    () -> assertTrue(english(result.themeWarning()).endsWith("The file was not changed.")),
                     () -> assertEquals(content, Files.readString(configFile(), StandardCharsets.ISO_8859_1)));
         }
 
@@ -455,7 +470,7 @@ class ApplicationConfigStoreTest {
             ConfigLoadResult result = store().load();
             assertAll(
                     () -> assertEquals(ConfigLoadResult.Status.INVALID, result.status()),
-                    () -> assertTrue(result.warning().orElseThrow().contains("remoteWeeks")),
+                    () -> assertTrue(english(result.warning()).contains("remoteWeeks")),
                     () -> assertEquals(Optional.of(ThemePreference.DARK), result.theme()),
                     () -> assertTrue(result.themeWarning().isEmpty()));
         }
@@ -482,7 +497,7 @@ class ApplicationConfigStoreTest {
             store().saveTheme(ThemePreference.DARK);
             ConfigLoadResult result = store().load();
             assertAll(
-                    () -> assertEquals(DARK_CYCLE_CONTENT, Files.readString(configFile())),
+                    () -> assertEquals(DARK_CYCLE_CONTENT + "language=ENGLISH\n", Files.readString(configFile())),
                     () -> assertEquals(new WorkSchedule(WEEK_OF_DECEMBER_13, 3, 1), result.schedule().orElseThrow()),
                     () -> assertEquals(Optional.of(ThemePreference.DARK), result.theme()));
         }
@@ -516,17 +531,17 @@ class ApplicationConfigStoreTest {
         void scheduleSaveKeepsTheme() throws IOException {
             store().load();
             store().saveTheme(ThemePreference.DARK);
-            ThemePreference kept = store().saveSchedule(new WorkSchedule(WEEK_OF_DECEMBER_13, 3, 1));
+            ThemePreference kept = store().saveSchedule(new WorkSchedule(WEEK_OF_DECEMBER_13, 3, 1)).theme();
             assertAll(
                     () -> assertEquals(ThemePreference.DARK, kept),
-                    () -> assertEquals(DARK_CYCLE_CONTENT, Files.readString(configFile())));
+                    () -> assertEquals(DARK_CYCLE_CONTENT + "language=ENGLISH\n", Files.readString(configFile())));
         }
 
         @Test
         @DisplayName("Reset keeps the saved theme")
         void resetKeepsTheme() throws IOException {
             writeConfig(DARK_CYCLE_CONTENT);
-            ThemePreference kept = store().saveWithoutCycle();
+            ThemePreference kept = store().saveWithoutCycle().theme();
             assertAll(
                     () -> assertEquals(ThemePreference.DARK, kept),
                     () -> assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
@@ -538,11 +553,11 @@ class ApplicationConfigStoreTest {
         @DisplayName("Generate and Reset add the Light theme to an older file and repair an invalid theme")
         void cycleSavesCompleteTheTheme() throws IOException {
             writeConfig("schemaVersion=1\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n");
-            assertEquals(ThemePreference.LIGHT, store().saveSchedule(new WorkSchedule(WEEK_OF_DECEMBER_13, 2, 2)));
+            assertEquals(ThemePreference.LIGHT, store().saveSchedule(new WorkSchedule(WEEK_OF_DECEMBER_13, 2, 2)).theme());
             assertTrue(Files.readString(configFile()).endsWith("theme=LIGHT\n"));
 
             writeConfig("schemaVersion=1\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\ntheme=PURPLE\n");
-            assertEquals(ThemePreference.LIGHT, store().saveWithoutCycle());
+            assertEquals(ThemePreference.LIGHT, store().saveWithoutCycle().theme());
             assertEquals(NO_CYCLE_CONTENT, Files.readString(configFile()));
         }
 
@@ -550,7 +565,7 @@ class ApplicationConfigStoreTest {
         @DisplayName("Generate replaces a file with an unknown schema, without trusting its theme")
         void scheduleSaveReplacesUnknownSchema() throws IOException {
             writeConfig("schemaVersion=3\ntheme=DARK\nsomething=else\n");
-            assertEquals(ThemePreference.LIGHT, store().saveSchedule(new WorkSchedule(WEEK_OF_DECEMBER_13, 3, 1)));
+            assertEquals(ThemePreference.LIGHT, store().saveSchedule(new WorkSchedule(WEEK_OF_DECEMBER_13, 3, 1)).theme());
             assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
                     + "referenceWeekStart=2026-12-13\ntheme=LIGHT\n", Files.readString(configFile()));
         }
@@ -566,8 +581,8 @@ class ApplicationConfigStoreTest {
             byte[] before = Files.readAllBytes(configFile());
             IOException failure = assertThrows(IOException.class, () -> store().saveTheme(ThemePreference.DARK));
             assertAll(
-                    () -> assertTrue(ApplicationConfigStore.describe(failure).endsWith("so it was not changed"),
-                            () -> ApplicationConfigStore.describe(failure)),
+                    () -> assertTrue(describe(failure).endsWith("so it was not changed"),
+                            () -> describe(failure)),
                     () -> assertArrayEquals(before, Files.readAllBytes(configFile())),
                     () -> assertEquals(List.of(Path.of("config.properties")), filesInConfigDirectory()));
         }
@@ -600,7 +615,7 @@ class ApplicationConfigStoreTest {
                 assumeFalse(Files.isWritable(directory), "Permissions are not enforced (running as root?)");
                 IOException failure = assertThrows(IOException.class, () -> store().saveTheme(ThemePreference.LIGHT));
                 // The directory is named, not the internal temporary file.
-                assertEquals("permission denied: " + directory, ApplicationConfigStore.describe(failure));
+                assertEquals("permission denied: " + directory, describe(failure));
             } finally {
                 Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
             }
@@ -671,7 +686,7 @@ class ApplicationConfigStoreTest {
 
             WorkSchedule restored = result.schedule().orElseThrow();
             assertAll(
-                    () -> assertEquals(WEDNESDAY_CONTENT, Files.readString(configFile())),
+                    () -> assertEquals(WEDNESDAY_CONTENT + "language=ENGLISH\n", Files.readString(configFile())),
                     () -> assertEquals(ConfigLoadResult.Status.RESTORED, result.status()),
                     () -> assertEquals(WEDNESDAY, restored),
                     () -> assertEquals(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS, restored.getType()),
@@ -734,7 +749,7 @@ class ApplicationConfigStoreTest {
         void generateMigratesLegacyFile() throws IOException {
             writeConfig("# old file\nschemaVersion=1\nremoteWeeks=2\nonSiteWeeks=2\nreferenceWeekStart=2026-12-13\n"
                     + "theme=DARK\nnote=kept\n");
-            ThemePreference kept = store().saveSchedule(WEDNESDAY);
+            ThemePreference kept = store().saveSchedule(WEDNESDAY).theme();
             assertAll(
                     () -> assertEquals(ThemePreference.DARK, kept),
                     () -> assertEquals("schemaVersion=2\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\n"
@@ -761,18 +776,18 @@ class ApplicationConfigStoreTest {
             store.saveSchedule(new WorkSchedule(WEEK_OF_DECEMBER_13, 2, 2));
             store.saveSchedule(WEDNESDAY);
             assertEquals("schemaVersion=2\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\nreferenceWeekStart=2026-11-29\n"
-                    + "onSiteDay=WEDNESDAY\ntheme=DARK\n", Files.readString(configFile()));
+                    + "onSiteDay=WEDNESDAY\ntheme=DARK\nlanguage=ENGLISH\n", Files.readString(configFile()));
 
             store.saveSchedule(new WorkSchedule(WEEK_OF_DECEMBER_13, 5, 1));
             assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=5\nonSiteWeeks=1\n"
-                    + "referenceWeekStart=2026-12-13\ntheme=DARK\n", Files.readString(configFile()));
+                    + "referenceWeekStart=2026-12-13\ntheme=DARK\nlanguage=ENGLISH\n", Files.readString(configFile()));
         }
 
         @Test
         @DisplayName("Reset after a single-day schedule removes the on-site day and keeps the theme")
         void resetAfterSingleDay() throws IOException {
             writeConfig(WEDNESDAY_CONTENT.replace("theme=LIGHT", "theme=DARK"));
-            ThemePreference kept = store().saveWithoutCycle();
+            ThemePreference kept = store().saveWithoutCycle().theme();
             ConfigLoadResult result = new ApplicationConfigStore(configFile()).load();
             assertAll(
                     () -> assertEquals(ThemePreference.DARK, kept),
@@ -849,7 +864,7 @@ class ApplicationConfigStoreTest {
             assertAll(
                     () -> assertEquals(ConfigLoadResult.Status.INVALID, result.status()),
                     () -> assertTrue(result.schedule().isEmpty()),
-                    () -> assertTrue(result.warning().orElseThrow().endsWith(
+                    () -> assertTrue(english(result.warning()).endsWith(
                             "Starting without a cycle; the file was not changed.")),
                     () -> assertEquals(Optional.of(ThemePreference.DARK), result.theme()),
                     () -> assertArrayEquals(before, Files.readAllBytes(configFile())));
@@ -859,24 +874,24 @@ class ApplicationConfigStoreTest {
         @DisplayName("Warnings name the problem of a v2 file in English")
         void versionTwoWarnings() throws IOException {
             writeConfig("schemaVersion=2\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n");
-            assertTrue(store().load().warning().orElseThrow().contains("'scheduleType' is missing"));
+            assertTrue(english(store().load().warning()).contains("'scheduleType' is missing"));
 
             writeConfig("schemaVersion=2\nscheduleType=DAILY\n");
-            assertTrue(store().load().warning().orElseThrow().contains("unknown scheduleType 'DAILY'"));
+            assertTrue(english(store().load().warning()).contains("unknown scheduleType 'DAILY'"));
 
             writeConfig("schemaVersion=2\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\nreferenceWeekStart=2026-11-29\n"
                     + "onSiteDay=SATURDAY\n");
-            assertTrue(store().load().warning().orElseThrow().contains(
+            assertTrue(english(store().load().warning()).contains(
                     "'onSiteDay' must be a working day from MONDAY to FRIDAY, but was 'SATURDAY'"));
 
             writeConfig("schemaVersion=2\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\nreferenceWeekStart=\n"
                     + "onSiteDay=MONDAY\n");
-            assertTrue(store().load().warning().orElseThrow().contains(
+            assertTrue(english(store().load().warning()).contains(
                     "'referenceWeekStart' must not be empty for a SINGLE_DAY_EVERY_FOUR_WEEKS schedule"));
 
             writeConfig("schemaVersion=2\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\nreferenceWeekStart=2026-12-02\n"
                     + "onSiteDay=WEDNESDAY\n");
-            assertTrue(store().load().warning().orElseThrow().contains(
+            assertTrue(english(store().load().warning()).contains(
                     "'referenceWeekStart' must be a Sunday, but was 2026-12-02 (WEDNESDAY)"));
         }
 

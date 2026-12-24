@@ -9,6 +9,8 @@ import javax.swing.JDialog;
 import javax.swing.JOptionPane;
 import javax.swing.WindowConstants;
 
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
+
 /**
  * The dialogs of {@link ICalendarExportAction}, owned by the main window: the application-modal
  * Export to iCalendar options dialog, then the save dialog, replacement confirmation and problem
@@ -17,10 +19,12 @@ import javax.swing.WindowConstants;
  */
 final class ICalendarExportDialogs implements ICalendarExportAction.Dialogs {
 
+    /** In English; the dialog shows it in the language of the export. */
     static final String TITLE = "Export to iCalendar";
 
     private final Window owner;
     private final FileChooserExportDialogs files;
+    private Messages messages = Messages.english();
 
     ICalendarExportDialogs(Window owner) {
         this.owner = Objects.requireNonNull(owner, "Owner must not be null.");
@@ -30,7 +34,8 @@ final class ICalendarExportDialogs implements ICalendarExportAction.Dialogs {
     @Override
     public ICalendarExportAction.Options chooseOptions(ICalendarExportAction.Snapshot snapshot,
             ICalendarExportAction.Options initial) {
-        JDialog dialog = new JDialog(owner, TITLE, JDialog.ModalityType.APPLICATION_MODAL);
+        JDialog dialog = new JDialog(owner, snapshot.messages().text("ics.options.title"),
+                JDialog.ModalityType.APPLICATION_MODAL);
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         ICalendarExportAction.Options[] chosen = new ICalendarExportAction.Options[1];
         ICalendarOptionsPanel panel = new ICalendarOptionsPanel(snapshot, initial, options -> {
@@ -55,7 +60,13 @@ final class ICalendarExportDialogs implements ICalendarExportAction.Dialogs {
 
     @Override
     public void showInformation(String message) {
-        JOptionPane.showMessageDialog(owner, message, TITLE, JOptionPane.INFORMATION_MESSAGE);
+        JOptionPane.showMessageDialog(owner, message, messages.text("ics.options.title"), JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    @Override
+    public void useLanguage(Messages messages) {
+        this.messages = Objects.requireNonNull(messages, "Messages must not be null.");
+        files.useLanguage(messages);
     }
 
     @Override

@@ -49,6 +49,9 @@ import javax.swing.text.View;
 import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.util.UIScale;
 
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedReason;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 import com.github.lrsegura.hybridworkcalendar.info.ApplicationInfo;
 import com.github.lrsegura.hybridworkcalendar.info.BundledLibrary;
 import com.github.lrsegura.hybridworkcalendar.info.DiagnosticReport;
@@ -64,9 +67,13 @@ import com.github.lrsegura.hybridworkcalendar.info.SystemInformation;
  * and the clipboard are used only by their buttons, through the {@link LinkOpener} and
  * {@link ClipboardWriter} it is given, which tests replace. A link opens off the Event Dispatch
  * Thread, on the executor it is given, never the file executor; its failure is shown here.
+ *
+ * <p>Its texts, the copied system information included, are in the language shown when it opens.
+ * The name, the author, the copyright notice and the license name are the same in every language.
  */
 final class AboutPanel extends JPanel {
 
+    /** In English, as in the English texts. */
     static final String DESCRIPTION = "A desktop application for planning and visualizing hybrid work schedules.";
     /** The copyright owner of the MIT license in LICENSE. */
     static final String AUTHOR = "Luis Rafael Segura";
@@ -107,6 +114,7 @@ final class AboutPanel extends JPanel {
     }
 
     private final ApplicationInfo info;
+    private final Messages messages;
     private final DiagnosticReport report;
     private final LinkOpener linkOpener;
     private final Executor linkExecutor;
@@ -117,19 +125,25 @@ final class AboutPanel extends JPanel {
     private final JLabel iconLabel = new JLabel();
     private final JLabel nameLabel = new JLabel();
     private final JLabel versionLabel = new JLabel();
-    private final JLabel developmentLabel = new JLabel(DEVELOPMENT_BUILD);
-    private final JLabel descriptionLabel = new JLabel(DESCRIPTION);
-    private final JLabel authorLabel = new JLabel("Developed by " + AUTHOR);
+    private final JLabel developmentLabel = new JLabel();
+    private final JLabel descriptionLabel = new JLabel();
+    private final JLabel authorLabel = new JLabel();
     private final JLabel copyrightLabel = new JLabel(COPYRIGHT);
     private final JLabel licenseLabel = new JLabel(LICENSE);
     private final JButton gitHubButton = new JButton("GitHub");
-    private final JButton issueButton = new JButton("Report an issue");
+    private final JButton issueButton = new JButton();
     private final Section systemSection;
-    private final JButton copyButton = new JButton("Copy information");
+    private final JButton copyButton = new JButton();
     private final Section licensesSection;
     private final MessageText messageArea = new MessageText();
-    private final JButton closeButton = new JButton("Close");
+    private final JButton closeButton = new JButton();
     private final JScrollPane scrollPane;
+
+    /** Creates the content in English. */
+    AboutPanel(ApplicationInfo info, SystemInformation system, List<? extends Image> icons, LinkOpener linkOpener,
+            Executor linkExecutor, ClipboardWriter clipboard, Runnable onClose) {
+        this(info, system, icons, linkOpener, linkExecutor, clipboard, onClose, Messages.english());
+    }
 
     /**
      * Creates the content.
@@ -141,19 +155,30 @@ final class AboutPanel extends JPanel {
      * @param linkExecutor runs the link opener, off the Event Dispatch Thread
      * @param clipboard    receives the copied system information
      * @param onClose      closes the dialog
+     * @param messages     the language shown
      */
     AboutPanel(ApplicationInfo info, SystemInformation system, List<? extends Image> icons, LinkOpener linkOpener,
-            Executor linkExecutor, ClipboardWriter clipboard, Runnable onClose) {
+            Executor linkExecutor, ClipboardWriter clipboard, Runnable onClose, Messages messages) {
         super(new BorderLayout());
         this.info = Objects.requireNonNull(info, "Application information must not be null.");
-        this.report = DiagnosticReport.of(info, Objects.requireNonNull(system, "System information must not be null."));
+        this.messages = Objects.requireNonNull(messages, "Messages must not be null.");
+        this.report = DiagnosticReport.of(info, Objects.requireNonNull(system, "System information must not be null."),
+                field -> messages.text(reportLabelKey(field)), messages.text("about.unknown"));
         this.linkOpener = Objects.requireNonNull(linkOpener, "Link opener must not be null.");
         this.linkExecutor = Objects.requireNonNull(linkExecutor, "Link executor must not be null.");
         this.clipboard = Objects.requireNonNull(clipboard, "Clipboard must not be null.");
         this.onClose = Objects.requireNonNull(onClose, "Close handler must not be null.");
 
-        systemSection = new Section(SYSTEM_INFORMATION, KeyEvent.VK_S, createSystemContent());
-        licensesSection = new Section(THIRD_PARTY_LICENSES, KeyEvent.VK_T, createLicensesContent());
+        developmentLabel.setText(messages.text("about.developmentBuild"));
+        descriptionLabel.setText(messages.text("about.description"));
+        authorLabel.setText(messages.format("about.developedBy", AUTHOR));
+        issueButton.setText(messages.text("about.reportIssue"));
+        copyButton.setText(messages.text("about.copy"));
+        closeButton.setText(messages.text("about.close"));
+        systemSection = new Section(messages.text("about.systemInformation"),
+                messages.mnemonic("about.systemInformation.mnemonic"), createSystemContent());
+        licensesSection = new Section(messages.text("about.thirdPartyLicenses"),
+                messages.mnemonic("about.thirdPartyLicenses.mnemonic"), createLicensesContent());
 
         JPanel body = createBody(Objects.requireNonNull(icons, "Icons must not be null."));
         scrollPane = new JScrollPane(body, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
@@ -181,10 +206,11 @@ final class AboutPanel extends JPanel {
         Icon icon = applicationIcon(icons, UIScale.scale(ICON_SIZE));
         iconLabel.setIcon(icon);
         iconLabel.setVisible(icon != null);
-        iconLabel.getAccessibleContext().setAccessibleName(info.getName() + " icon");
+        iconLabel.getAccessibleContext().setAccessibleName(messages.format("about.icon.accessibleName", info.getName()));
         nameLabel.setText(info.getName());
         nameLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_ABOUT_TITLE);
-        versionLabel.setText("Version " + info.getVersionText());
+        versionLabel.setText(messages.format("about.version",
+                info.getVersion().orElse(messages.text("about.unknown"))));
         developmentLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_ABOUT_BADGE);
         developmentLabel.setVisible(info.isDevelopmentBuild());
         for (JLabel secondary : List.of(authorLabel, copyrightLabel, licenseLabel)) {
@@ -210,17 +236,20 @@ final class AboutPanel extends JPanel {
     private JPanel createLinks() {
         JPanel links = new JPanel(new FlowLayout(FlowLayout.CENTER, UIScale.scale(8), 0));
         links.setOpaque(false);
-        configureLink(gitHubButton, KeyEvent.VK_G, info.getProjectUrl(), "Open the project page in your browser");
-        configureLink(issueButton, KeyEvent.VK_R, info.getIssuesUrl(), "Report an issue on the project page in your browser");
+        // "GitHub" is a name, the same in every language, and so is its mnemonic.
+        configureLink(gitHubButton, 'G', info.getProjectUrl(), messages.text("about.github.description"));
+        configureLink(issueButton, messages.mnemonic("about.reportIssue.mnemonic"), info.getIssuesUrl(),
+                messages.text("about.reportIssue.description"));
         links.add(gitHubButton);
         links.add(issueButton);
         return links;
     }
 
-    private void configureLink(JButton button, int mnemonic, URI address, String description) {
+    private void configureLink(JButton button, char mnemonic, URI address, String description) {
         button.setMnemonic(mnemonic);
         button.setToolTipText(address.toString());
-        button.getAccessibleContext().setAccessibleDescription(description + ": " + address);
+        button.getAccessibleContext().setAccessibleDescription(
+                messages.format("about.link.accessibleDescription", description, address.toString()));
         button.addActionListener(event -> openLink(address));
     }
 
@@ -238,8 +267,8 @@ final class AboutPanel extends JPanel {
             content.add(value, valueCell(row));
             row++;
         }
-        copyButton.setMnemonic(KeyEvent.VK_C);
-        copyButton.getAccessibleContext().setAccessibleDescription("Copy the system information as text, for an issue report");
+        copyButton.setMnemonic(messages.mnemonic("about.copy.mnemonic"));
+        copyButton.getAccessibleContext().setAccessibleDescription(messages.text("about.copy.description"));
         copyButton.addActionListener(event -> copyInformation());
         GridBagConstraints copyCell = cell(0, row, GridBagConstraints.LINE_START, new Insets(UIScale.scale(6), 0, 0, 0));
         copyCell.gridwidth = 2;
@@ -261,9 +290,8 @@ final class AboutPanel extends JPanel {
             content.add(license, valueCell(row));
             row++;
         }
-        for (String note : List.of(info.getName() + " itself is under the " + LICENSE + ".",
-                "The complete license and notice texts are in the application's JAR file:",
-                "META-INF/NOTICE, META-INF/LICENSE and META-INF/licenses/.")) {
+        for (String note : List.of(messages.format("about.licenses.own", info.getName(), LICENSE),
+                messages.text("about.licenses.files"), messages.text("about.licenses.paths"))) {
             JLabel label = new JLabel(note);
             label.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_ABOUT_SECONDARY);
             GridBagConstraints noteCell = cell(0, row, GridBagConstraints.LINE_START,
@@ -276,9 +304,9 @@ final class AboutPanel extends JPanel {
     }
 
     private JPanel createFooter() {
-        messageArea.getAccessibleContext().setAccessibleName("Message");
+        messageArea.getAccessibleContext().setAccessibleName(messages.text("about.message.accessibleName"));
         messageArea.setBorder(CalendarStyle.padding(0, 20, 0, 20));
-        closeButton.getAccessibleContext().setAccessibleDescription("Close the About window");
+        closeButton.getAccessibleContext().setAccessibleDescription(messages.text("about.close.description"));
         closeButton.addActionListener(event -> onClose.run());
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 0, 0));
         buttons.setOpaque(false);
@@ -304,11 +332,13 @@ final class AboutPanel extends JPanel {
                 linkOpener.open(address);
                 return;
             } catch (UnsupportedOperationException exception) {
-                failure = "This system cannot open a web browser from the application.";
+                failure = messages.text("about.browser.unsupported");
             } catch (IOException | SecurityException | IllegalArgumentException exception) {
-                failure = "The web browser could not be opened (" + reason(exception, "unknown error") + ").";
+                // The reason comes from the system, in its own language.
+                failure = messages.format("about.browser.failed",
+                        reason(exception, messages.text("about.browser.unknownError")));
             }
-            String message = failure + " Open this address in your browser:\n" + address;
+            String message = messages.format("about.browser.openByHand", failure, address.toString());
             SwingUtilities.invokeLater(() -> showMessage(message));
         });
     }
@@ -320,16 +350,34 @@ final class AboutPanel extends JPanel {
             clipboard.copy(text);
         } catch (IllegalStateException | UnsupportedOperationException | SecurityException exception) {
             // UnsupportedOperationException includes HeadlessException.
-            showMessage("Could not copy the system information (" + reason(exception, "the clipboard is not available")
-                    + "). Select the text below and copy it:\n" + text.strip());
+            String reason = exception instanceof LocalizedReason localized
+                    ? messages.render(localized.localizedReason())
+                    : reason(exception, messages.text("about.clipboard.unavailable"));
+            showMessage(messages.format("about.copy.failed", reason, text.strip()));
             return;
         }
-        showMessage(COPIED);
+        showMessage(messages.text("about.copied"));
     }
 
     private static String reason(Exception exception, String fallback) {
         String message = exception.getMessage();
         return message == null || message.isBlank() ? fallback : message.strip();
+    }
+
+    /** What assistive technologies are told about a section's state. */
+    private String expandedText(boolean expanded) {
+        return messages.text(expanded ? "about.section.expanded" : "about.section.collapsed");
+    }
+
+    /** The message key of the label of a system information entry. */
+    private static String reportLabelKey(DiagnosticReport.Field field) {
+        return switch (field) {
+            case APPLICATION_VERSION -> "report.applicationVersion";
+            case JAVA_VERSION -> "report.javaVersion";
+            case OPERATING_SYSTEM -> "report.operatingSystem";
+            case ARCHITECTURE -> "report.architecture";
+            case FLATLAF_VERSION -> "report.flatLafVersion";
+        };
     }
 
     /** Shows a message under the content, or hides it when null. */
@@ -367,17 +415,35 @@ final class AboutPanel extends JPanel {
     /** Puts text on the system clipboard, explaining for the user why it could not. */
     static void copyToSystemClipboard(String text) {
         if (GraphicsEnvironment.isHeadless()) {
-            throw new IllegalStateException("no clipboard is available");
+            throw new ClipboardProblem("about.clipboard.none", null);
         }
         StringSelection selection = new StringSelection(text);
         try {
             Toolkit.getDefaultToolkit().getSystemClipboard().setContents(selection, selection);
         } catch (IllegalStateException exception) {
-            throw new IllegalStateException("the clipboard is in use by another application", exception);
+            throw new ClipboardProblem("about.clipboard.busy", exception);
         } catch (HeadlessException exception) {
-            throw new IllegalStateException("no clipboard is available", exception);
+            throw new ClipboardProblem("about.clipboard.none", exception);
         } catch (SecurityException exception) {
-            throw new IllegalStateException("copying to the clipboard is not permitted", exception);
+            throw new ClipboardProblem("about.clipboard.denied", exception);
+        }
+    }
+
+    /** Why the clipboard could not be used, in the language shown; its message is in English. */
+    private static final class ClipboardProblem extends IllegalStateException implements LocalizedReason {
+
+        private static final long serialVersionUID = 1L;
+
+        private final transient LocalizedMessage reason;
+
+        private ClipboardProblem(String key, Throwable cause) {
+            super(Messages.english().text(key), cause);
+            this.reason = LocalizedMessage.of(key);
+        }
+
+        @Override
+        public LocalizedMessage localizedReason() {
+            return reason;
         }
     }
 
@@ -522,7 +588,7 @@ final class AboutPanel extends JPanel {
         private final Header header;
         private final JComponent content;
 
-        private Section(String title, int mnemonic, JComponent content) {
+        private Section(String title, char mnemonic, JComponent content) {
             super(new BorderLayout());
             setOpaque(false);
             this.content = content;
@@ -559,7 +625,7 @@ final class AboutPanel extends JPanel {
     }
 
     /** Header of a section: a borderless button with the expand or collapse arrow of trees. */
-    private static final class Header extends JButton {
+    private final class Header extends JButton {
 
         private boolean expanded;
 
@@ -586,7 +652,7 @@ final class AboutPanel extends JPanel {
 
         private void showState() {
             setIcon(UIManager.getIcon(expanded ? "Tree.expandedIcon" : "Tree.collapsedIcon"));
-            getAccessibleContext().setAccessibleDescription(expanded ? "Expanded" : "Collapsed");
+            getAccessibleContext().setAccessibleDescription(expandedText(expanded));
         }
 
         @Override

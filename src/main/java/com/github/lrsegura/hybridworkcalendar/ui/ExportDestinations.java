@@ -1,7 +1,10 @@
 package com.github.lrsegura.hybridworkcalendar.ui;
 
-import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.export.ExportFiles;
+import com.github.lrsegura.hybridworkcalendar.i18n.FileProblems;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedReason;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 import java.awt.GraphicsEnvironment;
 import java.awt.Toolkit;
@@ -35,11 +38,12 @@ final class ExportDestinations {
      * @param suggested     the suggested file name
      * @param withExtension gives the chosen file the format's extension, or throws an
      *                      {@link IllegalArgumentException} with a message for the user
-     * @param document      what the file holds, in a sentence: {@code PDF document}
+     * @param documentKey   the message key of what the file holds, in a sentence: {@code PDF document}
+     * @param messages      the language of the export, captured when it began
      * @return the file and whether it replaces an existing one, or null if the user cancelled
      */
     static Destination choose(ExportFileDialogs dialogs, Path suggested, UnaryOperator<Path> withExtension,
-            String document) {
+            String documentKey, Messages messages) {
         Path next = suggested;
         while (true) {
             Path chosen = dialogs.chooseDestination(next);
@@ -51,18 +55,21 @@ final class ExportDestinations {
             try {
                 file = withExtension.apply(chosen).toAbsolutePath();
             } catch (IllegalArgumentException exception) {
-                // Also an InvalidPathException, for a name the file system does not accept.
-                dialogs.showProblem(exception.getMessage());
+                // Also an InvalidPathException, for a name the file system does not accept: its
+                // reason comes from the system and is shown as it is.
+                dialogs.showProblem(exception instanceof LocalizedReason localized
+                        ? messages.render(localized.localizedReason())
+                        : messages.format("export.name.invalid", String.valueOf(exception.getMessage())));
                 continue;
             }
             next = file;
             Path folder = file.getParent();
             if (folder == null || !Files.isDirectory(folder)) {
-                dialogs.showProblem("The folder " + folder + " does not exist. Choose an existing folder.");
+                dialogs.showProblem(messages.format("export.folderMissing", String.valueOf(folder)));
                 continue;
             }
             if (Files.isDirectory(file)) {
-                dialogs.showProblem(file + " is a folder. Choose a file name for the " + document + ".");
+                dialogs.showProblem(messages.format("export.isFolder", file, LocalizedMessage.of(documentKey)));
                 continue;
             }
             if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
@@ -76,29 +83,28 @@ final class ExportDestinations {
     }
 
     /**
-     * The file is saved whatever happened to its temporary file, so the export is reported as a
-     * success; a temporary file left behind is mentioned so that the user can delete it.
-     *
-     * @return a sentence to add to the success message, with its leading space, or an empty string
+     * The success message of an export. The file is saved whatever happened to its temporary
+     * file, so the export is reported as a success; a temporary file left behind is mentioned in a
+     * second sentence so that the user can delete it.
      */
-    static String cleanupNote(ExportFiles.Publication publication) {
+    static LocalizedMessage withCleanupNote(LocalizedMessage success, ExportFiles.Publication publication) {
         if (publication.cleanupFailure().isEmpty()) {
-            return "";
+            return success;
         }
         ExportFiles.CleanupFailure leftover = publication.cleanupFailure().get();
-        return " Its temporary file " + leftover.temporaryFile() + " could not be removed ("
-                + cleanupReason(leftover.cause()) + "); you can delete it.";
+        return LocalizedMessage.of("status.twoSentences", success, LocalizedMessage.of("export.cleanupNote",
+                leftover.temporaryFile(), cleanupReason(leftover.cause())));
     }
 
     /** Why a file could not be removed, without repeating its name, which the message gives. */
-    private static String cleanupReason(IOException cause) {
+    private static Object cleanupReason(IOException cause) {
         if (cause instanceof AccessDeniedException) {
-            return "permission denied";
+            return LocalizedMessage.of("file.problem.permissionDenied.short");
         }
         if (cause instanceof FileSystemException fileSystem && fileSystem.getReason() != null) {
             return fileSystem.getReason();
         }
-        return ApplicationConfigStore.describe(cause);
+        return FileProblems.describe(cause);
     }
 
     /** Ctrl on Linux and Windows, Command on macOS. Headless, where the toolkit cannot tell, Ctrl. */

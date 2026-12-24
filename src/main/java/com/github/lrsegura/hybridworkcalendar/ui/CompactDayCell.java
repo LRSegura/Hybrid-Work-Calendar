@@ -16,6 +16,7 @@ import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.ui.FlatLineBorder;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /**
  * One slot of a miniature month in the annual view: either a date of that month, shown as its day
@@ -40,6 +41,7 @@ final class CompactDayCell extends JLabel {
     private static final float TODAY_OUTLINE_WIDTH = 2f;
     /** The widest day number, measured in bold so that marking today never widens a cell. */
     private static final String WIDEST_NUMBER = "30";
+    /** In English, as tests read it; the cell shows it in the language of its messages. */
     static final String NO_ACTIVE_CYCLE = "No active cycle";
 
     // The three borders have the same insets, so marking today or blanking a cell never shifts the
@@ -51,6 +53,7 @@ final class CompactDayCell extends JLabel {
     private LocalDate date;
     private boolean today;
     private WorkMode workMode;
+    private Messages messages = Messages.english();
 
     CompactDayCell() {
         super("", SwingConstants.CENTER);
@@ -78,10 +81,22 @@ final class CompactDayCell extends JLabel {
         setText(Integer.toString(date.getDayOfMonth()));
         putClientProperty(FlatClientProperties.STYLE_CLASS,
                 today ? CalendarStyle.STYLE_COMPACT_TODAY_NUMBER : CalendarStyle.STYLE_COMPACT_DAY_NUMBER);
-        String description = DayCell.describe(date, workMode, today, NO_ACTIVE_CYCLE);
+        applyDescription();
+        applyThemeColors();
+    }
+
+    /** Shows the description of the date in another language, keeping the date and its work mode. */
+    void applyLanguage(Messages messages) {
+        this.messages = Objects.requireNonNull(messages, "Messages must not be null.");
+        if (date != null) {
+            applyDescription();
+        }
+    }
+
+    private void applyDescription() {
+        String description = DayCell.describe(date, workMode, today, messages.text("cycle.none"), messages);
         setToolTipText(description);
         getAccessibleContext().setAccessibleName(description);
-        applyThemeColors();
     }
 
     /** Leaves this slot empty: it belongs to an adjacent month, whose own panel shows that date. */

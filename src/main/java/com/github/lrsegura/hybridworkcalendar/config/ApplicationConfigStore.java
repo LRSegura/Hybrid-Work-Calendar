@@ -5,9 +5,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.FileSystemException;
 import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -24,13 +22,17 @@ import java.util.Properties;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 
-import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult.StoredTheme;
+import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult.StoredPreferences;
 import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
+import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
+import com.github.lrsegura.hybridworkcalendar.i18n.FileProblems;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedIOException;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
 
 /**
- * Stores the application configuration, the last applied schedule and the theme, in a small Java
- * properties file. Generate and Reset write schema version 2, which names the schedule type and
+ * Stores the application configuration, the last applied schedule, the theme and the language,
+ * in a small Java properties file. Generate and Reset write schema version 2, which names the schedule type and
  * holds only the entries of that type:
  *
  * <pre>
@@ -40,6 +42,7 @@ import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
  * onSiteWeeks=1
  * referenceWeekStart=2026-12-13
  * theme=DARK
+ * language=SPANISH
  * </pre>
  *
  * <pre>
@@ -58,11 +61,13 @@ import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
  *
  * <p>An empty {@code referenceWeekStart} in a weekly entry means that no schedule is active; a
  * single-day schedule always has a reference. {@code theme} is optional: files written before it
- * existed hold the Light theme, and get the property on their next save.
+ * existed hold the Light theme, and get the property on their next save. {@code language} is optional
+ * too: files written before it existed hold English, and are not rewritten to add it; a cycle or
+ * theme save keeps it as it is, an invalid value included, and only a language save changes it.
  *
  * <p>This is the only class that writes the file. Every save reads the current file and changes
- * only its own entries, so that saving the cycle keeps the theme and saving the theme keeps the
- * cycle as it is in the file, invalid values included. Writes go to a temporary file in the same
+ * only its own entries, so that saving the cycle keeps the theme and the language, and saving a
+ * preference keeps the cycle and the other preference as they are in the file, invalid values included. Writes go to a temporary file in the same
  * directory that then replaces the target, so a valid file is never truncated in place. Loading
  * never rewrites an existing file, even when its content is invalid.
  *
@@ -79,6 +84,7 @@ public final class ApplicationConfigStore {
     static final String REFERENCE_WEEK_START_KEY = "referenceWeekStart";
     static final String ON_SITE_DAY_KEY = "onSiteDay";
     static final String THEME_KEY = "theme";
+    static final String LANGUAGE_KEY = "language";
 
     /** Weekly cycles only, without {@code scheduleType}: read, and kept by theme saves. */
     static final String LEGACY_SCHEMA_VERSION = "1";
@@ -87,7 +93,7 @@ public final class ApplicationConfigStore {
 
     /** Order of the known entries in a written file; other entries follow in alphabetical order. */
     private static final List<String> KEY_ORDER = List.of(SCHEMA_VERSION_KEY, SCHEDULE_TYPE_KEY, REMOTE_WEEKS_KEY,
-            ON_SITE_WEEKS_KEY, REFERENCE_WEEK_START_KEY, ON_SITE_DAY_KEY, THEME_KEY);
+            ON_SITE_WEEKS_KEY, REFERENCE_WEEK_START_KEY, ON_SITE_DAY_KEY, THEME_KEY, LANGUAGE_KEY);
 
     /** Entries owned by a schedule of each type; a save removes those of the other type. */
     private static final List<String> WEEKLY_KEYS = List.of(REMOTE_WEEKS_KEY, ON_SITE_WEEKS_KEY);
@@ -118,8 +124,8 @@ public final class ApplicationConfigStore {
 
     /**
      * Reads and validates the configuration. On first start, when the file does not exist yet,
-     * it creates it without a cycle and with the Light theme. An invalid file is reported and left
-     * untouched.
+     * it creates it without a cycle, with the Light theme and in English. An invalid file is
+     * reported and left untouched.
      *
      * @return the outcome; never throws for expected file problems
      */
@@ -128,11 +134,12 @@ public final class ApplicationConfigStore {
             try {
                 Map<String, String> entries = initialEntries();
                 entries.put(THEME_KEY, ThemePreference.DEFAULT.name());
+                entries.put(LANGUAGE_KEY, ApplicationLanguage.DEFAULT.name());
                 write(entries);
                 return ConfigLoadResult.created();
             } catch (IOException exception) {
-                return ConfigLoadResult.unavailable("Could not create the configuration file "
-                        + configFile + " (" + describe(exception) + ").");
+                return ConfigLoadResult.unavailable(LocalizedMessage.of("config.cannotCreate", configFile.toString(),
+                        FileProblems.describe(exception)));
             }
         }
 
@@ -140,25 +147,25 @@ public final class ApplicationConfigStore {
         try (InputStream input = Files.newInputStream(configFile)) {
             properties.load(input);
         } catch (IOException exception) {
-            return ConfigLoadResult.unavailable("Could not read the configuration file "
-                    + configFile + " (" + describe(exception) + ").");
+            return ConfigLoadResult.unavailable(LocalizedMessage.of("config.cannotRead", configFile.toString(),
+                    FileProblems.describe(exception)));
         } catch (IllegalArgumentException exception) {
             // Properties throws this for a malformed Unicode escape sequence.
-            return invalid("it is not a valid properties file");
+            return invalid(LocalizedMessage.of("config.reason.notProperties"));
         }
         return validate(properties);
     }
 
     /**
      * Saves an applied schedule of either type, in schema version 2, keeping the saved theme and
-     * any unrelated entries, and removing the entries of the other schedule type. It also replaces
+     * language and any unrelated entries, and removing the entries of the other schedule type. It also replaces
      * a file that cannot be used.
      *
      * @param schedule the schedule to save
-     * @return the theme the file holds after the save
+     * @return the theme and language the file holds after the save
      * @throws IOException if the file could not be written; the previous file is then left as it was
      */
-    public synchronized ThemePreference saveSchedule(WorkSchedule schedule) throws IOException {
+    public synchronized SavedPreferences saveSchedule(WorkSchedule schedule) throws IOException {
         Objects.requireNonNull(schedule, "Schedule must not be null.");
         Map<String, String> cycle = new LinkedHashMap<>();
         cycle.put(SCHEDULE_TYPE_KEY, schedule.getType().name());
@@ -178,13 +185,13 @@ public final class ApplicationConfigStore {
 
     /**
      * Saves the state without a schedule (a weekly cycle of 3 remote weeks and 1 on-site week, no
-     * reference), in schema version 2, keeping the saved theme. It also replaces a file that cannot
-     * be used.
+     * reference), in schema version 2, keeping the saved theme and language. It also replaces a file
+     * that cannot be used.
      *
-     * @return the theme the file holds after the save
+     * @return the theme and language the file holds after the save
      * @throws IOException if the file could not be written; the previous file is then left as it was
      */
-    public synchronized ThemePreference saveWithoutCycle() throws IOException {
+    public synchronized SavedPreferences saveWithoutCycle() throws IOException {
         Map<String, String> cycle = initialEntries();
         cycle.remove(SCHEMA_VERSION_KEY);
         return saveCycle(cycle);
@@ -207,26 +214,24 @@ public final class ApplicationConfigStore {
     }
 
     /**
-     * Describes a file error in plain English for the user.
+     * Saves the language and keeps every other entry exactly as the file holds it, its schema
+     * version, the theme and an invalid cycle included. If the file does not exist, it is created
+     * without a cycle, with the Light theme.
      *
-     * @param exception the error
-     * @return a short explanation that includes the affected path when known
+     * @param language the language to save
+     * @throws IOException if the file could not be read or written, or if it cannot be kept as it
+     *                     is (it is not a properties file or has an unknown schema); the file is then
+     *                     left unchanged
      */
-    public static String describe(IOException exception) {
-        if (exception instanceof AccessDeniedException accessDenied) {
-            return "permission denied: " + accessDenied.getFile();
-        }
-        if (exception instanceof NoSuchFileException noSuchFile) {
-            return "not found: " + noSuchFile.getFile();
-        }
-        if (exception instanceof FileSystemException fileSystem) {
-            String reason = fileSystem.getReason() == null ? "file system error" : fileSystem.getReason();
-            // For a failed move, the other file is the destination: the configuration file the
-            // user knows about, rather than the internal temporary file.
-            String file = fileSystem.getOtherFile() != null ? fileSystem.getOtherFile() : fileSystem.getFile();
-            return file == null ? reason : reason + ": " + file;
-        }
-        return exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage();
+    public synchronized void saveLanguage(ApplicationLanguage language) throws IOException {
+        Objects.requireNonNull(language, "Language must not be null.");
+        Map<String, String> entries = readEntries().orElseGet(() -> {
+            Map<String, String> initial = initialEntries();
+            initial.put(THEME_KEY, ThemePreference.DEFAULT.name());
+            return initial;
+        });
+        entries.put(LANGUAGE_KEY, language.name());
+        write(entries);
     }
 
     // ---- Reading ---------------------------------------------------------------------------
@@ -234,33 +239,33 @@ public final class ApplicationConfigStore {
     private ConfigLoadResult validate(Properties properties) {
         String schemaVersion = value(properties, SCHEMA_VERSION_KEY);
         if (schemaVersion == null) {
-            return invalid("'" + SCHEMA_VERSION_KEY + "' is missing");
+            return invalid(missing(SCHEMA_VERSION_KEY));
         }
         if (!isKnownSchemaVersion(schemaVersion)) {
-            return invalid("unknown " + SCHEMA_VERSION_KEY + " '" + schemaVersion + "'");
+            return invalid(unknownValue(SCHEMA_VERSION_KEY, schemaVersion));
         }
-        StoredTheme theme = readTheme(properties);
+        StoredPreferences preferences = readPreferences(properties);
         if (LEGACY_SCHEMA_VERSION.equals(schemaVersion)) {
             // Version 1 knows weekly cycles only; a scheduleType entry in it is not read.
-            return validateWeekly(properties, theme);
+            return validateWeekly(properties, preferences);
         }
 
         String typeText = value(properties, SCHEDULE_TYPE_KEY);
         if (typeText == null) {
-            return invalid("'" + SCHEDULE_TYPE_KEY + "' is missing", theme);
+            return invalid(missing(SCHEDULE_TYPE_KEY), preferences);
         }
         Optional<ScheduleType> type = parseEnum(ScheduleType.class, typeText);
         if (type.isEmpty()) {
             // An unknown type is never read as weekly: it may come from a newer version.
-            return invalid("unknown " + SCHEDULE_TYPE_KEY + " '" + typeText + "'", theme);
+            return invalid(unknownValue(SCHEDULE_TYPE_KEY, typeText), preferences);
         }
         return switch (type.get()) {
-            case WEEKLY -> validateWeekly(properties, theme);
-            case SINGLE_DAY_EVERY_FOUR_WEEKS -> validateSingleDay(properties, theme);
+            case WEEKLY -> validateWeekly(properties, preferences);
+            case SINGLE_DAY_EVERY_FOUR_WEEKS -> validateSingleDay(properties, preferences);
         };
     }
 
-    private ConfigLoadResult validateWeekly(Properties properties, StoredTheme theme) {
+    private ConfigLoadResult validateWeekly(Properties properties, StoredPreferences preferences) {
         String remoteWeeksText = value(properties, REMOTE_WEEKS_KEY);
         String onSiteWeeksText = value(properties, ON_SITE_WEEKS_KEY);
         String referenceText = value(properties, REFERENCE_WEEK_START_KEY);
@@ -269,59 +274,54 @@ public final class ApplicationConfigStore {
                 {ON_SITE_WEEKS_KEY, onSiteWeeksText},
                 {REFERENCE_WEEK_START_KEY, referenceText}}) {
             if (field[1] == null) {
-                return invalid("'" + field[0] + "' is missing", theme);
+                return invalid(missing(field[0]), preferences);
             }
         }
 
         Integer remoteWeeks = parseWeeks(remoteWeeksText);
         if (remoteWeeks == null) {
-            return invalid("'" + REMOTE_WEEKS_KEY + "' must be a whole number between "
-                    + WorkSchedule.MIN_WEEKS + " and " + WorkSchedule.MAX_WEEKS + ", but was '" + remoteWeeksText + "'",
-                    theme);
+            return invalid(invalidWeeks(REMOTE_WEEKS_KEY, remoteWeeksText), preferences);
         }
         Integer onSiteWeeks = parseWeeks(onSiteWeeksText);
         if (onSiteWeeks == null) {
-            return invalid("'" + ON_SITE_WEEKS_KEY + "' must be a whole number between "
-                    + WorkSchedule.MIN_WEEKS + " and " + WorkSchedule.MAX_WEEKS + ", but was '" + onSiteWeeksText + "'",
-                    theme);
+            return invalid(invalidWeeks(ON_SITE_WEEKS_KEY, onSiteWeeksText), preferences);
         }
 
         if (referenceText.isEmpty()) {
-            return ConfigLoadResult.noCycle(theme);
+            return ConfigLoadResult.noCycle(preferences);
         }
         ReferenceOrError reference = parseReference(referenceText);
         if (reference.error() != null) {
-            return invalid(reference.error(), theme);
+            return invalid(reference.error(), preferences);
         }
-        return ConfigLoadResult.restored(new WorkSchedule(reference.weekStart(), remoteWeeks, onSiteWeeks), theme);
+        return ConfigLoadResult.restored(new WorkSchedule(reference.weekStart(), remoteWeeks, onSiteWeeks), preferences);
     }
 
     /** A single-day schedule always has a reference: Reset saves the weekly state without one. */
-    private ConfigLoadResult validateSingleDay(Properties properties, StoredTheme theme) {
+    private ConfigLoadResult validateSingleDay(Properties properties, StoredPreferences preferences) {
         String referenceText = value(properties, REFERENCE_WEEK_START_KEY);
         if (referenceText == null) {
-            return invalid("'" + REFERENCE_WEEK_START_KEY + "' is missing", theme);
+            return invalid(missing(REFERENCE_WEEK_START_KEY), preferences);
         }
         if (referenceText.isEmpty()) {
-            return invalid("'" + REFERENCE_WEEK_START_KEY + "' must not be empty for a "
-                    + ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS.name() + " schedule", theme);
+            return invalid(LocalizedMessage.of("config.reason.emptyReference", REFERENCE_WEEK_START_KEY,
+                    ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS.name()), preferences);
         }
         String dayText = value(properties, ON_SITE_DAY_KEY);
         if (dayText == null) {
-            return invalid("'" + ON_SITE_DAY_KEY + "' is missing", theme);
+            return invalid(missing(ON_SITE_DAY_KEY), preferences);
         }
         Optional<DayOfWeek> onSiteDay = parseEnum(DayOfWeek.class, dayText)
                 .filter(day -> day != DayOfWeek.SATURDAY && day != DayOfWeek.SUNDAY);
         if (onSiteDay.isEmpty()) {
-            return invalid("'" + ON_SITE_DAY_KEY + "' must be a working day from MONDAY to FRIDAY, but was '"
-                    + dayText + "'", theme);
+            return invalid(LocalizedMessage.of("config.reason.onSiteDay", ON_SITE_DAY_KEY, dayText), preferences);
         }
         ReferenceOrError reference = parseReference(referenceText);
         if (reference.error() != null) {
-            return invalid(reference.error(), theme);
+            return invalid(reference.error(), preferences);
         }
         return ConfigLoadResult.restored(
-                WorkSchedule.singleDayEveryFourWeeks(reference.weekStart(), onSiteDay.get()), theme);
+                WorkSchedule.singleDayEveryFourWeeks(reference.weekStart(), onSiteDay.get()), preferences);
     }
 
     /** Parses a non-empty reference strictly: an ISO date that falls on a Sunday. */
@@ -331,18 +331,17 @@ public final class ApplicationConfigStore {
             // ISO_LOCAL_DATE resolves strictly: 2026-02-30 or 2026-2-1 are rejected, not adjusted.
             date = LocalDate.parse(text);
         } catch (DateTimeException exception) {
-            return new ReferenceOrError(null, "'" + REFERENCE_WEEK_START_KEY
-                    + "' must be an ISO date such as 2026-12-13, but was '" + text + "'");
+            return new ReferenceOrError(null, LocalizedMessage.of("config.reason.isoDate", REFERENCE_WEEK_START_KEY, text));
         }
         if (date.getDayOfWeek() != WorkSchedule.WEEK_START) {
-            return new ReferenceOrError(null, "'" + REFERENCE_WEEK_START_KEY + "' must be a Sunday, but was "
-                    + date + " (" + date.getDayOfWeek() + ")");
+            return new ReferenceOrError(null, LocalizedMessage.of("config.reason.notSunday", REFERENCE_WEEK_START_KEY,
+                    date.toString(), date.getDayOfWeek().name()));
         }
         return new ReferenceOrError(date, null);
     }
 
     /** A parsed reference Sunday, or the reason it cannot be used. */
-    private record ReferenceOrError(LocalDate weekStart, String error) {
+    private record ReferenceOrError(LocalDate weekStart, LocalizedMessage error) {
     }
 
     private static boolean isKnownSchemaVersion(String schemaVersion) {
@@ -359,15 +358,54 @@ public final class ApplicationConfigStore {
         return Optional.empty();
     }
 
-    /** A missing {@code theme} is the Light theme of files written before it existed, not an error. */
-    private StoredTheme readTheme(Properties properties) {
-        String text = value(properties, THEME_KEY);
-        if (text == null) {
-            return StoredTheme.of(ThemePreference.DEFAULT);
+    /**
+     * Reads the preferences of a file whose schema is known. A missing {@code theme} is the Light
+     * theme, and a missing {@code language} English, of files written before they existed: not
+     * errors. An invalid value of one does not affect the other, nor the cycle.
+     */
+    private StoredPreferences readPreferences(Properties properties) {
+        Optional<ThemePreference> theme;
+        Optional<LocalizedMessage> themeWarning = Optional.empty();
+        String themeText = value(properties, THEME_KEY);
+        if (themeText == null) {
+            theme = Optional.of(ThemePreference.DEFAULT);
+        } else {
+            theme = ThemePreference.parse(themeText);
+            if (theme.isEmpty()) {
+                themeWarning = Optional.of(LocalizedMessage.of("config.theme.unknown", configFile.toString(), THEME_KEY,
+                        themeText, ThemePreference.DEFAULT.name()));
+            }
         }
-        return ThemePreference.parse(text).map(StoredTheme::of).orElseGet(() -> StoredTheme.invalid(
-                "The configuration file " + configFile + " has an unknown " + THEME_KEY + " '" + text
-                        + "'; starting with the " + ThemePreference.DEFAULT.name() + " theme. The file was not changed."));
+        String languageText = value(properties, LANGUAGE_KEY);
+        Optional<ApplicationLanguage> language = storedLanguage(languageText);
+        Optional<LocalizedMessage> languageWarning = Optional.empty();
+        if (language.isEmpty()) {
+            languageWarning = Optional.of(LocalizedMessage.of("config.language.unknown", configFile.toString(),
+                    LANGUAGE_KEY, languageText));
+        }
+        return new StoredPreferences(theme, themeWarning, language, languageWarning);
+    }
+
+    /**
+     * The valid language a {@code language} entry holds, read the same way at startup and after a
+     * cycle save: a missing entry is English, the default of files written before it existed, and
+     * an empty or unknown value holds none.
+     */
+    private static Optional<ApplicationLanguage> storedLanguage(String text) {
+        return text == null ? Optional.of(ApplicationLanguage.DEFAULT) : ApplicationLanguage.parse(text.strip());
+    }
+
+    private static LocalizedMessage missing(String key) {
+        return LocalizedMessage.of("config.reason.missing", key);
+    }
+
+    private static LocalizedMessage unknownValue(String key, String value) {
+        return LocalizedMessage.of("config.reason.unknownValue", key, value);
+    }
+
+    private static LocalizedMessage invalidWeeks(String key, String value) {
+        return LocalizedMessage.of("config.reason.weeks", key, Integer.toString(WorkSchedule.MIN_WEEKS),
+                Integer.toString(WorkSchedule.MAX_WEEKS), value);
     }
 
     private static String value(Properties properties, String key) {
@@ -383,14 +421,13 @@ public final class ApplicationConfigStore {
         return weeks >= WorkSchedule.MIN_WEEKS && weeks <= WorkSchedule.MAX_WEEKS ? weeks : null;
     }
 
-    /** The file is not usable at all: its theme is not trusted either. */
-    private ConfigLoadResult invalid(String reason) {
-        return invalid(reason, StoredTheme.UNKNOWN);
+    /** The file is not usable at all: its preferences are not trusted either. */
+    private ConfigLoadResult invalid(LocalizedMessage reason) {
+        return invalid(reason, StoredPreferences.UNKNOWN);
     }
 
-    private ConfigLoadResult invalid(String reason, StoredTheme theme) {
-        return ConfigLoadResult.invalid("The configuration file " + configFile + " cannot be used: " + reason
-                + ". Starting without a cycle; the file was not changed.", theme);
+    private ConfigLoadResult invalid(LocalizedMessage reason, StoredPreferences preferences) {
+        return ConfigLoadResult.invalid(LocalizedMessage.of("config.invalid", configFile.toString(), reason), preferences);
     }
 
     // ---- Saving ----------------------------------------------------------------------------
@@ -398,9 +435,10 @@ public final class ApplicationConfigStore {
     /**
      * Writes the given schedule entries in schema version 2, with the theme the file holds, after
      * removing every schedule entry the new ones do not set, so that no stale value of the other
-     * type survives. Unrelated entries are kept.
+     * type survives. Unrelated entries are kept, and so is the language entry, exactly as written:
+     * a cycle save neither adds one nor corrects an invalid one.
      */
-    private ThemePreference saveCycle(Map<String, String> cycle) throws IOException {
+    private SavedPreferences saveCycle(Map<String, String> cycle) throws IOException {
         Map<String, String> entries;
         try {
             entries = readEntries().orElseGet(LinkedHashMap::new);
@@ -418,7 +456,7 @@ public final class ApplicationConfigStore {
         entries.putAll(cycle);
         entries.put(THEME_KEY, theme.name());
         write(entries);
-        return theme;
+        return new SavedPreferences(theme, storedLanguage(entries.get(LANGUAGE_KEY)));
     }
 
     /**
@@ -437,14 +475,17 @@ public final class ApplicationConfigStore {
         try (InputStream input = Files.newInputStream(configFile)) {
             properties.load(input);
         } catch (IllegalArgumentException exception) {
-            throw new IOException("the configuration file " + configFile
-                    + " is not a valid properties file, so it was not changed", exception);
+            throw new LocalizedIOException(LocalizedMessage.of("config.unchanged.notProperties", configFile.toString()),
+                    exception);
         }
         String schemaVersion = value(properties, SCHEMA_VERSION_KEY);
-        if (schemaVersion == null || !isKnownSchemaVersion(schemaVersion)) {
-            throw new IOException("the configuration file " + configFile + " has "
-                    + (schemaVersion == null ? "no " + SCHEMA_VERSION_KEY : "an unknown " + SCHEMA_VERSION_KEY + " '"
-                            + schemaVersion + "'") + ", so it was not changed");
+        if (schemaVersion == null) {
+            throw new LocalizedIOException(LocalizedMessage.of("config.unchanged.noSchema", configFile.toString(),
+                    SCHEMA_VERSION_KEY));
+        }
+        if (!isKnownSchemaVersion(schemaVersion)) {
+            throw new LocalizedIOException(LocalizedMessage.of("config.unchanged.unknownSchema", configFile.toString(),
+                    SCHEMA_VERSION_KEY, schemaVersion));
         }
         Map<String, String> entries = new LinkedHashMap<>();
         for (String key : properties.stringPropertyNames()) {
@@ -453,7 +494,7 @@ public final class ApplicationConfigStore {
         return Optional.of(entries);
     }
 
-    /** Content of a file without a cycle, as created on first start; the theme is added by the caller. */
+    /** Content of a file without a cycle, as created on first start; the preferences are added by the caller. */
     private static Map<String, String> initialEntries() {
         Map<String, String> entries = new LinkedHashMap<>();
         entries.put(SCHEMA_VERSION_KEY, SCHEMA_VERSION);
@@ -491,7 +532,7 @@ public final class ApplicationConfigStore {
 
     /**
      * Escapes text so that {@link Properties#load(InputStream)} reads it back unchanged. Ordinary
-     * values (numbers, ISO dates, type, day and theme names) contain nothing to escape and are written as they are;
+     * values (numbers, ISO dates, type, day, theme and language names) contain nothing to escape and are written as they are;
      * this matters for hand-edited values that a theme save keeps.
      */
     private static void escape(StringBuilder content, String text) {

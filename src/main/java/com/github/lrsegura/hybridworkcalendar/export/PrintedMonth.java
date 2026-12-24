@@ -2,10 +2,8 @@ package com.github.lrsegura.hybridworkcalendar.export;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
@@ -80,11 +78,6 @@ final class PrintedMonth {
 
     YearMonth getYearMonth() {
         return yearMonth;
-    }
-
-    /** The full English month name, such as {@code January}. */
-    String getMonthName() {
-        return yearMonth.getMonth().getDisplayName(TextStyle.FULL, Locale.ENGLISH);
     }
 
     /** The 42 slots, row by row, each row from Sunday to Saturday. */

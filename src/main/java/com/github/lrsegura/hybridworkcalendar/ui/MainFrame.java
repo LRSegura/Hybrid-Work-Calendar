@@ -8,15 +8,22 @@ import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
 import java.time.Clock;
+import java.util.Locale;
+import java.util.MissingResourceException;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
+import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JMenuBar;
 import javax.swing.JOptionPane;
+import javax.swing.UIManager;
 import javax.swing.WindowConstants;
 
 import com.formdev.flatlaf.util.UIScale;
@@ -25,6 +32,8 @@ import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult;
 import com.github.lrsegura.hybridworkcalendar.export.ICalendarExporter;
 import com.github.lrsegura.hybridworkcalendar.export.PdfCalendarExporter;
+import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 import com.github.lrsegura.hybridworkcalendar.info.ApplicationInfo;
 import com.github.lrsegura.hybridworkcalendar.ui.Appearance.ThemeChangeException;
 
@@ -33,10 +42,15 @@ import com.github.lrsegura.hybridworkcalendar.ui.Appearance.ThemeChangeException
  * {@link MainPanel}, which coordinates the pending, active and persisted cycle and saves the chosen
  * theme. It connects the PDF and iCalendar exports of the File menu to the content, to the file
  * executor and to one shared {@link ExportGuard}, and Help → About to the {@link AboutDialog}.
+ *
+ * <p>It also changes the language chosen in View → Language, in place: the window, its content and
+ * its state stay as they are, and only their texts change (see {@link #chooseLanguage}).
  */
 public final class MainFrame extends JFrame {
 
+    /** The name of the application, the same in every language. */
     private static final String TITLE = "Hybrid Work Calendar";
+    private static final Logger LOGGER = System.getLogger(MainFrame.class.getName());
     /** Sizes in unscaled pixels: they grow with the FlatLaf scale factor, like the content. */
     private static final Dimension INITIAL_SIZE = new Dimension(1000, 760);
     /**
@@ -50,6 +64,12 @@ public final class MainFrame extends JFrame {
     private final ApplicationInfo applicationInfo;
     /** The About dialog while it is open; null otherwise. */
     private AboutDialog aboutDialog;
+    /** The language shown. */
+    private Messages messages;
+    private final MainPanel content;
+    private final MainMenuBar menuBar;
+    private final PdfExportAction exportAction;
+    private final ICalendarExportAction iCalendarExportAction;
 
     /**
      * Creates the window with the system clock. The theme saved in the configuration must be
@@ -60,7 +80,19 @@ public final class MainFrame extends JFrame {
      * @param applicationInfo the build information read at startup, for Help → About
      */
     public MainFrame(ApplicationConfigStore configStore, ConfigLoadResult loaded, ApplicationInfo applicationInfo) {
-        this(Clock.systemDefaultZone(), configStore, loaded, applicationInfo);
+        this(configStore, loaded, applicationInfo, Messages.english());
+    }
+
+    /**
+     * Creates the window with the system clock, in a language. The theme saved in the
+     * configuration must be installed already, and the default locale of the Swing components set
+     * to the language.
+     *
+     * @param messages the language to start in, resolved from the saved preference
+     */
+    public MainFrame(ApplicationConfigStore configStore, ConfigLoadResult loaded, ApplicationInfo applicationInfo,
+            Messages messages) {
+        this(Clock.systemDefaultZone(), configStore, loaded, applicationInfo, messages);
     }
 
     /**
@@ -73,8 +105,15 @@ public final class MainFrame extends JFrame {
      */
     MainFrame(Clock clock, ApplicationConfigStore configStore, ConfigLoadResult loaded,
             ApplicationInfo applicationInfo) {
+        this(clock, configStore, loaded, applicationInfo, Messages.english());
+    }
+
+    MainFrame(Clock clock, ApplicationConfigStore configStore, ConfigLoadResult loaded,
+            ApplicationInfo applicationInfo, Messages messages) {
         super(TITLE);
         this.applicationInfo = Objects.requireNonNull(applicationInfo, "Application information must not be null.");
+        this.messages = Objects.requireNonNull(messages, "Messages must not be null.");
+        setLocale(messages.getLocale());
         // Every available size, so the platform picks the best one for each place it shows the
         // icon. The icon is the same in every theme, so theme changes leave it as it is.
         setIconImages(ApplicationIcons.load());
@@ -91,23 +130,32 @@ public final class MainFrame extends JFrame {
         });
 
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-        MainPanel content = new MainPanel(clock, configStore, loaded, ioExecutor);
+        content = new MainPanel(clock, configStore, loaded, ioExecutor, messages);
         setContentPane(content);
         // Both exports share the file executor: their files are written in turn with the
         // configuration saves, and an accepted export completes before the application exits.
         // They also share one guard, so only one export of either format is under way at a time.
         ExportGuard exportGuard = new ExportGuard();
         PdfCalendarExporter exporter = new PdfCalendarExporter();
-        PdfExportAction exportAction = new PdfExportAction(content::exportRequest,
+        exportAction = new PdfExportAction(content::exportRequest,
                 new FileChooserExportDialogs(this), exporter::export, ioExecutor, exportGuard,
                 content::showExportSucceeded, content::showExportFailed);
         ICalendarExporter iCalendarExporter = new ICalendarExporter();
-        ICalendarExportAction iCalendarExportAction = new ICalendarExportAction(content::exportSnapshot,
+        iCalendarExportAction = new ICalendarExportAction(content::exportSnapshot,
                 new ICalendarExportDialogs(this), iCalendarExporter::export, ioExecutor, exportGuard,
                 content::showExportSucceeded, content::showExportFailed);
+        exportAction.applyLanguage(messages);
+        iCalendarExportAction.applyLanguage(messages);
         content.setActiveScheduleListener(exportGuard::refresh);
-        MainMenuBar menuBar = new MainMenuBar(exportAction, iCalendarExportAction, this::showAbout,
-                theme -> chooseTheme(theme, content, Appearance::changeTheme, this::reportThemeFailure));
+        menuBar = new MainMenuBar(exportAction, iCalendarExportAction, this::showAbout,
+                theme -> chooseTheme(theme, content, (chosen, refresh) -> Appearance.changeTheme(chosen, () -> {
+                    // A new look and feel brings new defaults, in the JVM's locale until told otherwise.
+                    useLocale(this.messages.getLocale());
+                    refresh.run();
+                }), this::reportThemeFailure),
+                language -> this.messages = chooseLanguage(language, this.messages, Messages::of, this::applyLanguage,
+                        content::saveLanguage, this::reportLanguageFailure),
+                () -> this.messages);
         setJMenuBar(menuBar);
         setMinimumSize(fitToScreen(minimumSize(menuBar)));
         setSize(fitToScreen(UIScale.scale(INITIAL_SIZE)));
@@ -135,6 +183,98 @@ public final class MainFrame extends JFrame {
     }
 
     /**
+     * Shows a language chosen in the menu, then saves it. The texts change in place: nothing is
+     * created again, no action runs and no state changes. A language whose texts cannot be loaded
+     * is reported, leaves the language shown as it is and is not saved. Choosing the language shown
+     * saves it only if it is not saved yet, for example after a failed save.
+     *
+     * @param shown     the language shown now
+     * @param loader    loads and checks the texts of a language; {@link Messages#of}
+     * @param presenter shows every text in the loaded language; if it fails, the texts are shown
+     *                  in the previous language again, the failure is reported and nothing is saved
+     * @param saver     saves the language; {@link MainPanel#saveLanguage}
+     * @param onFailure reports a language whose texts could not be loaded or shown
+     * @return the language shown afterwards
+     */
+    static Messages chooseLanguage(ApplicationLanguage language, Messages shown, LanguageLoader loader,
+            Consumer<Messages> presenter, Consumer<ApplicationLanguage> saver,
+            BiConsumer<ApplicationLanguage, MissingResourceException> onFailure) {
+        Messages next = shown;
+        if (language != shown.getLanguage()) {
+            try {
+                next = loader.load(language);
+            } catch (MissingResourceException failure) {
+                onFailure.accept(language, failure);
+                return shown;
+            }
+            try {
+                presenter.accept(next);
+            } catch (RuntimeException failure) {
+                // Not expected: the texts were checked. Show every text as before, so that no
+                // label is left in the language that failed.
+                LOGGER.log(Level.ERROR, "The " + language.getAutonym() + " texts could not be shown.", failure);
+                presenter.accept(shown);
+                MissingResourceException reported = new MissingResourceException(
+                        String.valueOf(failure.getMessage()), Messages.class.getName(), "");
+                reported.initCause(failure);
+                onFailure.accept(language, reported);
+                return shown;
+            }
+        }
+        saver.accept(language);
+        return next;
+    }
+
+    /**
+     * Makes the standard Swing texts, such as those of the save dialog and the message boxes,
+     * follow a language: new components take it as their locale, and the look and feel defaults
+     * use it for texts asked without a locale. The JVM's default locale is left as it is. It runs
+     * on the Event Dispatch Thread, after the look and feel is installed, and again after a theme
+     * change, which brings new defaults.
+     */
+    public static void useLocale(Locale locale) {
+        JComponent.setDefaultLocale(locale);
+        UIManager.getDefaults().setDefaultLocale(locale);
+        UIManager.getLookAndFeelDefaults().setDefaultLocale(locale);
+    }
+
+    /** Loads and checks the texts of a language, as {@link Messages#of} does. */
+    @FunctionalInterface
+    interface LanguageLoader {
+
+        /** @throws MissingResourceException if the texts are missing or incomplete */
+        Messages load(ApplicationLanguage language);
+    }
+
+    /**
+     * Shows every text of the window in a language. Standard Swing dialogs, such as the save
+     * dialog and the message boxes, take their texts from the default locale of the components
+     * when they are created, so it is set too; the JVM's default locale is left as it is.
+     */
+    private void applyLanguage(Messages next) {
+        setLocale(next.getLocale());
+        presentLanguage(next, exportAction, iCalendarExportAction, content, menuBar);
+        getRootPane().revalidate();
+        repaint();
+    }
+
+    /** Shows the content, the menus and the actions of the window in a language. */
+    static void presentLanguage(Messages next, PdfExportAction exportAction, ICalendarExportAction iCalendarExportAction,
+            MainPanel content, MainMenuBar menuBar) {
+        useLocale(next.getLocale());
+        // The actions first: the menu items copy their descriptions.
+        exportAction.applyLanguage(next);
+        iCalendarExportAction.applyLanguage(next);
+        content.applyLanguage(next);
+        menuBar.applyLanguage(next);
+    }
+
+    private void reportLanguageFailure(ApplicationLanguage language, MissingResourceException failure) {
+        JOptionPane.showMessageDialog(this, messages.format("language.failure", language.getAutonym(),
+                failure.getMessage(), messages.getLanguage().getAutonym()), TITLE, JOptionPane.ERROR_MESSAGE);
+    }
+
+    /**
      * Shows the About dialog. It is modal, so this returns once it is closed; an About request
      * while it is open (which its modality prevents from the menu) only brings it to the front, so
      * there is never more than one.
@@ -144,7 +284,7 @@ public final class MainFrame extends JFrame {
             aboutDialog.toFront();
             return;
         }
-        AboutDialog dialog = new AboutDialog(this, applicationInfo);
+        AboutDialog dialog = new AboutDialog(this, applicationInfo, messages);
         aboutDialog = dialog;
         try {
             dialog.setVisible(true);
@@ -157,11 +297,16 @@ public final class MainFrame extends JFrame {
 
     private void reportThemeFailure(ThemeChangeException failure) {
         String outcome = failure.getRestored()
-                .map(restored -> "The " + restored.getDisplayName() + " theme is still active.")
-                .orElse("The previous theme could not be restored either, so the appearance may be "
-                        + "inconsistent. Restart the application to restore it.");
-        JOptionPane.showMessageDialog(this, failure.getMessage() + "\n" + outcome, TITLE,
+                .map(restored -> messages.format("theme.failure.stillActive", themeName(restored)))
+                .orElse(messages.text("theme.failure.notRestored"));
+        Throwable cause = failure.getCause() != null ? failure.getCause() : failure;
+        JOptionPane.showMessageDialog(this, messages.format("theme.failure.notApplied",
+                themeName(failure.getRequested()), String.valueOf(cause.getMessage())) + "\n" + outcome, TITLE,
                 JOptionPane.ERROR_MESSAGE);
+    }
+
+    private String themeName(ApplicationTheme theme) {
+        return messages.text("theme." + theme.name());
     }
 
     /** Installs a theme and refreshes the components, as {@link Appearance#changeTheme} does. */

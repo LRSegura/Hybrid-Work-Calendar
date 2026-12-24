@@ -16,9 +16,11 @@ import javax.swing.AbstractAction;
 import javax.swing.KeyStroke;
 import javax.swing.SwingWorker;
 
-import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.export.CalendarExportRequest;
 import com.github.lrsegura.hybridworkcalendar.export.ExportFiles;
+import com.github.lrsegura.hybridworkcalendar.i18n.FileProblems;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /**
  * File → Export to PDF...: saves the month or year being viewed, with the active schedule, as a
@@ -36,6 +38,7 @@ import com.github.lrsegura.hybridworkcalendar.export.ExportFiles;
  */
 final class PdfExportAction extends AbstractAction {
 
+    /** In English, as the action starts; {@link #applyLanguage} shows it in another language. */
     static final String NAME_TEXT = "Export to PDF...";
     static final String DESCRIPTION = "Save the month or year shown, with the active cycle, as a PDF document";
 
@@ -45,8 +48,8 @@ final class PdfExportAction extends AbstractAction {
     private final Dialogs dialogs;
     private final Exporter exporter;
     private final Executor executor;
-    private final Consumer<String> onSuccess;
-    private final Consumer<String> onFailure;
+    private final Consumer<LocalizedMessage> onSuccess;
+    private final Consumer<LocalizedMessage> onFailure;
 
     /** Held from the moment the action runs until its dialog is closed or its document written. */
     private final ExportGuard guard;
@@ -75,7 +78,7 @@ final class PdfExportAction extends AbstractAction {
      * @see #PdfExportAction(Supplier, Dialogs, Exporter, Executor, ExportGuard, Consumer, Consumer)
      */
     PdfExportAction(Supplier<Optional<CalendarExportRequest>> requests, Dialogs dialogs, Exporter exporter,
-            Executor executor, Consumer<String> onSuccess, Consumer<String> onFailure) {
+            Executor executor, Consumer<LocalizedMessage> onSuccess, Consumer<LocalizedMessage> onFailure) {
         this(requests, dialogs, exporter, executor, new ExportGuard(), onSuccess, onFailure);
     }
 
@@ -86,12 +89,14 @@ final class PdfExportAction extends AbstractAction {
      *                  without an active schedule
      * @param executor  runs file operations one at a time, off the Event Dispatch Thread
      * @param guard     the export under way, shared with the other export actions
-     * @param onSuccess receives a sentence that tells which document was saved where, and, if
-     *                  its temporary file could not be removed, which file the user can delete
-     * @param onFailure receives a sentence that tells why no document was saved
+     * @param onSuccess receives a message that tells which document was saved where, and, if
+     *                  its temporary file could not be removed, which file the user can delete;
+     *                  it is shown in the language of the window when it arrives
+     * @param onFailure receives a message that tells why no document was saved
      */
     PdfExportAction(Supplier<Optional<CalendarExportRequest>> requests, Dialogs dialogs, Exporter exporter,
-            Executor executor, ExportGuard guard, Consumer<String> onSuccess, Consumer<String> onFailure) {
+            Executor executor, ExportGuard guard, Consumer<LocalizedMessage> onSuccess,
+            Consumer<LocalizedMessage> onFailure) {
         super(NAME_TEXT);
         this.requests = Objects.requireNonNull(requests, "Request source must not be null.");
         this.dialogs = Objects.requireNonNull(dialogs, "Dialogs must not be null.");
@@ -100,11 +105,18 @@ final class PdfExportAction extends AbstractAction {
         this.onSuccess = Objects.requireNonNull(onSuccess, "Success handler must not be null.");
         this.onFailure = Objects.requireNonNull(onFailure, "Failure handler must not be null.");
         this.guard = Objects.requireNonNull(guard, "Export guard must not be null.");
-        putValue(MNEMONIC_KEY, KeyEvent.VK_E);
+        // The shortcut is the same in every language.
         putValue(ACCELERATOR_KEY, KeyStroke.getKeyStroke(KeyEvent.VK_E, ExportDestinations.menuShortcutModifier()));
-        putValue(LONG_DESCRIPTION, DESCRIPTION);
+        applyLanguage(Messages.english());
         guard.addListener(this::refreshEnabled);
         refreshEnabled();
+    }
+
+    /** Shows the name, mnemonic and description of the action in a language. */
+    void applyLanguage(Messages messages) {
+        putValue(NAME, messages.text("export.pdf.action"));
+        putValue(MNEMONIC_KEY, (int) messages.mnemonic("export.pdf.action.mnemonic"));
+        putValue(LONG_DESCRIPTION, messages.text("export.pdf.action.description"));
     }
 
     /**
@@ -142,8 +154,10 @@ final class PdfExportAction extends AbstractAction {
         }
         boolean queued = false;
         try {
+            dialogs.useLanguage(request.getMessages());
             ExportDestinations.Destination destination = ExportDestinations.choose(dialogs,
-                    Path.of(request.getDefaultFileName()), ExportFiles::withPdfExtension, "PDF document");
+                    Path.of(request.getDefaultFileName()), ExportFiles::withPdfExtension, "export.pdf.document",
+                    request.getMessages());
             if (destination != null) {
                 queue(request, destination);
                 queued = true;
@@ -185,21 +199,23 @@ final class PdfExportAction extends AbstractAction {
      * The document is saved whatever happened to its temporary file, so the export is reported as
      * a success; a temporary file left behind is mentioned so that the user can delete it.
      */
-    private static String successMessage(CalendarExportRequest request, Path file,
+    private static LocalizedMessage successMessage(CalendarExportRequest request, Path file,
             ExportFiles.Publication publication) {
-        return "Exported " + request.getPeriodTitle() + " to " + file + "." + ExportDestinations.cleanupNote(publication);
+        return ExportDestinations.withCleanupNote(
+                LocalizedMessage.of("export.pdf.success", request.getPeriodName(), file), publication);
     }
 
-    private static String failureMessage(CalendarExportRequest request, Throwable cause) {
-        String reason;
+    private static LocalizedMessage failureMessage(CalendarExportRequest request, Throwable cause) {
+        LocalizedMessage reason;
         if (cause instanceof IOException ioException) {
-            reason = ApplicationConfigStore.describe(ioException);
+            reason = FileProblems.describe(ioException);
         } else {
             // Not an expected file problem: the details go to the log, not to the window.
-            LOGGER.log(Level.ERROR, "The PDF document of " + request.getPeriodTitle() + " could not be created.", cause);
-            reason = "unexpected error";
+            LOGGER.log(Level.ERROR, "The PDF document of " + Messages.english().render(request.getPeriodName())
+                    + " could not be created.", cause);
+            reason = LocalizedMessage.of("export.unexpectedError");
         }
-        return "Could not export " + request.getPeriodTitle() + " (" + reason + "). No document was saved.";
+        return LocalizedMessage.of("export.pdf.failure", request.getPeriodName(), reason);
     }
 
 }

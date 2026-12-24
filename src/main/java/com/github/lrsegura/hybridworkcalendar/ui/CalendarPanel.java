@@ -17,10 +17,8 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -39,6 +37,7 @@ import com.formdev.flatlaf.FlatClientProperties;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /**
  * Large, resizable monthly calendar: a header row with the day names and a stable grid of
@@ -78,6 +77,7 @@ public final class CalendarPanel extends JPanel {
     private LocalDate focusedWeekStart;
     private Consumer<LocalDate> weekSelectionListener = weekStart -> {
     };
+    private Messages messages = Messages.english();
 
     public CalendarPanel() {
         super(new BorderLayout(0, CalendarStyle.scale(CELL_GAP)));
@@ -97,6 +97,33 @@ public final class CalendarPanel extends JPanel {
                 gridPanel.repaint();
             }
         });
+        applyTexts();
+    }
+
+    /**
+     * Shows the texts in another language. As for a theme change, only the presentation changes:
+     * the month, the cycle and the selected, focused and hovered weeks are kept.
+     */
+    void applyLanguage(Messages messages) {
+        this.messages = Objects.requireNonNull(messages, "Messages must not be null.");
+        applyTexts();
+        for (DayCell cell : cells) {
+            cell.applyLanguage(messages);
+        }
+        revalidate();
+        repaint();
+    }
+
+    private void applyTexts() {
+        for (int column = 0; column < dayNameLabels.size(); column++) {
+            DayOfWeek dayOfWeek = DayOfWeek.SUNDAY.plus(column);
+            JLabel label = dayNameLabels.get(column);
+            label.setText(messages.shortDayName(dayOfWeek));
+            String fullName = messages.standaloneDayName(dayOfWeek);
+            label.setToolTipText(isWeekend(dayOfWeek) ? messages.format("calendar.weekday.weekend", fullName) : fullName);
+        }
+        gridPanel.getAccessibleContext().setAccessibleName(messages.text("calendar.weeks.accessibleName"));
+        gridPanel.getAccessibleContext().setAccessibleDescription(messages.text("calendar.weeks.accessibleDescription"));
     }
 
     /**
@@ -260,13 +287,9 @@ public final class CalendarPanel extends JPanel {
         dayNamesPanel.setBorder(CalendarStyle.padding(0, GRID_PADDING, 0, GRID_PADDING));
         for (int column = 0; column < CalendarMonth.DAYS_PER_WEEK; column++) {
             DayOfWeek dayOfWeek = DayOfWeek.SUNDAY.plus(column);
-            JLabel label = new JLabel(dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH),
-                    SwingConstants.CENTER);
+            JLabel label = new JLabel("", SwingConstants.CENTER);
             label.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_DAY_NAME);
-            boolean weekend = isWeekend(dayOfWeek);
             applyDayNameColor(label, dayOfWeek);
-            label.setToolTipText(dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
-                    + (weekend ? " — Non-working day" : ""));
             dayNameLabels.add(label);
             dayNamesPanel.add(label);
         }
@@ -392,9 +415,6 @@ public final class CalendarPanel extends JPanel {
                     CalendarStyle.scale(CELL_GAP), CalendarStyle.scale(CELL_GAP)));
             setBorder(CalendarStyle.padding(GRID_PADDING, GRID_PADDING, GRID_PADDING, GRID_PADDING));
             setFocusable(true);
-            getAccessibleContext().setAccessibleName("Calendar weeks");
-            getAccessibleContext().setAccessibleDescription(
-                    "Use the Up and Down arrow keys to move between weeks and Enter or Space to select one.");
         }
 
         @Override

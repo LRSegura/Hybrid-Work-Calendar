@@ -151,7 +151,7 @@ class MainMenuBarTest {
             assertSame(iCalendarExportAction, iCalendar.getAction());
             JMenu view = menuBar.getMenu(1);
             assertEquals("View", view.getText());
-            assertEquals(1, view.getMenuComponentCount());
+            assertEquals(2, view.getMenuComponentCount());
             JMenu appearance = assertInstanceOf(JMenu.class, view.getMenuComponent(0));
             assertEquals("Appearance", appearance.getText());
             assertEquals(2, appearance.getMenuComponentCount());

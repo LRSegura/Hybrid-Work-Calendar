@@ -4,9 +4,7 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Insets;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 
 import javax.swing.JComponent;
@@ -18,6 +16,7 @@ import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.ui.FlatLineBorder;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /**
  * One date of the monthly grid. The cell is reused when the visible month changes, and its
@@ -29,8 +28,6 @@ import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
  */
 final class DayCell extends JPanel {
 
-    private static final DateTimeFormatter DESCRIPTION_FORMATTER =
-            DateTimeFormatter.ofPattern("EEEE, MMMM d, uuuu", Locale.ENGLISH);
 
     /** Space between the cell edge and its texts, the outline included; FlatLaf scales it. */
     private static final Insets PADDING = new Insets(4, 10, 4, 10);
@@ -48,6 +45,7 @@ final class DayCell extends JPanel {
     private boolean inVisibleMonth;
     private boolean today;
     private WorkMode workMode;
+    private Messages messages = Messages.english();
 
     DayCell() {
         super(new BorderLayout());
@@ -82,10 +80,21 @@ final class DayCell extends JPanel {
         dayLabel.setText(Integer.toString(date.getDayOfMonth()));
         dayLabel.putClientProperty(FlatClientProperties.STYLE_CLASS,
                 today ? CalendarStyle.STYLE_TODAY_NUMBER : CalendarStyle.STYLE_DAY_NUMBER);
-        modeLabel.setText(workMode == null ? " " : modeName(workMode));
         applyThemeColors();
+        applyTexts();
+    }
 
-        String description = describe();
+    /** Shows the texts of the cell in another language, keeping its date and work mode. */
+    void applyLanguage(Messages messages) {
+        this.messages = Objects.requireNonNull(messages, "Messages must not be null.");
+        if (date != null) {
+            applyTexts();
+        }
+    }
+
+    private void applyTexts() {
+        modeLabel.setText(workMode == null ? " " : modeName(workMode, messages));
+        String description = describe(date, workMode, today, null, messages);
         setToolTipText(description);
         getAccessibleContext().setAccessibleName(description);
     }
@@ -135,12 +144,14 @@ final class DayCell extends JPanel {
         }
     }
 
-    /** Returns the English name of a work mode, as shown in cells and in the legend. */
+    /** Returns the English name of a work mode. */
     static String modeName(WorkMode workMode) {
-        return switch (workMode) {
-            case REMOTE -> "Remote";
-            case ON_SITE -> "On-site";
-        };
+        return modeName(workMode, Messages.english());
+    }
+
+    /** Returns the name of a work mode, as shown in cells and in the legend. */
+    static String modeName(WorkMode workMode, Messages messages) {
+        return messages.text("mode." + workMode.name());
     }
 
     /** Returns the background color of a work mode, as shown in cells and in the legend. */
@@ -200,31 +211,25 @@ final class DayCell extends JPanel {
         return inVisibleMonth ? CalendarStyle.DAY_TEXT : CalendarStyle.ADJACENT_MONTH_DAY_TEXT;
     }
 
-    private String describe() {
-        return describe(date, workMode, today, null);
-    }
-
     /**
-     * Returns the English description of a date, as given in tooltips and to screen readers, for
-     * example {@code Friday, December 11, 2026 — Remote (Today)}.
+     * Returns the description of a date, as given in tooltips and to screen readers, for example
+     * {@code Friday, December 11, 2026 — Remote (Today)}.
      *
      * @param date         the date
      * @param workMode     its work mode, or null for a non-working day or when no cycle is active
      * @param today        whether the date is the current system date
      * @param noCycleLabel what a working day without a work mode is called, or null to name nothing
+     * @param messages     the language of the description
      */
-    static String describe(LocalDate date, WorkMode workMode, boolean today, String noCycleLabel) {
-        StringBuilder description = new StringBuilder(date.format(DESCRIPTION_FORMATTER));
+    static String describe(LocalDate date, WorkMode workMode, boolean today, String noCycleLabel, Messages messages) {
+        String description = messages.longDate(date);
         if (CalendarMonth.isWeekend(date)) {
-            description.append(" — Non-working day");
+            description = messages.format("day.nonWorking", description);
         } else if (workMode != null) {
-            description.append(" — ").append(modeName(workMode));
+            description = messages.format("day.withMode", description, modeName(workMode, messages));
         } else if (noCycleLabel != null) {
-            description.append(" — ").append(noCycleLabel);
+            description = messages.format("day.withMode", description, noCycleLabel);
         }
-        if (today) {
-            description.append(" (Today)");
-        }
-        return description.toString();
+        return today ? messages.format("day.today", description) : description;
     }
 }

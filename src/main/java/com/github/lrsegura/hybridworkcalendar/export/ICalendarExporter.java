@@ -1,6 +1,7 @@
 package com.github.lrsegura.hybridworkcalendar.export;
 
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -30,8 +31,6 @@ import java.util.UUID;
 public final class ICalendarExporter {
 
     static final String PRODUCT_IDENTIFIER = "-//Hybrid Work Calendar//EN";
-    static final String ON_SITE_SUMMARY = "On-site Work";
-    static final String REMOTE_SUMMARY = "Remote Work";
 
     private static final DateTimeFormatter TIMESTAMP =
             DateTimeFormatter.ofPattern("uuuuMMdd'T'HHmmss'Z'", Locale.ROOT).withZone(ZoneOffset.UTC);
@@ -61,6 +60,10 @@ public final class ICalendarExporter {
         requireWorkdays(request);
         // One moment for the whole file: every event has the same time stamp.
         String timestamp = TIMESTAMP.format(clock.instant().truncatedTo(ChronoUnit.SECONDS));
+        // The summaries are in the language of the export; the product identifier never changes.
+        Messages messages = request.getPeriod().getMessages();
+        String onSiteSummary = messages.text("ics.summary.ON_SITE");
+        String remoteSummary = messages.text("ics.summary.REMOTE");
         ICalendarContentWriter writer = new ICalendarContentWriter(output);
         writer.line("BEGIN:VCALENDAR");
         writer.property("VERSION", "2.0");
@@ -72,7 +75,7 @@ public final class ICalendarExporter {
             writer.property("DTSTART;VALUE=DATE", date(workday.date()));
             // The end of an all-day event is exclusive: the next day, also after a Friday or December 31.
             writer.property("DTEND;VALUE=DATE", date(workday.date().plusDays(1)));
-            writer.textProperty("SUMMARY", workday.mode() == WorkMode.ON_SITE ? ON_SITE_SUMMARY : REMOTE_SUMMARY);
+            writer.textProperty("SUMMARY", workday.mode() == WorkMode.ON_SITE ? onSiteSummary : remoteSummary);
             writer.property("TRANSP", "TRANSPARENT");
             writer.line("END:VEVENT");
         }

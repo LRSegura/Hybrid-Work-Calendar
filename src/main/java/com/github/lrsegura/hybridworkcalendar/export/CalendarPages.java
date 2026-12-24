@@ -3,9 +3,7 @@ package com.github.lrsegura.hybridworkcalendar.export;
 import java.io.IOException;
 import java.time.DayOfWeek;
 import java.time.Month;
-import java.time.format.TextStyle;
 import java.util.List;
-import java.util.Locale;
 
 import org.apache.pdfbox.pdmodel.font.PDFont;
 
@@ -13,12 +11,14 @@ import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.export.PdfCanvas.Box;
 import com.github.lrsegura.hybridworkcalendar.export.PdfStyle.Rgb;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /**
  * Lays out and draws the single page of an exported document: a header with the period and the
  * schedule, the calendar, and a legend at the bottom. The monthly page holds one large month; the
  * annual page holds the twelve months of the year in four columns and three rows. Both use the
- * same {@link PrintedMonth} classification and the same colors and labels.
+ * same {@link PrintedMonth} classification and the same colors and labels, in the language of the
+ * {@link Messages} given: only the application name is never translated.
  *
  * <p>The sizes are fixed, so every text is measured against the room it gets. A text that would
  * not fit is a layout error and fails the export rather than overflowing a cell or the page.
@@ -26,12 +26,6 @@ import com.github.lrsegura.hybridworkcalendar.export.PdfStyle.Rgb;
 final class CalendarPages {
 
     static final String APPLICATION_NAME = "Hybrid Work Calendar";
-    static final String REMOTE_LABEL = "Remote";
-    static final String ON_SITE_LABEL = "On-site";
-    static final String NON_WORKING_LABEL = "Non-working day";
-    static final String REMOTE_MARK = "R";
-    static final String ON_SITE_MARK = "O";
-    static final String NON_WORKING_LEGEND = "Non-working day (Saturday and Sunday)";
 
     /** Sunday first, like {@link CalendarMonth}. */
     private static final List<DayOfWeek> WEEK = List.of(DayOfWeek.SUNDAY, DayOfWeek.MONDAY, DayOfWeek.TUESDAY,
@@ -43,11 +37,13 @@ final class CalendarPages {
     private final PdfCanvas canvas;
     private final PDFont regular;
     private final PDFont bold;
+    private final Messages messages;
 
-    CalendarPages(PdfCanvas canvas, PDFont regular, PDFont bold) {
+    CalendarPages(PdfCanvas canvas, PDFont regular, PDFont bold, Messages messages) {
         this.canvas = canvas;
         this.regular = regular;
         this.bold = bold;
+        this.messages = messages;
     }
 
     // ---- Monthly page --------------------------------------------------------------------
@@ -65,7 +61,7 @@ final class CalendarPages {
         for (int column = 0; column < CalendarMonth.DAYS_PER_WEEK; column++) {
             DayOfWeek day = WEEK.get(column);
             Box heading = new Box(PdfStyle.MARGIN + column * (cellWidth + gap), weekdayTop, cellWidth, weekdayHeight);
-            canvas.textCenteredIn(heading, day.getDisplayName(TextStyle.FULL, Locale.ENGLISH), bold,
+            canvas.textCenteredIn(heading, messages.standaloneDayName(day), bold,
                     PdfStyle.MONTH_WEEKDAY_SIZE, weekdayColor(day),
                     PdfCanvas.centeredBaseline(heading, bold, PdfStyle.MONTH_WEEKDAY_SIZE));
         }
@@ -98,7 +94,7 @@ final class CalendarPages {
         PDFont labelFont = day.kind() == PrintedMonth.Kind.ON_SITE ? bold : regular;
         String label = label(day.kind());
         requireFit(label, PdfCanvas.width(label, labelFont, PdfStyle.MONTH_MODE_LABEL_SIZE), cell.width() - 2 * padding);
-        // The descenders of "Non-working day" stay inside the padding.
+        // The descenders of the label, such as the y of "Non-working day", stay inside the padding.
         float labelBaseline = cell.bottom() - padding - 0.25f * PdfStyle.MONTH_MODE_LABEL_SIZE;
         canvas.text(label, labelFont, PdfStyle.MONTH_MODE_LABEL_SIZE, textColor(day.kind()), cell.x() + padding,
                 labelBaseline);
@@ -130,7 +126,7 @@ final class CalendarPages {
     }
 
     private void drawCompactMonth(Box block, PrintedMonth month) throws IOException {
-        canvas.text(month.getMonthName(), bold, PdfStyle.YEAR_MONTH_NAME_SIZE, PdfStyle.TEXT, block.x(),
+        canvas.text(messages.standaloneMonthName(month.getYearMonth().getMonth()), bold, PdfStyle.YEAR_MONTH_NAME_SIZE, PdfStyle.TEXT, block.x(),
                 block.y() + PdfCanvas.capHeight(bold, PdfStyle.YEAR_MONTH_NAME_SIZE));
 
         float gap = PdfStyle.YEAR_CELL_GAP;
@@ -199,7 +195,7 @@ final class CalendarPages {
                 + PdfCanvas.width(APPLICATION_NAME, bold, PdfStyle.APPLICATION_NAME_SIZE), usableWidth);
 
         float baseline = titleBaseline + 0.4f * titleSize;
-        for (String line : ScheduleDescription.lines(schedule)) {
+        for (String line : ScheduleDescription.lines(schedule, messages)) {
             float size = fittingSize(line, regular, descriptionSize, usableWidth);
             baseline += size * 1.5f;
             canvas.text(line, regular, size, PdfStyle.TEXT, PdfStyle.MARGIN, baseline);
@@ -217,11 +213,12 @@ final class CalendarPages {
         float bottom = PdfStyle.PAGE.getHeight() - PdfStyle.MARGIN;
         float top = bottom - PdfStyle.LEGEND_SWATCH_HEIGHT;
         float x = PdfStyle.MARGIN;
-        x = drawLegendEntry(x, top, PdfStyle.REMOTE, withMarks ? REMOTE_MARK : null,
-                withMarks ? REMOTE_LABEL + " (" + REMOTE_MARK + ")" : REMOTE_LABEL);
-        x = drawLegendEntry(x, top, PdfStyle.ON_SITE, withMarks ? ON_SITE_MARK : null,
-                withMarks ? ON_SITE_LABEL + " (" + ON_SITE_MARK + ")" : ON_SITE_LABEL);
-        x = drawLegendEntry(x, top, PdfStyle.NON_WORKING, null, NON_WORKING_LEGEND);
+        for (PrintedMonth.Kind kind : List.of(PrintedMonth.Kind.REMOTE, PrintedMonth.Kind.ON_SITE)) {
+            String mark = mark(kind);
+            x = drawLegendEntry(x, top, background(kind), withMarks ? mark : null,
+                    withMarks ? messages.format("pdf.legend.withMark", label(kind), mark) : label(kind));
+        }
+        x = drawLegendEntry(x, top, PdfStyle.NON_WORKING, null, messages.text("pdf.legend.nonWorking"));
         requireFit("legend", x - LEGEND_ENTRY_GAP - PdfStyle.MARGIN, PdfStyle.PAGE.getWidth() - 2 * PdfStyle.MARGIN);
         return top;
     }
@@ -256,20 +253,23 @@ final class CalendarPages {
         return kind == PrintedMonth.Kind.NON_WORKING ? PdfStyle.SECONDARY_TEXT : PdfStyle.TEXT;
     }
 
-    private static String label(PrintedMonth.Kind kind) {
+    private String label(PrintedMonth.Kind kind) {
         return switch (kind) {
             case BLANK -> throw new IllegalArgumentException("A blank slot has no label.");
-            case NON_WORKING -> NON_WORKING_LABEL;
-            case REMOTE -> REMOTE_LABEL;
-            case ON_SITE -> ON_SITE_LABEL;
+            case NON_WORKING -> messages.text("pdf.label.nonWorking");
+            case REMOTE -> messages.text("pdf.label.REMOTE");
+            case ON_SITE -> messages.text("pdf.label.ON_SITE");
         };
     }
 
-    /** The letter of a working day on the annual page; non-working days have none. */
-    private static String mark(PrintedMonth.Kind kind) {
+    /**
+     * The letter of a working day on the annual page, the initial of its label: R and O in
+     * English, R and P (Remoto, Presencial) in Spanish. Non-working days have none.
+     */
+    private String mark(PrintedMonth.Kind kind) {
         return switch (kind) {
-            case REMOTE -> REMOTE_MARK;
-            case ON_SITE -> ON_SITE_MARK;
+            case REMOTE -> messages.text("pdf.mark.REMOTE");
+            case ON_SITE -> messages.text("pdf.mark.ON_SITE");
             case BLANK, NON_WORKING -> null;
         };
     }
@@ -279,8 +279,8 @@ final class CalendarPages {
     }
 
     /** {@code Su}, {@code Mo}... as in the annual view. */
-    private static String shortDayName(DayOfWeek day) {
-        return day.getDisplayName(TextStyle.SHORT, Locale.ENGLISH).substring(0, 2);
+    private String shortDayName(DayOfWeek day) {
+        return messages.compactDayName(day);
     }
 
     /** The preferred size, or a smaller one down to the minimum, so that a line fits its width. */

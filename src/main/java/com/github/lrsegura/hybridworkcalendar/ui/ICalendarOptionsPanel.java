@@ -26,6 +26,7 @@ import com.formdev.flatlaf.util.UIScale;
 import com.github.lrsegura.hybridworkcalendar.export.ExportScope;
 import com.github.lrsegura.hybridworkcalendar.export.ICalendarExportRequest;
 import com.github.lrsegura.hybridworkcalendar.export.WorkdayFilter;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /**
  * Content of the Export to iCalendar dialog (RF-15): the period (the cursor's month or its year)
@@ -38,6 +39,7 @@ import com.github.lrsegura.hybridworkcalendar.export.WorkdayFilter;
  */
 final class ICalendarOptionsPanel extends JPanel {
 
+    /** In English; the panel shows its texts in the language of the export. */
     static final String PERIOD_HEADING = "Export period";
     static final String WORKDAYS_HEADING = "Include workdays";
     static final String FILE_NAME_CAPTION = "Suggested file name:";
@@ -47,11 +49,12 @@ final class ICalendarOptionsPanel extends JPanel {
     private static final String CANCEL_ACTION = "cancelICalendarExport";
 
     private final ICalendarExportAction.Snapshot snapshot;
+    private final Messages messages;
     private final Map<ExportScope, JRadioButton> periodButtons = new EnumMap<>(ExportScope.class);
     private final Map<WorkdayFilter, JRadioButton> filterButtons = new EnumMap<>(WorkdayFilter.class);
     private final JLabel fileNameLabel = new JLabel();
-    private final JButton exportButton = new JButton(EXPORT);
-    private final JButton cancelButton = new JButton(CANCEL);
+    private final JButton exportButton = new JButton();
+    private final JButton cancelButton = new JButton();
 
     /**
      * Creates the panel.
@@ -65,6 +68,9 @@ final class ICalendarOptionsPanel extends JPanel {
             Consumer<ICalendarExportAction.Options> onExport, Runnable onCancel) {
         super(new BorderLayout());
         this.snapshot = Objects.requireNonNull(snapshot, "Snapshot must not be null.");
+        this.messages = snapshot.messages();
+        String periodHeading = messages.text("ics.options.period");
+        String workdaysHeading = messages.text("ics.options.workdays");
         Objects.requireNonNull(initial, "Initial options must not be null.");
         Objects.requireNonNull(onExport, "Export handler must not be null.");
         Objects.requireNonNull(onCancel, "Cancel handler must not be null.");
@@ -72,12 +78,12 @@ final class ICalendarOptionsPanel extends JPanel {
         JPanel form = new JPanel(new GridBagLayout());
         form.setBorder(CalendarStyle.padding(16, 20, 12, 20));
         int row = 0;
-        form.add(heading(PERIOD_HEADING), headingCell(row++, 0));
-        JPanel periods = group(PERIOD_HEADING);
+        form.add(heading(periodHeading), headingCell(row++, 0));
+        JPanel periods = group(periodHeading);
         ButtonGroup periodGroup = new ButtonGroup();
         for (ExportScope scope : ExportScope.values()) {
-            JRadioButton button = radio(periodLabel(scope), scope == ExportScope.MONTH ? KeyEvent.VK_M : KeyEvent.VK_Y,
-                    PERIOD_HEADING);
+            JRadioButton button = radio(periodLabel(scope), messages.mnemonic("ics.period." + scope.name() + ".mnemonic"),
+                    periodHeading);
             button.addItemListener(event -> showFileName());
             periodGroup.add(button);
             periodButtons.put(scope, button);
@@ -85,15 +91,14 @@ final class ICalendarOptionsPanel extends JPanel {
         }
         form.add(periods, groupCell(row++));
 
-        form.add(heading(WORKDAYS_HEADING), headingCell(row++, UIScale.scale(10)));
-        JPanel filters = group(WORKDAYS_HEADING);
+        form.add(heading(workdaysHeading), headingCell(row++, UIScale.scale(10)));
+        JPanel filters = group(workdaysHeading);
         ButtonGroup filterGroup = new ButtonGroup();
         for (WorkdayFilter filter : WorkdayFilter.values()) {
-            JRadioButton button = radio(filterLabel(filter), filterMnemonic(filter), WORKDAYS_HEADING);
-            if (filter == WorkdayFilter.ON_SITE_AND_REMOTE) {
-                // Alt+A, on the "a" of "and"; the "O" of its first word belongs to On-site days only.
-                button.setDisplayedMnemonicIndex(filterLabel(filter).indexOf("and"));
-            }
+            // Each mnemonic is underlined at its first occurrence: in English, the "a" of "and" for
+            // On-site and remote days, whose "O" belongs to On-site days only.
+            JRadioButton button = radio(filterLabel(filter, messages),
+                    messages.mnemonic("ics.filter." + filter.name() + ".mnemonic"), workdaysHeading);
             filterGroup.add(button);
             filterButtons.put(filter, button);
             filters.add(button);
@@ -101,18 +106,20 @@ final class ICalendarOptionsPanel extends JPanel {
         form.add(filters, groupCell(row++));
 
         JPanel fileName = new JPanel(new FlowLayout(FlowLayout.LEADING, UIScale.scale(6), 0));
-        JLabel caption = new JLabel(FILE_NAME_CAPTION);
+        JLabel caption = new JLabel(messages.text("ics.options.fileName"));
         caption.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HINT);
         caption.setLabelFor(fileNameLabel);
         fileName.add(caption);
         fileName.add(fileNameLabel);
-        fileNameLabel.getAccessibleContext().setAccessibleName(FILE_NAME_CAPTION.replace(":", ""));
+        fileNameLabel.getAccessibleContext().setAccessibleName(messages.text("ics.options.fileName.accessibleName"));
         GridBagConstraints fileNameCell = groupCell(row);
         fileNameCell.insets = new Insets(UIScale.scale(12), 0, 0, 0);
         form.add(fileName, fileNameCell);
         add(form, BorderLayout.CENTER);
 
-        exportButton.setMnemonic(KeyEvent.VK_E);
+        exportButton.setText(messages.text("ics.options.export"));
+        exportButton.setMnemonic(messages.mnemonic("ics.options.export.mnemonic"));
+        cancelButton.setText(messages.text("ics.options.cancel"));
         exportButton.addActionListener(event -> onExport.accept(getSelectedOptions()));
         cancelButton.addActionListener(event -> onCancel.run());
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, UIScale.scale(8), 0));
@@ -164,29 +171,18 @@ final class ICalendarOptionsPanel extends JPanel {
         return cancelButton;
     }
 
-    /** The label of a period: {@code Month — January 2027} or {@code Year — 2027}. */
+    /** The label of a period: {@code Month — January 2027} or {@code Year — 2027}, in English. */
     String periodLabel(ExportScope scope) {
-        String title = snapshot.period(scope).getPeriodTitle();
-        return switch (scope) {
-            case MONTH -> "Month \u2014 " + title;
-            case YEAR -> "Year \u2014 " + title;
-        };
+        return messages.format("ics.period." + scope.name(), snapshot.period(scope).getPeriodName());
     }
 
+    /** The label of a filter in English, such as {@code On-site days only}. */
     static String filterLabel(WorkdayFilter filter) {
-        return switch (filter) {
-            case ON_SITE_ONLY -> "On-site days only";
-            case REMOTE_ONLY -> "Remote days only";
-            case ON_SITE_AND_REMOTE -> "On-site and remote days";
-        };
+        return filterLabel(filter, Messages.english());
     }
 
-    private static int filterMnemonic(WorkdayFilter filter) {
-        return switch (filter) {
-            case ON_SITE_ONLY -> KeyEvent.VK_O;
-            case REMOTE_ONLY -> KeyEvent.VK_R;
-            case ON_SITE_AND_REMOTE -> KeyEvent.VK_A;
-        };
+    static String filterLabel(WorkdayFilter filter, Messages messages) {
+        return messages.text("ics.filter." + filter.name());
     }
 
     /** The file name the save dialog suggests for the selected period, whatever the filter. */
@@ -221,7 +217,7 @@ final class ICalendarOptionsPanel extends JPanel {
         return group;
     }
 
-    private static JRadioButton radio(String text, int mnemonic, String group) {
+    private static JRadioButton radio(String text, char mnemonic, String group) {
         JRadioButton button = new JRadioButton(text);
         button.setMnemonic(mnemonic);
         button.getAccessibleContext().setAccessibleDescription(group);

@@ -28,6 +28,7 @@ import java.util.concurrent.Executors;
 import java.util.stream.Stream;
 
 import javax.swing.JButton;
+import javax.swing.AbstractButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
@@ -48,6 +49,8 @@ import com.formdev.flatlaf.util.UIScale;
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
+import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /**
  * Layout of the main panel with the application appearance: control sizes, the month toolbar,
@@ -62,6 +65,8 @@ class MainPanelLayoutTest {
     private static final List<String> CAPTIONS =
             List.of("Schedule type", "Remote weeks", "On-site weeks", "First on-site week");
     private static final List<String> SINGLE_DAY_CAPTIONS = List.of("Schedule type", "On-site day", "Reference week");
+    private static final List<String> CAPTIONS_ES =
+            List.of("Tipo de modalidad", "Semanas remotas", "Semanas presenciales", "Primera semana presencial");
     /** The window minimum width (MainFrame), at 100%. */
     private static final int MINIMUM_WIDTH = 1000;
 
@@ -345,11 +350,160 @@ class MainPanelLayoutTest {
         assertTrue(section.contains(narrow.getLast()), section + " does not contain " + narrow.getLast());
     }
 
+    // Spanish texts are longer. With some fonts the settings still fit on one row at the minimum
+    // width; with wider ones (DejaVu Sans, for example) they wrap, as English does at larger
+    // scales. Both are acceptable; cut or overlapping text is not, nor are the one-row guarantees
+    // whenever the row fits.
+
+    @Test
+    @DisplayName("In Spanish, the settings of either type are laid out cleanly at the minimum width, with the longest summary")
+    void spanishSettingsAreLaidOutCleanly() {
+        onEdt(() -> showSpanish(panel));
+        List<String> weekly = List.of("Tipo de modalidad", "Semanas remotas", "Semanas presenciales",
+                "Primera semana presencial");
+        List<String> singleDay = List.of("Tipo de modalidad", "Día presencial", "Semana de referencia");
+        assertLaidOutCleanly(weekly);
+        onEdt(() -> {
+            panel.getRemoteWeeksSpinner().setValue(52);
+            panel.getOnSiteWeeksSpinner().setValue(52);
+            CalendarPanel calendar = panel.getCalendarPanel();
+            calendar.moveFocus(-CalendarMonth.WEEK_COUNT);
+            calendar.selectFocusedWeek();
+            panel.getGenerateButton().doClick(0);
+        });
+        waitOnEdtUntil(() -> panel.getActiveSchedule() != null && !panel.isBusy(), "the cycle is saved");
+        assertEquals("Activo: 52 remotas + 52 presenciales", onEdt(panel::getActiveCycleSummaryText));
+        assertLaidOutCleanly(weekly);
+        onEdt(() -> {
+            panel.getScheduleTypeComboBox().setSelectedItem(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
+            panel.getOnSiteDayComboBox().setSelectedItem(DayOfWeek.WEDNESDAY);
+        });
+        assertLaidOutCleanly(singleDay);
+    }
+
+    /**
+     * At the minimum width the fields are on one row before Reset, or wrap without overlapping
+     * each other or the actions and stay inside their section; narrower, they always wrap.
+     */
+    private void assertLaidOutCleanly(List<String> captions) {
+        onEdt(() -> invalidateTree(panel));
+        if (settingsFitOnOneRow(captions)) {
+            assertSettingsWrap(captions);
+            return;
+        }
+        onEdt(() -> {
+            layOut(panel, MINIMUM_WIDTH, 560);
+            List<Rectangle> fields = captions.stream()
+                    .map(caption -> boundsInPanel(captionedControl(caption).getParent())).toList();
+            Rectangle actions = boundsInPanel(panel.getResetButton().getParent().getParent());
+            Rectangle section = boundsInPanel(sectionOf(captionedControl(captions.getLast())));
+            for (int first = 0; first < fields.size(); first++) {
+                assertFalse(fields.get(first).intersects(actions), fields.get(first) + " overlaps " + actions);
+                assertTrue(section.contains(fields.get(first)), section + " does not contain " + fields.get(first));
+                for (int second = first + 1; second < fields.size(); second++) {
+                    assertFalse(fields.get(first).intersects(fields.get(second)), fields::toString);
+                }
+            }
+        });
+    }
+
+    /** Whether the fields are on one row before Reset at the minimum width. */
+    private boolean settingsFitOnOneRow(List<String> captions) {
+        return onEdt(() -> {
+            layOut(panel, MINIMUM_WIDTH, 560);
+            List<Rectangle> fields = captions.stream()
+                    .map(caption -> boundsInPanel(captionedControl(caption).getParent())).toList();
+            Rectangle reset = boundsInPanel(panel.getResetButton());
+            return fields.stream().allMatch(bounds -> bounds.y == fields.getFirst().y)
+                    && fields.getLast().x + fields.getLast().width <= reset.x;
+        });
+    }
+
+    @Test
+    @DisplayName("In Spanish, all six weeks show the day number and the work mode at the initial size, and at the minimum size when the settings fit on one row")
+    void spanishCellsFit() {
+        onEdt(() -> showSpanish(panel));
+        assertCellsFit(1000, 698);
+        if (settingsFitOnOneRow(CAPTIONS_ES)) {
+            assertCellsFit(MINIMUM_WIDTH, 560 - 37);
+        }
+    }
+
+    @ParameterizedTest(name = "{0} {1}x{2}")
+    @CsvSource({"MONTHLY, 1000, 523", "MONTHLY, 1000, 698", "ANNUAL, 1000, 523", "ANNUAL, 1000, 698"})
+    @DisplayName("In Spanish, no text of the window is cut at the minimum and initial sizes")
+    void spanishTextsAreNotCut(CalendarView view, int width, int height) {
+        onEdt(() -> showSpanish(panel));
+        boolean oneRow = settingsFitOnOneRow(CAPTIONS_ES);
+        onEdt(() -> {
+            if (view == CalendarView.ANNUAL) {
+                panel.getAnnualViewButton().doClick(0);
+            }
+            invalidateTree(panel);
+            layOut(panel, width, height);
+            List<String> cut = new ArrayList<>();
+            for (JComponent component : descendants(panel, JComponent.class)) {
+                String text = component instanceof JLabel label ? label.getText()
+                        : component instanceof AbstractButton button ? button.getText() : null;
+                if (text == null || text.isEmpty() || !isShowingIn(component, panel)) {
+                    continue;
+                }
+                if (component.getWidth() < component.getPreferredSize().width) {
+                    cut.add(text + ": " + component.getWidth() + " < " + component.getPreferredSize().width);
+                }
+            }
+            assertEquals(List.of(), cut);
+            AnnualCalendarPanel annual = panel.getAnnualCalendarPanel();
+            if (view == CalendarView.ANNUAL) {
+                assertFalse(annual.getScrollPane().getHorizontalScrollBar().isVisible(), "no horizontal scrolling");
+                if (oneRow && height == 698) {
+                    assertEquals(4, annual.getColumnCount(), "four by three, as in English");
+                    assertFalse(annual.getScrollPane().getVerticalScrollBar().isVisible());
+                }
+            }
+        });
+    }
+
+    /**
+     * Shows the panel in Spanish and forgets every size measured in English. Headless, the panel is
+     * never validated, so a text change does not invalidate its containers as it would in a window,
+     * and a layout manager would keep sizes measured for the English texts.
+     */
+    private static void showSpanish(MainPanel panel) {
+        panel.applyLanguage(Messages.of(ApplicationLanguage.SPANISH));
+        invalidateTree(panel);
+    }
+
+    private static void invalidateTree(Container container) {
+        container.invalidate();
+        for (Component child : container.getComponents()) {
+            if (child instanceof Container nested) {
+                invalidateTree(nested);
+            } else {
+                child.invalidate();
+            }
+        }
+    }
+
+    /** Whether the component and its ancestors up to the root are visible: headless, nothing is showing. */
+    private static boolean isShowingIn(Component component, Container root) {
+        for (Component current = component; current != null && current != root; current = current.getParent()) {
+            if (!current.isVisible()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     @Test
     @DisplayName("At the minimum size, all six weeks show both the day number and the work mode")
     void cellsFitAtMinimumSize() {
+        assertCellsFit(MINIMUM_WIDTH, 560 - 37); // the window minimum, without a typical title bar
+    }
+
+    private void assertCellsFit(int width, int height) {
         onEdt(() -> {
-            layOut(panel, MINIMUM_WIDTH, 560 - 37); // the window minimum, without a typical title bar
+            layOut(panel, width, height);
             for (DayCell cell : panel.getCalendarPanel().getCells()) {
                 Insets insets = cell.getInsets();
                 int needed = insets.top + cell.getDayLabel().getPreferredSize().height

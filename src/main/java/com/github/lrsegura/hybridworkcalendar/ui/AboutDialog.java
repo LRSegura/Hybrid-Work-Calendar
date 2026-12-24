@@ -13,6 +13,7 @@ import java.util.concurrent.Executor;
 import javax.swing.JDialog;
 import javax.swing.WindowConstants;
 
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 import com.github.lrsegura.hybridworkcalendar.info.ApplicationInfo;
 import com.github.lrsegura.hybridworkcalendar.info.SystemInformation;
 
@@ -30,11 +31,12 @@ final class AboutDialog extends JDialog {
 
     private final AboutPanel panel;
 
-    AboutDialog(Frame owner, ApplicationInfo info) {
-        super(owner, "About " + info.getName(), ModalityType.APPLICATION_MODAL);
+    /** Creates the dialog in the language shown; it stays in it while it is open, being modal. */
+    AboutDialog(Frame owner, ApplicationInfo info, Messages messages) {
+        super(owner, messages.format("about.title", info.getName()), ModalityType.APPLICATION_MODAL);
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         panel = new AboutPanel(info, SystemInformation.current(), owner.getIconImages(), AboutPanel::openInBrowser,
-                BROWSER_EXECUTOR, AboutPanel::copyToSystemClipboard, this::dispose);
+                BROWSER_EXECUTOR, AboutPanel::copyToSystemClipboard, this::dispose, messages);
         setContentPane(panel);
         // Enter activates Close unless another button has the focus, which then handles it itself.
         getRootPane().setDefaultButton(panel.getCloseButton());
