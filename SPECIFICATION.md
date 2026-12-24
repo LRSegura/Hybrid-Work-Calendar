@@ -1,6 +1,6 @@
 # Hybrid Work Calendar — Functional and Technical Specification
 
-- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are implemented, and version 0.2.0 is being prepared for release (section 11.23): the source sets `0.2.0`, while the manual verification and the publication are pending.
+- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). Development continues as `0.3.0-SNAPSHOT` (section 11.24), whose feature scope is not defined yet.
 - **Application type:** desktop, Java Swing.
 - **Objective:** visualize a hybrid work calendar based on a configurable cycle of on-site and remote weeks, or on one on-site day every four weeks (RF-11).
 - **Persistence:** local properties file; no database.
@@ -324,7 +324,7 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 
 - The application icon (the existing PNGs, drawn at 64 pixels from the nearest larger size, with the larger sizes kept for displays Java scales itself), the name, `Version <version>` with the exact Maven project version of the running build, and `Development build` for a version ending in `-SNAPSHOT` only (never for a stable or unknown version).
 - `A desktop application for planning and visualizing hybrid work schedules.`, `Developed by Luis Rafael Segura`, `Copyright © 2026 Luis Rafael Segura` (the year and owner of the copyright notice in `LICENSE`, not the current year), and `MIT License`.
-- The version is never the latest release on GitHub, the Java version, or the Debian package version (`0.2.0~SNAPSHOT`).
+- The version is never the latest release on GitHub, the Java version, or the Debian package version (`0.3.0~SNAPSHOT`).
 
 **Links.**
 
@@ -338,7 +338,7 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 
   ```text
   Hybrid Work Calendar
-  Application version: 0.2.0-SNAPSHOT
+  Application version: 0.3.0-SNAPSHOT
   Java version: 25.0.1
   Operating system: Linux 6.8.0
   Architecture: amd64
@@ -1179,7 +1179,7 @@ Headless, with `@TempDir` configuration files, scripted dialogs, and no real cli
 - [x] Invalid inputs and write errors preserve the previous active configuration.
 - [x] Relevant automated tests pass; visual verifications are reported; README documents usage, execution, and local file.
 
-Acceptance criteria for RF-11 (post-MVP, version 0.2.0 development; see 11.17):
+Acceptance criteria for RF-11 (post-MVP, included in the published version 0.2.0; see 11.17):
 
 - [x] The weekly cycle remains the default and its behavior, tests, and file format meaning are unchanged.
 - [x] One on-site day every four weeks repeats exactly every 28 days in both directions, for all five working weekdays.
@@ -1188,7 +1188,7 @@ Acceptance criteria for RF-11 (post-MVP, version 0.2.0 development; see 11.17):
 - [x] Version 1 files load without losing saved cycles or themes; version 2 restores either type.
 - [x] `Generate`, `Reset`, and theme persistence keep their safety and error semantics.
 
-Acceptance criteria for RF-12 (post-MVP, version 0.2.0 development; see 11.18):
+Acceptance criteria for RF-12 (post-MVP, included in the published version 0.2.0; see 11.18):
 
 - [x] The application starts in Monthly as before and offers a working annual view of twelve months.
 - [x] Every date of the year appears exactly once in Annual, with correct placement, colors, and descriptions for both schedule types and neutral weekends.
@@ -1198,7 +1198,7 @@ Acceptance criteria for RF-12 (post-MVP, version 0.2.0 development; see 11.18):
 - [x] Both themes and the initial and constrained sizes remain usable in automated layout checks, without clipped or overlapping content.
 - [ ] Manual graphical verification (section 9.4) in a desktop session.
 
-Acceptance criteria for RF-13 (post-MVP, version 0.2.0 development; see 11.19):
+Acceptance criteria for RF-13 (post-MVP, included in the published version 0.2.0; see 11.19):
 
 - [x] `File → Export to PDF...` and `Ctrl+E` are accessible, and enabled only with an active schedule and no export in progress.
 - [x] Monthly exports the month shown and Annual the twelve months of the year shown, each as one A4 landscape page, for both schedule types, with correct dates and classifications from `WorkSchedule` and neutral weekends.
@@ -1209,7 +1209,7 @@ Acceptance criteria for RF-13 (post-MVP, version 0.2.0 development; see 11.19):
 - [x] PDFBox 3.0.8 with only its required runtime dependencies; the executable JAR includes their licenses and notices, FlatLaf, and the MIT license.
 - [ ] Manual graphical verification (section 9.4) in a desktop session.
 
-Acceptance criteria for RF-14 (post-MVP, version 0.2.0 development; see 11.20):
+Acceptance criteria for RF-14 (post-MVP, included in the published version 0.2.0; see 11.20):
 
 - [x] `Help → About` exists (`Alt+H`, `A`), is always enabled, and opens one application-modal dialog owned by the main window, titled `About Hybrid Work Calendar`, closed by `Close`, Escape, or the window control.
 - [x] The icon, name, exact Maven version, author, copyright, `MIT License`, and description are shown; a SNAPSHOT build shows `Development build`, a stable or unknown one does not.
@@ -1220,7 +1220,7 @@ Acceptance criteria for RF-14 (post-MVP, version 0.2.0 development; see 11.20):
 - [ ] Manual graphical verification (section 9.4) in a desktop session.
 
 
-Acceptance criteria for RF-15 (post-MVP, version 0.2.0 development; see 11.21):
+Acceptance criteria for RF-15 (post-MVP, included in the published version 0.2.0; see 11.21):
 
 - [x] `File → Export to iCalendar...` (`Alt+F`, `I`, `Ctrl+I`) exists next to an unchanged `Export to PDF...`; both are enabled only with an active schedule and no export of either format in progress.
 - [x] The options dialog offers the cursor's month and year from either view and the three workday filters, `On-site days only` by default; nothing is saved.
@@ -1231,7 +1231,7 @@ Acceptance criteria for RF-15 (post-MVP, version 0.2.0 development; see 11.21):
 - [x] The save dialog rules and the safe, owner-only publication of RF-13 apply to iCalendar files; PDF export and About are unchanged.
 - [ ] Manual graphical verification and a manual import into a calendar application (section 9.4) in a desktop session.
 
-Acceptance criteria for RF-16 (post-MVP, version 0.2.0 development; see 11.22):
+Acceptance criteria for RF-16 (post-MVP, included in the published version 0.2.0; see 11.22):
 
 - [x] `View → Language` holds `English` and `Español`; the whole interface, both calendars, the dialogs, About, and both exports are shown in the chosen language, English by default whatever the host's locale.
 - [x] Switching is immediate and in place, keeps every state and pending setting, and saves only the language; the saved language is restored at startup.
@@ -1527,7 +1527,7 @@ A phase is considered closed when its deliverables and criteria are satisfied an
 - [x] `CHANGELOG.md`: Dependabot and development release-note entries, already included in 0.1.0, move to its entry; `Unreleased` is empty and its link compares `v0.1.0` with `HEAD`.
 - [x] README and AGENTS.md: development build files (`0.2.0-SNAPSHOT`, `0.2.0~SNAPSHOT`) and release procedure examples for the next version; download instructions continue to describe the published version 0.1.0.
 
-The contents of version 0.2.0 are not defined: any new functionality requires an explicit user request (section 12).
+At that time, the contents of version 0.2.0 were not defined: any new functionality required an explicit user request (section 12). They were later requested as RF-11 to RF-16 (sections 11.17 through 11.22) and published in 0.2.0 (section 11.23).
 
 ### 11.17. Post-0.1.0 iteration — One on-site day every four weeks
 
@@ -1683,11 +1683,31 @@ The contents of version 0.2.0 are not defined: any new functionality requires an
 
 - [x] POM version and description, `CHANGELOG.md` entry and links, README, `AGENTS.md`, and this specification.
 - [x] Local validation: `mvn clean verify`, release notes regression checks, version validation for `v0.2.0`, release files built and verified, and their checksums.
-- [ ] CI and the release dry run on the pull request, and a manual dry run with the tag `v0.2.0`.
-- [ ] Manual verification of the release candidate in a desktop session (section 9.4 and the earlier iterations' pending checks), including the upgrade from the 0.1.0 Debian package and the packaged builds.
-- [ ] Tag `v0.2.0` and publication by the maintainer, then the post-publication documentation and `0.3.0-SNAPSHOT` in a separate change.
+- [x] CI and the release dry run on pull request #17 (build and test, tag and version validation, files built and verified, publication skipped), and a manual dry run of `release/0.2.0` with the tag input `v0.2.0` (its validation reported that the tag matches version 0.2.0; publication skipped).
+- [ ] Manual verification of the release candidate in a desktop session (section 9.4 and the earlier iterations' pending checks), including the upgrade from the 0.1.0 Debian package and the packaged builds. Not confirmed: the successful publication is not evidence that these checks were performed.
+- [x] Pull request #17 merged into `main` (merge commit `092b730`), tag `v0.2.0` created and pushed by the maintainer, and the release workflow completed (validation, build and package, and publication). The GitHub Release `v0.2.0` was published on 2026-12-24 with `hybrid-work-calendar_0.2.0_amd64.deb`, `hybrid-work-calendar_0.2.0_linux_amd64.tar.gz`, `hybrid-work-calendar-0.2.0.jar`, and `SHA256SUMS`.
+
+The post-publication documentation and the next development version are a separate iteration (section 11.24).
 
 **Out of scope:** new features, dependency upgrades, schema changes, workflow or script changes, and the next development version.
+
+### 11.24. Start of development version 0.3.0
+
+**Objective:** prepare the repository for the next development cycle after the publication of 0.2.0, without changing the application's functionality, dependencies, configuration format, release automation, or the published releases.
+
+**Decisions:**
+
+- The `v0.1.0` and `v0.2.0` tags and their GitHub Releases are unchanged; `CHANGELOG.md` already keeps both dated entries, an empty `Unreleased` section, and a comparison link from `v0.2.0` to `HEAD`, so it is not modified.
+- README download instructions describe the published 0.2.0 and its files; build, run, local packaging, and About examples of the current source use `0.3.0-SNAPSHOT` (`0.3.0~SNAPSHOT` for the Debian package); release procedure examples use the next prospective stable version, `0.3.0` and `v0.3.0`.
+
+**Tasks:**
+
+- [x] Set the Maven development version to 0.3.0-SNAPSHOT.
+- [x] Verify the empty Unreleased section and comparison link to v0.2.0.
+- [x] Align README.md, AGENTS.md, and SPECIFICATION.md with the published and development versions.
+- [x] Run automated validation and review the changes.
+
+The feature scope of version 0.3.0 is not yet defined; any new functionality requires the maintainer's explicit request (section 12).
 
 ## 12. Possible future enhancements (not committed)
 
