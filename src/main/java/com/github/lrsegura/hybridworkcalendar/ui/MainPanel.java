@@ -96,11 +96,19 @@ import com.github.lrsegura.hybridworkcalendar.ui.ChevronIcon.Direction;
  *
  * <p>The cycle settings section shows the pending controls and, in its header, the active cycle,
  * so the two are never confused. Only the controls of the chosen schedule type are shown: the
- * week counts for a weekly cycle, the on-site day for a single-day schedule. The hidden controls
+ * week counts for a weekly cycle, the on-site day for a single-day schedule, and neither they nor
+ * the selected week for a type that is not hybrid. The hidden controls
  * keep their in-session values, which are neither validated nor saved. Navigation lives in a
  * separate toolbar, which also switches between the monthly calendar and the annual overview. Both
  * views show the same active schedule; only the monthly one selects the reference week, while
  * the annual one opens a month in the monthly view.
+ *
+ * <p>While a schedule that is not hybrid is active (RF-18), 100% on-site or 100% remote, there is
+ * no cycle to show, and the vacation planner takes over: the work schedule is not available, and
+ * the schedule type, Reset and Generate are shown beside the calendar of the planner. Choosing a
+ * hybrid type makes the work schedule available again, only to set the cycle up: nothing about the
+ * pending cycle, or about the last one, which is kept to go back to it, is shown as active until
+ * Generate saves it. {@link #isWorkScheduleAvailable()} is the only rule about all this.
  *
  * <p>File operations run on the given executor, outside the Event Dispatch Thread, one at a time:
  * Generate and Reset are disabled while one is in progress. A new state becomes active only after
@@ -131,6 +139,8 @@ final class MainPanel extends JPanel {
     private static final int FIELD_GAP = 16;
     private static final int FIELD_ROW_GAP = 6;
     private static final int CAPTION_GAP = 4;
+    /** Smaller beside the calendar, so that the summary below fits at the minimum window height. */
+    private static final int PLANNER_CAPTION_GAP = 2;
     private static final int LEGEND_ROW_GAP = 4;
     private static final int LEGEND_ENTRY_GAP = 24;
 
@@ -180,7 +190,17 @@ final class MainPanel extends JPanel {
     private JPanel remoteWeeksField;
     private JPanel onSiteWeeksField;
     private JPanel onSiteDayField;
+    private JPanel weekField;
     private JLabel selectedWeekCaption;
+
+    // The controls that the planner shows too while a schedule that is not hybrid is active, their
+    // places in the cycle settings, and those beside the calendar of the planner.
+    private JPanel actionButtons;
+    private JPanel scheduleTypeField;
+    private JPanel actionsColumn;
+    private final JPanel plannerTypeField = new JPanel(new BorderLayout(0, CalendarStyle.scale(PLANNER_CAPTION_GAP)));
+    private final JPanel plannerActions = new JPanel(new BorderLayout(0, CalendarStyle.scale(PLANNER_CAPTION_GAP)));
+    private JPanel plannerScheduleSection;
 
     // Sizes measured from the theme fonts and controls; they are measured again after a theme change.
     private JPanel selectedWeekField;
@@ -198,8 +218,19 @@ final class MainPanel extends JPanel {
     private final VacationPlanner planner;
     /** Pending reference chosen in the calendar; it does not change the active cycle by itself. */
     private LocalDate selectedWeekStart;
-    /** Cycle applied by the last successful Generate or restored at startup, or null. */
+    /** Schedule applied by the last successful Generate or restored at startup, or null. */
     private WorkSchedule activeSchedule;
+    /** The hybrid cycle the file keeps while the active schedule is not hybrid, or null; never active itself. */
+    private WorkSchedule lastHybrid;
+    /** The schedule type chosen now, to know which one a new choice replaces. */
+    private ScheduleType pendingType = ScheduleType.WEEKLY;
+    /** The types whose settings the user changed since a hybrid cycle was applied, restored or reset. */
+    private final Set<ScheduleType> editedTypes = EnumSet.noneOf(ScheduleType.class);
+    /**
+     * The week the user selected for each edited type, while the active schedule is not hybrid.
+     * Otherwise the two hybrid types share {@link #selectedWeekStart}.
+     */
+    private final Map<ScheduleType, LocalDate> draftWeeks = new EnumMap<>(ScheduleType.class);
     /** Told whenever what can be exported may have changed: the cycle, the plan or the period shown. */
     private Runnable exportableListener = () -> {
     };
@@ -291,7 +322,11 @@ final class MainPanel extends JPanel {
         calendarViews.add(calendarPanel, CalendarView.MONTHLY.name());
         calendarViews.add(annualPanel, CalendarView.ANNUAL.name());
         add(calendarViews, BorderLayout.CENTER);
-        add(planner.getSummary(), BorderLayout.LINE_END);
+        plannerScheduleSection = createPlannerScheduleSection();
+        JPanel plannerSide = new JPanel(new BorderLayout());
+        plannerSide.add(plannerScheduleSection, BorderLayout.NORTH);
+        plannerSide.add(planner.getSummary(), BorderLayout.CENTER);
+        add(plannerSide, BorderLayout.LINE_END);
         add(createFooterPanel(), BorderLayout.SOUTH);
         applyTexts();
         updateMeasuredSizes();
@@ -300,13 +335,10 @@ final class MainPanel extends JPanel {
         annualPanel.setMonthOpenedListener(this::openMonth);
         calendarPanel.setDateListener(planner::chooseDate);
         annualPanel.setDateListener(planner::chooseDate);
-        remoteWeeksSpinner.addChangeListener(event -> onPendingControlChanged());
-        onSiteWeeksSpinner.addChangeListener(event -> onPendingControlChanged());
-        scheduleTypeComboBox.addActionListener(event -> {
-            showScheduleTypeControls();
-            onPendingControlChanged();
-        });
-        onSiteDayComboBox.addActionListener(event -> onPendingControlChanged());
+        remoteWeeksSpinner.addChangeListener(event -> onParameterChanged(ScheduleType.WEEKLY));
+        onSiteWeeksSpinner.addChangeListener(event -> onParameterChanged(ScheduleType.WEEKLY));
+        scheduleTypeComboBox.addActionListener(event -> onScheduleTypeChosen());
+        onSiteDayComboBox.addActionListener(event -> onParameterChanged(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS));
         generateButton.addActionListener(event -> generate());
         resetButton.addActionListener(event -> reset());
 
@@ -316,7 +348,7 @@ final class MainPanel extends JPanel {
         updateLabels();
         applyLoadResult(loaded);
         showPlan();
-        reportPlannerWarnings(loaded.planner());
+        reportStoredWarnings(loaded);
         expectedSavedTheme = loaded.theme().orElse(null);
         expectedSavedLanguage = loaded.language().orElse(null);
     }
@@ -338,6 +370,7 @@ final class MainPanel extends JPanel {
         planner.applyLanguage(messages);
         updateNavigationLabels();
         showScheduleTypeControls();
+        updateModeAvailability();
         updateLabels();
         renderStatus();
         updateMeasuredSizes();
@@ -519,21 +552,33 @@ final class MainPanel extends JPanel {
                 WorkSchedule restored = result.schedule().orElseThrow();
                 setControls(() -> {
                     scheduleTypeComboBox.setSelectedItem(restored.getType());
-                    switch (restored.getType()) {
-                        case WEEKLY -> {
-                            resetSpinner(remoteWeeksSpinner, restored.getRemoteWeeks());
-                            resetSpinner(onSiteWeeksSpinner, restored.getOnSiteWeeks());
-                        }
-                        case SINGLE_DAY_EVERY_FOUR_WEEKS -> onSiteDayComboBox.setSelectedItem(restored.getOnSiteDay());
-                    }
+                    showParameters(restored);
                 });
-                selectedWeekStart = restored.getReferenceWeekStart();
-                calendarPanel.setSelectedWeekStart(selectedWeekStart);
-                activate(restored);
-                showInfo(PlanningMode.WORK_SCHEDULE, LocalizedMessage.of("status.restored"));
+                activate(restored, result.lastHybrid().schedule().orElse(null));
+                if (restored.isHybrid()) {
+                    showInfo(PlanningMode.WORK_SCHEDULE, LocalizedMessage.of("status.restored"));
+                } else {
+                    showInfo(PlanningMode.VACATION_PLANNER,
+                            LocalizedMessage.of("status.restored.notHybrid", scheduleTypeName(restored.getType())));
+                }
             }
             case INVALID, UNAVAILABLE -> showError(result.warning().orElseThrow());
             case CREATED, NO_CYCLE -> updateLabels();
+        }
+    }
+
+    /** Shows the reference week and the parameters of a hybrid cycle in the controls; other schedules have none. */
+    private void showParameters(WorkSchedule schedule) {
+        selectedWeekStart = schedule.isHybrid() ? schedule.getReferenceWeekStart() : null;
+        switch (schedule.getType()) {
+            case WEEKLY -> {
+                resetSpinner(remoteWeeksSpinner, schedule.getRemoteWeeks());
+                resetSpinner(onSiteWeeksSpinner, schedule.getOnSiteWeeks());
+            }
+            case SINGLE_DAY_EVERY_FOUR_WEEKS -> onSiteDayComboBox.setSelectedItem(schedule.getOnSiteDay());
+            case FULLY_ON_SITE, FULLY_REMOTE -> {
+                // Nothing to show: the type is the whole schedule.
+            }
         }
     }
 
@@ -546,16 +591,33 @@ final class MainPanel extends JPanel {
         WorkSchedule candidate = switch (selectedScheduleType()) {
             case WEEKLY -> weeklyCandidate();
             case SINGLE_DAY_EVERY_FOUR_WEEKS -> singleDayCandidate();
+            // The hidden settings of the hybrid types are not even read.
+            case FULLY_ON_SITE -> WorkSchedule.fullyOnSite();
+            case FULLY_REMOTE -> WorkSchedule.fullyRemote();
         };
         if (candidate == null) {
             return;
         }
+        List<ScheduleType> editedBefore = List.copyOf(editedTypes);
+        if (candidate.isHybrid()) {
+            // From here on, only what is edited while saving is newer than the applied cycle.
+            editedTypes.clear();
+        }
         runInBackground(true, () -> configStore.saveSchedule(candidate), saved -> {
             preferencesKeptBySave(saved);
-            activate(candidate);
-            showInfo(PlanningMode.WORK_SCHEDULE, LocalizedMessage.of(pendingDiffersFromActive()
-                    ? "status.generated.pendingChanges" : "status.generated"));
-        }, failure -> showError(LocalizedMessage.of("status.saveFailed", FileProblems.describe(failure))));
+            activate(candidate, saved.lastHybrid().orElse(null));
+            String pendingChanges = pendingDiffersFromActive() ? ".pendingChanges" : "";
+            if (candidate.isHybrid()) {
+                showInfo(PlanningMode.WORK_SCHEDULE, LocalizedMessage.of("status.generated" + pendingChanges));
+            } else {
+                showInfo(PlanningMode.VACATION_PLANNER, LocalizedMessage.of("status.generated.notHybrid" + pendingChanges,
+                        scheduleTypeName(candidate.getType())));
+            }
+        }, failure -> {
+            editedTypes.addAll(editedBefore);
+            showError(LocalizedMessage.of(candidate.isHybrid() && !isNotHybrid(activeSchedule)
+                    ? "status.saveFailed" : "status.saveFailed.notHybrid", FileProblems.describe(failure)));
+        });
     }
 
     /** Reads the weekly controls; only they are validated, the hidden on-site day is ignored. */
@@ -604,10 +666,32 @@ final class MainPanel extends JPanel {
     /**
      * Makes a schedule active and colors the visible view with it, in the month or year the user is
      * viewing: activating never moves to the reference week. The hidden annual view takes the
-     * schedule when it is shown.
+     * schedule when it is shown. A schedule that is not hybrid has no colors, and moves to the
+     * vacation planner.
+     *
+     * @param kept the last hybrid cycle the file keeps with the schedule, or null
      */
-    private void activate(WorkSchedule schedule) {
+    private void activate(WorkSchedule schedule, WorkSchedule kept) {
+        boolean separateWeeks = isNotHybrid(activeSchedule);
         activeSchedule = schedule;
+        lastHybrid = kept;
+        if (schedule.isHybrid()) {
+            draftWeeks.clear();
+            if (!pendingType.isHybrid()) {
+                selectedWeekStart = schedule.getReferenceWeekStart();
+            }
+        } else {
+            if (!separateWeeks && selectedWeekStart != null) {
+                editedTypes.forEach(type -> draftWeeks.put(type, selectedWeekStart));
+            }
+            if (!pendingType.isHybrid() || !separateWeeks && !editedTypes.contains(pendingType)
+                    && (kept == null || kept.getType() != pendingType)) {
+                // The week was that of the replaced cycle, which the other hybrid type does not take.
+                selectedWeekStart = null;
+            }
+        }
+        showScheduleTypeControls();
+        updateModeAvailability();
         scheduleChanged();
         calendarPanel.setWorkSchedule(activeSchedule);
         if (view == CalendarView.ANNUAL) {
@@ -624,26 +708,148 @@ final class MainPanel extends JPanel {
         runInBackground(true, configStore::saveWithoutCycle, saved -> {
             preferencesKeptBySave(saved);
             resetInMemory();
-        }, failure -> showError(LocalizedMessage.of("status.resetFailed", FileProblems.describe(failure))));
+        }, failure -> showError(LocalizedMessage.of(isNotHybrid(activeSchedule) ? "status.resetFailed.notHybrid"
+                : "status.resetFailed", FileProblems.describe(failure))));
     }
 
     private void resetInMemory() {
+        boolean wasNotHybrid = isNotHybrid(activeSchedule);
         activeSchedule = null;
+        lastHybrid = null;
+        editedTypes.clear();
+        draftWeeks.clear();
         scheduleChanged();
         selectedWeekStart = null;
         calendarPanel.setWorkSchedule(null);
-        calendarPanel.setSelectedWeekStart(null);
         setControls(() -> {
             scheduleTypeComboBox.setSelectedItem(ScheduleType.WEEKLY);
             onSiteDayComboBox.setSelectedIndex(-1);
             resetSpinner(remoteWeeksSpinner, WorkSchedule.DEFAULT_REMOTE_WEEKS);
             resetSpinner(onSiteWeeksSpinner, WorkSchedule.DEFAULT_ON_SITE_WEEKS);
         });
+        updateModeAvailability();
+        if (wasNotHybrid) {
+            // Only the schedule that is gone had made the planner the main mode.
+            showMode(PlanningMode.WORK_SCHEDULE);
+        }
         showView(CalendarView.MONTHLY);
         showMonth(currentMonth());
         updateLabels();
         clearStatus();
         exportableListener.run();
+    }
+
+    // ---- Schedules that are not hybrid -----------------------------------------------------
+
+    private static boolean isNotHybrid(WorkSchedule schedule) {
+        return schedule != null && !schedule.isHybrid();
+    }
+
+    /**
+     * Whether the work schedule can be shown: always, except while the active schedule is not
+     * hybrid and no hybrid type is chosen to replace it. With one chosen, it is available to set
+     * the cycle up, without showing any as active.
+     */
+    private boolean isWorkScheduleAvailable() {
+        return !isNotHybrid(activeSchedule) || selectedScheduleType().isHybrid();
+    }
+
+    /**
+     * Keeps the planning mode, its selector and the place of the schedule type, Reset and Generate
+     * in step with {@link #isWorkScheduleAvailable()}. It is called whenever the active schedule or
+     * the chosen type may have changed.
+     */
+    private void updateModeAvailability() {
+        boolean available = isWorkScheduleAvailable();
+        if (!available) {
+            showMode(PlanningMode.VACATION_PLANNER);
+        }
+        scheduleModeButton.setEnabled(available);
+        scheduleModeButton.setToolTipText(messages.text(
+                available ? "planning.WORK_SCHEDULE.tooltip" : "planning.WORK_SCHEDULE.unavailable"));
+        placeScheduleControls();
+    }
+
+    /**
+     * Moves the schedule type, the active schedule, Reset and Generate to the planner while it is
+     * shown and the active schedule is not hybrid, and back to the cycle settings otherwise. They
+     * are the same components in both places, so there is only one pending choice.
+     */
+    private void placeScheduleControls() {
+        boolean inPlanner = mode == PlanningMode.VACATION_PLANNER && isNotHybrid(activeSchedule);
+        if (inPlanner == plannerScheduleSection.isVisible()) {
+            return;
+        }
+        Component focusOwner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+        boolean focused = focusOwner == scheduleTypeComboBox || focusOwner == resetButton || focusOwner == generateButton;
+        // The choice that moves the combo box may come from its open list.
+        scheduleTypeComboBox.setPopupVisible(false);
+        JPanel typePlace = inPlanner ? plannerTypeField : scheduleTypeField;
+        typePlace.add(scheduleTypeCaption, BorderLayout.NORTH);
+        typePlace.add(scheduleTypeComboBox, BorderLayout.CENTER);
+        JPanel actionsPlace = inPlanner ? plannerActions : actionsColumn;
+        actionsPlace.add(activeCycleLabel, BorderLayout.NORTH);
+        actionsPlace.add(actionButtons, BorderLayout.CENTER);
+        plannerScheduleSection.setVisible(inPlanner);
+        if (focused) {
+            focusOwner.requestFocusInWindow();
+        }
+        revalidate();
+        repaint();
+    }
+
+    /** A type was chosen: by the user, or by a restore or reset. */
+    private void onScheduleTypeChosen() {
+        ScheduleType previous = pendingType;
+        pendingType = selectedScheduleType();
+        boolean replacing = !settingControls && isNotHybrid(activeSchedule);
+        if (replacing && previous != pendingType) {
+            showDraftOf(pendingType, previous);
+        }
+        showScheduleTypeControls();
+        updateSelectedWeekLegend();
+        updateModeAvailability();
+        if (replacing && pendingType.isHybrid()) {
+            // A cycle is set up in the work schedule, whose settings open for it.
+            showMode(PlanningMode.WORK_SCHEDULE);
+        }
+        onPendingControlChanged();
+    }
+
+    /**
+     * Shows the settings of the type chosen to replace a schedule that is not hybrid: those of the
+     * last hybrid cycle, if it is of that type and the user has not changed them since, or else what
+     * the controls of the type hold, with the week selected for it, if any.
+     */
+    private void showDraftOf(ScheduleType chosen, ScheduleType previous) {
+        if (selectedWeekStart != null && editedTypes.contains(previous)) {
+            draftWeeks.put(previous, selectedWeekStart);
+        }
+        setControls(() -> {
+            if (lastHybrid != null && lastHybrid.getType() == chosen && !editedTypes.contains(chosen)) {
+                showParameters(lastHybrid);
+                return;
+            }
+            selectedWeekStart = draftWeeks.get(chosen);
+            if (chosen == ScheduleType.WEEKLY) {
+                // Text that was never a valid number of weeks is not a draft to go back to.
+                resetSpinner(remoteWeeksSpinner, (Integer) remoteWeeksSpinner.getValue());
+                resetSpinner(onSiteWeeksSpinner, (Integer) onSiteWeeksSpinner.getValue());
+            }
+        });
+    }
+
+    /** A setting of a hybrid type changed: by the user, whose draft it is then, or by a restore or reset. */
+    private void onParameterChanged(ScheduleType type) {
+        if (!settingControls) {
+            editedTypes.add(type);
+        }
+        onPendingControlChanged();
+    }
+
+    /** Whether the schedule type and Generate are shown, and with them the hints about the pending settings. */
+    private boolean isShowingScheduleControls() {
+        return mode == PlanningMode.WORK_SCHEDULE || isNotHybrid(activeSchedule);
     }
 
     // ---- Vacation planner ------------------------------------------------------------------
@@ -657,9 +863,14 @@ final class MainPanel extends JPanel {
 
     /**
      * Shows the settings of a planning mode and lets the calendars select weeks or dates. The view,
-     * the cursor, the pending cycle settings and the simulation are kept, and nothing is saved.
+     * the cursor, the pending cycle settings and the simulation are kept, and nothing is saved. The
+     * work schedule is not shown while it is not available, whatever asks for it.
      */
     private void showMode(PlanningMode shown) {
+        if (shown == PlanningMode.WORK_SCHEDULE && !isWorkScheduleAvailable()) {
+            modeButton(mode).setSelected(true);
+            return;
+        }
         modeButton(shown).setSelected(true);
         if (shown == mode) {
             return;
@@ -672,14 +883,16 @@ final class MainPanel extends JPanel {
         scheduleSection.setVisible(!planning);
         planner.getSection().setVisible(planning);
         planner.getSummary().setVisible(planning);
+        placeScheduleControls();
         leaveStatusOf(left);
         if (planning) {
             planner.enter();
         } else {
             showPlan();
-            if (statusMessage == null) {
-                showPendingHint();
-            }
+        }
+        updateLabels();
+        if (statusMessage == null && isShowingScheduleControls()) {
+            showPendingHint();
         }
         exportableListener.run();
         revalidate();
@@ -702,19 +915,27 @@ final class MainPanel extends JPanel {
         legendEntries.get(LegendItem.VACATION_DAY).setVisible(vacation);
         legendEntries.get(LegendItem.DAY_OFF).setVisible(vacation);
         legendEntries.get(LegendItem.HOLIDAY).setVisible(planning || !plan.overlay().holidays().isEmpty());
+        // Without a hybrid cycle to come, no date is colored by its work mode.
+        legendEntries.get(LegendItem.REMOTE).setVisible(!isNotHybrid(activeSchedule));
+        legendEntries.get(LegendItem.ON_SITE).setVisible(!isNotHybrid(activeSchedule));
         updateSelectedWeekLegend();
     }
 
     /** The selected week is drawn only in the monthly calendar and while weeks are selected. */
     private void updateSelectedWeekLegend() {
         legendEntries.get(LegendItem.SELECTED_WEEK).setVisible(
-                view == CalendarView.MONTHLY && mode == PlanningMode.WORK_SCHEDULE);
+                view == CalendarView.MONTHLY && mode == PlanningMode.WORK_SCHEDULE && selectedScheduleType().isHybrid());
     }
 
-    /** Adds what is wrong with the holidays or the saved plan in the file to the startup message. */
-    private void reportPlannerWarnings(StoredPlanner stored) {
+    /**
+     * Adds to the startup message what is wrong with the last hybrid cycle, the holidays or the
+     * saved plan in the file, none of which affects the active schedule.
+     */
+    private void reportStoredWarnings(ConfigLoadResult loaded) {
+        StoredPlanner stored = loaded.planner();
         LocalizedMessage warnings = null;
-        for (LocalizedMessage warning : new LocalizedMessage[] {stored.holidayWarning().orElse(null),
+        for (LocalizedMessage warning : new LocalizedMessage[] {loaded.lastHybrid().warning().orElse(null),
+                stored.holidayWarning().orElse(null),
                 stored.vacationWarning().orElse(null), planner.savedPlanProblem()}) {
             if (warning != null) {
                 warnings = warnings == null ? warning : LocalizedMessage.of("status.twoSentences", warnings, warning);
@@ -828,7 +1049,7 @@ final class MainPanel extends JPanel {
      */
     Optional<ICalendarExportAction.Snapshot> exportSnapshot() {
         ICalendarExportAction.Plan plan = exportedPlan();
-        if (activeSchedule == null && !plan.hasVacation() && !plan.hasHolidays()) {
+        if (WorkSchedule.hybridCycleOf(activeSchedule) == null && !plan.hasVacation() && !plan.hasHolidays()) {
             return Optional.empty();
         }
         return Optional.of(new ICalendarExportAction.Snapshot(activeSchedule, visibleMonth.getYearMonth(), view,
@@ -856,6 +1077,7 @@ final class MainPanel extends JPanel {
 
     private void onWeekSelected(LocalDate weekStart) {
         selectedWeekStart = weekStart;
+        editedTypes.add(selectedScheduleType());
         updateLabels();
         showPendingHint();
     }
@@ -863,7 +1085,7 @@ final class MainPanel extends JPanel {
     /** A pending control was changed: by the user, or by a restore or reset (no hint then). */
     private void onPendingControlChanged() {
         updateLabels();
-        if (!settingControls && mode == PlanningMode.WORK_SCHEDULE) {
+        if (!settingControls && isShowingScheduleControls()) {
             showPendingHint();
         }
     }
@@ -879,12 +1101,19 @@ final class MainPanel extends JPanel {
         showScheduleTypeControls();
     }
 
-    /** Shows the fields of the selected schedule type and hides those of the other one. */
+    /**
+     * Shows the fields of the selected schedule type and hides those of the others. A type without
+     * a reference week shows no week and lets none be selected; the selection is kept meanwhile.
+     */
     private void showScheduleTypeControls() {
-        boolean weekly = selectedScheduleType() == ScheduleType.WEEKLY;
+        ScheduleType chosen = selectedScheduleType();
+        boolean weekly = chosen == ScheduleType.WEEKLY;
         remoteWeeksField.setVisible(weekly);
         onSiteWeeksField.setVisible(weekly);
-        onSiteDayField.setVisible(!weekly);
+        onSiteDayField.setVisible(chosen == ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
+        weekField.setVisible(chosen.isHybrid());
+        calendarPanel.setSelectedWeekStart(chosen.isHybrid() ? selectedWeekStart : null);
+        calendarPanel.setWeekSelectable(chosen.isHybrid());
         String type = weekly ? "weekly" : "singleDay";
         selectedWeekCaption.setText(messages.text("settings.selectedWeek." + type));
         String selectedWeekTooltip = messages.text("settings.selectedWeek.tooltip." + type
@@ -893,7 +1122,8 @@ final class MainPanel extends JPanel {
         selectedWeekLabel.setToolTipText(selectedWeekTooltip);
         selectedWeekField.getAccessibleContext().setAccessibleName(
                 messages.text("settings.selectedWeek.accessibleName." + type));
-        scheduleTypeComboBox.setToolTipText(messages.text("settings.scheduleType.tooltip." + type));
+        scheduleTypeComboBox.setToolTipText(messages.text(
+                "settings.scheduleType.tooltip." + (chosen.isHybrid() ? type : "notHybrid")));
         revalidate();
         repaint();
     }
@@ -979,7 +1209,7 @@ final class MainPanel extends JPanel {
         showScheduleTypeControls();
         updateLabels();
         // A guidance message, or none, follows the view; any other message is kept.
-        if (mode == PlanningMode.WORK_SCHEDULE && (pendingHintShown || statusMessage == null)) {
+        if (isShowingScheduleControls() && (pendingHintShown || statusMessage == null)) {
             showPendingHint();
         }
     }
@@ -1112,9 +1342,12 @@ final class MainPanel extends JPanel {
 
         String missing = missingGenerateInputTooltip();
         generateButton.setEnabled(missing == null && !busy);
-        generateButton.setToolTipText(missing != null ? missing : messages.text(
-                selectedScheduleType() == ScheduleType.WEEKLY ? "settings.generate.tooltip.weekly"
-                        : "settings.generate.tooltip.singleDay"));
+        generateButton.setToolTipText(missing != null ? missing : switch (selectedScheduleType()) {
+            case WEEKLY -> messages.text("settings.generate.tooltip.weekly");
+            case SINGLE_DAY_EVERY_FOUR_WEEKS -> messages.text("settings.generate.tooltip.singleDay");
+            case FULLY_ON_SITE, FULLY_REMOTE -> messages.format("settings.generate.tooltip.notHybrid",
+                    scheduleTypeLabel(selectedScheduleType(), messages));
+        });
         resetButton.setEnabled(!busy);
     }
 
@@ -1126,13 +1359,19 @@ final class MainPanel extends JPanel {
             case SINGLE_DAY_EVERY_FOUR_WEEKS -> selectedWeekStart == null
                     ? "settings.generate.tooltip.singleDay.noWeek" + annual
                     : selectedOnSiteDay() == null ? "settings.generate.tooltip.singleDay.noDay" : null;
+            case FULLY_ON_SITE, FULLY_REMOTE -> null;
         };
-        return key == null ? null : messages.text(key);
+        if (key == null) {
+            return null;
+        }
+        // In the planner the calendar chooses vacation dates: the cycle is set up in the work schedule.
+        return messages.text(mode == PlanningMode.VACATION_PLANNER ? "settings.generate.tooltip.inWorkSchedule" : key);
     }
 
     private String activeCycleDescription() {
         return activeSchedule == null ? messages.text("cycle.description.none")
-                : messages.format("cycle.description", describe(activeSchedule, messages));
+                : messages.format(activeSchedule.isHybrid() ? "cycle.description" : "cycle.description.notHybrid",
+                        describe(activeSchedule, messages));
     }
 
     /**
@@ -1142,7 +1381,7 @@ final class MainPanel extends JPanel {
     private void showPendingHint() {
         LocalizedMessage hint = pendingHint();
         if (hint != null) {
-            showInfo(PlanningMode.WORK_SCHEDULE, hint);
+            showInfo(mode, hint);
             pendingHintShown = true;
         } else if (pendingHintShown) {
             clearStatus();
@@ -1150,6 +1389,10 @@ final class MainPanel extends JPanel {
     }
 
     private LocalizedMessage pendingHint() {
+        if (!selectedScheduleType().isHybrid()) {
+            return pendingDiffersFromActive()
+                    ? LocalizedMessage.of("hint.notHybrid.pending", scheduleTypeName(selectedScheduleType())) : null;
+        }
         boolean annual = view == CalendarView.ANNUAL;
         if (selectedScheduleType() == ScheduleType.WEEKLY) {
             if (selectedWeekStart == null) {
@@ -1178,15 +1421,15 @@ final class MainPanel extends JPanel {
 
     /** True unless the visible pending settings are exactly those of the active schedule. */
     private boolean pendingDiffersFromActive() {
-        if (activeSchedule == null || selectedWeekStart == null
-                || activeSchedule.getType() != selectedScheduleType()
-                || !selectedWeekStart.equals(activeSchedule.getReferenceWeekStart())) {
+        if (activeSchedule == null || activeSchedule.getType() != selectedScheduleType()
+                || activeSchedule.isHybrid() && !activeSchedule.getReferenceWeekStart().equals(selectedWeekStart)) {
             return true;
         }
         return switch (activeSchedule.getType()) {
             case WEEKLY -> !Objects.equals(remoteWeeksSpinner.getValue(), activeSchedule.getRemoteWeeks())
                     || !Objects.equals(onSiteWeeksSpinner.getValue(), activeSchedule.getOnSiteWeeks());
             case SINGLE_DAY_EVERY_FOUR_WEEKS -> selectedOnSiteDay() != activeSchedule.getOnSiteDay();
+            case FULLY_ON_SITE, FULLY_REMOTE -> false;
         };
     }
 
@@ -1257,6 +1500,8 @@ final class MainPanel extends JPanel {
             case SINGLE_DAY_EVERY_FOUR_WEEKS -> messages.format("cycle.singleDay", messages.dayName(schedule.getOnSiteDay()),
                     messages.mediumDateInSentence(schedule.getReferenceOnSiteDate()),
                     messages.weekRange(schedule.getReferenceWeekStart()));
+            case FULLY_ON_SITE -> messages.text("cycle.fullyOnSite");
+            case FULLY_REMOTE -> messages.text("cycle.fullyRemote");
         };
     }
 
@@ -1273,7 +1518,13 @@ final class MainPanel extends JPanel {
                     messages.plural("cycle.summary.onSite", schedule.getOnSiteWeeks()));
             case SINGLE_DAY_EVERY_FOUR_WEEKS -> messages.format("cycle.summary.singleDay",
                     messages.dayName(schedule.getOnSiteDay()), WorkSchedule.SINGLE_DAY_RECURRENCE_WEEKS);
+            case FULLY_ON_SITE, FULLY_REMOTE -> scheduleTypeLabel(schedule.getType(), messages);
         };
+    }
+
+    /** The name of a schedule type within a status message, which can be shown in another language later. */
+    private static LocalizedMessage scheduleTypeName(ScheduleType type) {
+        return LocalizedMessage.of("scheduleType." + type.name());
     }
 
     /** The name of a schedule type in the selector; "4 weeks" rather than "four weeks" keeps the settings on one row. */
@@ -1320,11 +1571,13 @@ final class MainPanel extends JPanel {
         remoteWeeksField = labeledField(remoteWeeksCaption, remoteWeeksSpinner);
         onSiteWeeksField = labeledField(onSiteWeeksCaption, onSiteWeeksSpinner);
         onSiteDayField = labeledField(onSiteDayCaption, onSiteDayComboBox);
-        fieldsPanel.add(labeledField(scheduleTypeCaption, scheduleTypeComboBox));
+        scheduleTypeField = labeledField(scheduleTypeCaption, scheduleTypeComboBox);
+        weekField = labeledField(selectedWeekCaption, selectedWeekFieldFrame);
+        fieldsPanel.add(scheduleTypeField);
         fieldsPanel.add(remoteWeeksField);
         fieldsPanel.add(onSiteWeeksField);
         fieldsPanel.add(onSiteDayField);
-        fieldsPanel.add(labeledField(selectedWeekCaption, selectedWeekFieldFrame));
+        fieldsPanel.add(weekField);
 
         JPanel controlsPanel = new JPanel(new BorderLayout(CalendarStyle.scale(FIELD_GAP), 0));
         controlsPanel.setOpaque(false);
@@ -1337,6 +1590,27 @@ final class MainPanel extends JPanel {
         section.add(statusArea, BorderLayout.SOUTH);
         showScheduleTypeControls();
         return section;
+    }
+
+    /**
+     * Builds the section beside the calendar of the planner that holds the schedule type, the
+     * active schedule, Reset and Generate while the active schedule is not hybrid; see
+     * {@link #placeScheduleControls()}. Above the summary it takes no height from the calendar,
+     * which has none to spare at the minimum window size.
+     */
+    private JPanel createPlannerScheduleSection() {
+        plannerTypeField.setOpaque(false);
+        plannerActions.setOpaque(false);
+        JPanel section = createSection(CalendarStyle.STYLE_SECTION);
+        section.setLayout(new BorderLayout(0, CalendarStyle.scale(CAPTION_GAP)));
+        section.add(plannerTypeField, BorderLayout.NORTH);
+        section.add(plannerActions, BorderLayout.CENTER);
+        JPanel frame = new JPanel(new BorderLayout());
+        // Lines up with the summary below.
+        frame.setBorder(CalendarStyle.padding(0, 4, CAPTION_GAP, OUTER_PADDING));
+        frame.add(section, BorderLayout.CENTER);
+        frame.setVisible(false);
+        return frame;
     }
 
     /**
@@ -1440,23 +1714,25 @@ final class MainPanel extends JPanel {
         generateButton.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_PRIMARY_BUTTON);
         resetButton.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_SECONDARY_BUTTON);
 
-        JPanel buttons = new JPanel();
-        buttons.setOpaque(false);
-        buttons.setLayout(new BoxLayout(buttons, BoxLayout.X_AXIS));
-        buttons.add(resetButton);
-        buttons.add(Box.createHorizontalStrut(CalendarStyle.scale(8)));
-        buttons.add(generateButton);
+        actionButtons = new JPanel();
+        actionButtons.setOpaque(false);
+        actionButtons.setLayout(new BoxLayout(actionButtons, BoxLayout.X_AXIS));
+        // At the end of the row where the row is wider than the buttons, as in the planner.
+        actionButtons.add(Box.createHorizontalGlue());
+        actionButtons.add(resetButton);
+        actionButtons.add(Box.createHorizontalStrut(CalendarStyle.scale(8)));
+        actionButtons.add(generateButton);
 
         // Laid out like a field: the active cycle takes the place of a caption.
-        JPanel column = new JPanel(new BorderLayout(0, CalendarStyle.scale(CAPTION_GAP)));
-        column.setOpaque(false);
-        column.add(activeCycleLabel, BorderLayout.NORTH);
-        column.add(buttons, BorderLayout.CENTER);
+        actionsColumn = new JPanel(new BorderLayout(0, CalendarStyle.scale(CAPTION_GAP)));
+        actionsColumn.setOpaque(false);
+        actionsColumn.add(activeCycleLabel, BorderLayout.NORTH);
+        actionsColumn.add(actionButtons, BorderLayout.CENTER);
 
         // Keeps the column at the bottom of the fields, next to their last row.
         JPanel aligned = new JPanel(new BorderLayout());
         aligned.setOpaque(false);
-        aligned.add(column, BorderLayout.SOUTH);
+        aligned.add(actionsColumn, BorderLayout.SOUTH);
         return aligned;
     }
 
@@ -1692,6 +1968,22 @@ final class MainPanel extends JPanel {
     /** True if the on-site day field is shown, and the week count fields are hidden. */
     boolean isShowingSingleDayControls() {
         return onSiteDayField.isVisible() && !remoteWeeksField.isVisible() && !onSiteWeeksField.isVisible();
+    }
+
+    /** True if the selected week field is shown, which no type without a reference week does. */
+    boolean isShowingSelectedWeek() {
+        return weekField.isVisible();
+    }
+
+    /** True if the schedule type, Reset and Generate are beside the calendar of the planner. */
+    boolean isShowingScheduleControlsInPlanner() {
+        return plannerScheduleSection.isVisible() && plannerScheduleSection.isAncestorOf(scheduleTypeComboBox)
+                && plannerScheduleSection.isAncestorOf(resetButton) && plannerScheduleSection.isAncestorOf(generateButton);
+    }
+
+    /** The hybrid cycle to go back to while the active schedule is not hybrid, or null. */
+    WorkSchedule getLastHybrid() {
+        return lastHybrid;
     }
 
     String getSelectedWeekCaption() {

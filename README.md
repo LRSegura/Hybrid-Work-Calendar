@@ -32,6 +32,9 @@ version is running. The interface is available in **English** and **Spanish**. I
 offline and keeps only the last applied schedule, the chosen theme and language, and the holidays
 and vacation plan you save in a small local file.
 
+If your work is not hybrid, choose **100% on-site** or **100% remote** instead (in development for
+0.4.0): there is no cycle to set up, and the application is your vacation planner.
+
 It is not an appointment, attendance or HR tool: there are no vacation balances or approvals,
 downloaded holidays, exceptions to the cycle, accounts or synchronization.
 
@@ -514,7 +517,9 @@ it with a new patch version.
    the current month. Navigation keeps the selection and is never saved. **Annual** shows the
    whole year (see [Annual view](#annual-view)).
 6. **Reset** saves the state without a cycle, then removes the cycle and the selection, returns
-   to the weekly cycle with 3×1, clears the on-site day and returns to the current month.
+   to the weekly cycle with 3×1, clears the on-site day and returns to the current month. It also
+   removes the hybrid cycle kept while your work is [not hybrid](#100-on-site-or-100-remote), and
+   keeps the holidays, the vacation plan, the theme and the language.
 
 The applied cycle is summarized above **Reset** and **Generate**, for example
 `Active: 3 remote + 1 on-site` (its tooltip names the first on-site week), separately from the
@@ -522,7 +527,7 @@ pending values in the fields. Messages appear below the fields.
 
 The next time the application starts, it restores the last generated cycle (schedule type,
 spinners or on-site day, selected week and colors) and shows the current month, without pressing
-**Generate**.
+**Generate**. With 100% on-site or 100% remote it starts in the vacation planner instead.
 
 The legend explains the colors; today has a red border and the selected week a blue one. Every
 day also has a tooltip describing its date and work mode.
@@ -546,6 +551,27 @@ weeks, so some months have two on-site days and others one, and changing month n
 Switching between the two types keeps the selected row and what you entered for each type during
 the session; only the visible type is checked and applied by **Generate**, so an invalid value
 left in the hidden week counts does not prevent a single-day **Generate**.
+
+### 100% on-site or 100% remote
+
+*In development for version 0.4.0; the published versions do not have it.*
+
+If every working day is the same for you, choose **100% on-site** or **100% remote** in **Schedule
+type** and press **Generate**. There is no week to select and nothing else to set.
+
+- The application then shows the [vacation planner](#vacation-planner), now and at every start, in
+  the monthly and annual calendars. **Work Schedule** is disabled, because there is no cycle to see:
+  dates have no remote or on-site colors. The summary has no lines about on-site and remote days, and
+  **Find best dates...** looks for **Continuous days off** or **Weekday holidays**.
+- **Schedule type**, **Reset** and **Generate** are beside the calendar of the planner. Change there
+  from one to the other.
+- **To go back to a hybrid schedule**, choose **Weekly cycle** or **One on-site day every 4 weeks**
+  there. **Work Schedule** opens to set it up; the last cycle you applied is still there, with its
+  week and settings, also after closing the application. Nothing changes until you press
+  **Generate**; to stay as you were, choose again 100% on-site or 100% remote.
+- Both exports have only the vacation and the holidays, never workdays. **Export to PDF...** needs one
+  of them in the month or year shown.
+- **Reset** removes the kept cycle too.
 
 ### Annual view
 
@@ -596,7 +622,7 @@ annual calendars. **Work Schedule** goes back to choosing the work cycle; switch
    - **Continuous days off**, which also counts the weekends and holidays right before and after;
    - **Weekday holidays** during the vacation;
    - **On-site days avoided** and **Remote days covered** by the active cycle (`Unavailable`
-     without one).
+     without one, and not shown if you work 100% on-site or 100% remote).
 4. **Save plan** keeps it. Until then it is an **Unsaved simulation**: try as many as you like.
 
 For example, 10 days from Monday, January 11, 2027 end on Friday, January 22, with 16 continuous
@@ -645,9 +671,9 @@ months' days are left blank, and today is not marked.
 
 - Holidays and the vacation shown (see [Vacation planner](#vacation-planner)) are marked too, with a
   legend and a line with the dates of the whole vacation. The names of the holidays are not printed.
-- Export is available once a schedule is active: after **Generate**, or at start with a saved
-  schedule. Without one, it is available only when the period shown has a holiday or part of the
-  vacation. It always exports the **active** schedule:
+- Export is available once a hybrid schedule is active: after **Generate**, or at start with a saved
+  schedule. Without one, or with 100% on-site or 100% remote, it is available only when the period
+  shown has a holiday or part of the vacation. It always exports the **active** schedule:
   changes not yet applied with **Generate** are never exported.
 - The save dialog suggests `hybrid-work-calendar-2027-01.pdf` for January 2027 or
   `hybrid-work-calendar-2027.pdf` for 2027. A name without an extension gets `.pdf`; a name with
@@ -698,7 +724,7 @@ events do not repeat by themselves: export a longer period, or export again, whe
 - A vacation day or a holiday that you include replaces the workday of its date, as `Vacation` or
   `Public holiday: <its name>`. If you include only the work schedule, the file has every workday of
   the cycle, vacation or not. Holidays on a weekend are included too.
-- Export is available once a schedule is active, or a vacation or holiday can be exported, and always uses the
+- Export is available once a hybrid schedule is active, or a vacation or holiday can be exported, and always uses the
   **active** schedule: changes not yet applied with **Generate** are never exported. Only one
   export, PDF or iCalendar, runs at a time.
 - If the choice has no matching workday, for example a month inside a long remote block with
@@ -889,7 +915,7 @@ Exported PDF documents are written only where you choose to save them.
 With an active weekly cycle, the Dark theme and Spanish:
 
 ```properties
-schemaVersion=2
+schemaVersion=3
 scheduleType=WEEKLY
 remoteWeeks=3
 onSiteWeeks=1
@@ -901,15 +927,30 @@ language=SPANISH
 With one on-site day every four weeks:
 
 ```properties
-schemaVersion=2
+schemaVersion=3
 scheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS
 referenceWeekStart=2026-11-29
 onSiteDay=WEDNESDAY
 theme=DARK
 ```
 
-- `scheduleType` is `WEEKLY` or `SINGLE_DAY_EVERY_FOUR_WEEKS`. Each type has only its own entries:
-  saving one type removes the entries of the other.
+With 100% on-site, after the weekly cycle above:
+
+```properties
+schemaVersion=3
+scheduleType=FULLY_ON_SITE
+lastHybrid.scheduleType=WEEKLY
+lastHybrid.remoteWeeks=3
+lastHybrid.onSiteWeeks=1
+lastHybrid.referenceWeekStart=2026-12-13
+theme=DARK
+```
+
+- `scheduleType` is `WEEKLY`, `SINGLE_DAY_EVERY_FOUR_WEEKS`, `FULLY_ON_SITE` or `FULLY_REMOTE`. Each
+  type has only its own entries: saving one type removes the entries of the others. The last two
+  have none.
+- `lastHybrid.` entries, only with the last two types, are the last hybrid cycle applied, to go back
+  to it. It is not active.
 - `remoteWeeks` and `onSiteWeeks` (weekly cycle) are whole numbers from 1 to 52.
 - `onSiteDay` (single-day schedule) is `MONDAY`, `TUESDAY`, `WEDNESDAY`, `THURSDAY` or `FRIDAY`.
 - `referenceWeekStart` is the Sunday of the first on-site week, or of the week of the on-site day,
@@ -925,7 +966,7 @@ theme=DARK
 - `vacation.start` and `vacation.days` (since 0.3.0) are the saved vacation plan, such as
   `vacation.start=2027-01-11` and `vacation.days=10`: both, or neither. Its dates are calculated each
   time, and simulations are never saved.
-- On first start, the directory and the file are created with `schemaVersion=2`,
+- On first start, the directory and the file are created with `schemaVersion=3`,
   `scheduleType=WEEKLY`, `remoteWeeks=3`, `onSiteWeeks=1`, an empty `referenceWeekStart`,
   `theme=LIGHT` and `language=ENGLISH`. **Reset** writes the same cycle values and keeps the saved
   theme and language, so after **Reset** in Dark the file holds `referenceWeekStart=` and
@@ -934,11 +975,15 @@ theme=DARK
 **Files of version 0.1.0** have `schemaVersion=1` and no `scheduleType`; they always hold a weekly
 cycle. They keep working without any change: the saved cycle and theme are restored, and the file
 is not rewritten at startup. Choosing a theme keeps it in version 1; the next **Generate** or
-**Reset** converts it to version 2, keeping the theme. Version 0.1.0 does not understand version 2
-files: if you go back to it after saving with a newer version, it reports an unknown
-`schemaVersion` and starts without a cycle, leaving the file unchanged until you press
-**Generate** or **Reset** there. Going back is not supported: if you may need 0.1.0 again, keep a
-copy of the file before upgrading and restore it instead.
+**Reset** converts it to version 3, keeping the theme.
+
+**Files of versions 0.2.0 and 0.3.0** have `schemaVersion=2`, with the first two types only. They keep
+working in the same way, and are converted by the next **Generate** or **Reset**.
+
+Earlier versions do not understand the files of later ones: if you go back after saving with a newer
+version, the application reports an unknown `schemaVersion` and starts without a cycle, leaving the
+file unchanged until you press **Generate** or **Reset** there. Going back is not supported: if you
+may need an earlier version again, keep a copy of the file before upgrading and restore it instead.
 
 The file is written by **Generate**, **Reset**, **Save plan**, **Delete saved plan...**, **Apply** in
 **Manage holidays**, a theme change and a language change, immediately, and never when the
@@ -971,6 +1016,9 @@ scroll position are never saved.
 - A theme or language change never replaces a file it cannot keep as it is (unreadable, malformed or with an
   unknown `schemaVersion`): the theme stays active for the session and the message explains why
   it was not saved. **Generate** and **Reset** replace such a file, with the Light theme.
+- An invalid or incomplete group of `lastHybrid.` entries is reported when the application starts and
+  not used, and the file is not modified: 100% on-site or 100% remote stays active, and going back
+  to a hybrid schedule starts from the default settings.
 - An invalid `holiday.<date>` entry, or an invalid or incomplete vacation plan, is reported when the
   application starts and not used; the cycle, the preferences and the other holidays are restored,
   and the file is not modified. Save a plan (it asks before replacing the

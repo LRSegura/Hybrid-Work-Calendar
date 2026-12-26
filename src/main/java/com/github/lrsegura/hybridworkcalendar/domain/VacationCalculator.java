@@ -13,7 +13,7 @@ import com.github.lrsegura.hybridworkcalendar.domain.VacationResult.WorkModeDays
 /**
  * Calculates a vacation from its start and its number of working days. Weekends and registered
  * holidays are never spent, so they lengthen the vacation by themselves. The schedule changes no
- * date: it only tells how many of the days spent were on-site.
+ * date: it only tells, if it is hybrid, how many of the days spent were on-site.
  */
 public final class VacationCalculator {
 
@@ -65,7 +65,8 @@ public final class VacationCalculator {
             return new Invalid(request, Problem.OUTSIDE_SUPPORTED_DATES);
         }
         return new VacationResult(request, end, returnToWork, workedBefore.plusDays(1), returnToWork.minusDays(1),
-                charged, weekdayHolidays, Optional.ofNullable(schedule).map(active -> countModes(charged, active)));
+                charged, weekdayHolidays,
+                Optional.ofNullable(WorkSchedule.hybridCycleOf(schedule)).map(cycle -> countModes(charged, cycle)));
     }
 
     /** The closest working day after (step 1) or before (step -1) a date, or null beyond the supported dates. */

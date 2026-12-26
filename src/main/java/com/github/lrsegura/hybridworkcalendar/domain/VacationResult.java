@@ -19,8 +19,8 @@ import java.util.Optional;
  * @param restEnd         last of the consecutive days off, the day before the return to work
  * @param chargedDates    the working days spent, in order: exactly as many as asked for
  * @param weekdayHolidays registered holidays from Monday to Friday between the start and the end
- * @param workModeDays    the spent days by work mode, or empty when no schedule is active: unknown,
- *                        which is not the same as none
+ * @param workModeDays    the spent days by work mode, or empty when no hybrid schedule is active:
+ *                        unknown or not applicable, which is not the same as none
  */
 public record VacationResult(VacationRequest request, LocalDate end, LocalDate returnToWork, LocalDate restStart,
         LocalDate restEnd, List<LocalDate> chargedDates, int weekdayHolidays, Optional<WorkModeDays> workModeDays)

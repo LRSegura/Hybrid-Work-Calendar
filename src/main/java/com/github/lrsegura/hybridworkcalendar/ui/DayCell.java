@@ -82,7 +82,8 @@ final class DayCell extends JPanel {
      * @param date           the date of the cell
      * @param inVisibleMonth whether the date belongs to the visible month rather than an adjacent one
      * @param today          whether the date is the current system date
-     * @param workMode       the work mode to show, or null for a non-working day or when no cycle is active
+     * @param workMode       the work mode to show, or null for a non-working day or when no hybrid
+     *                       cycle is active
      * @throws IllegalArgumentException if a work mode is given for a weekend
      */
     void showDate(LocalDate date, boolean inVisibleMonth, boolean today, WorkMode workMode) {
@@ -273,7 +274,7 @@ final class DayCell extends JPanel {
      * {@code Friday, December 11, 2026 — Remote (Today)}.
      *
      * @param date         the date
-     * @param workMode     its work mode, or null for a non-working day or when no cycle is active
+     * @param workMode     its work mode, or null for a non-working day or when no hybrid cycle is active
      * @param today        whether the date is the current system date
      * @param noCycleLabel what a working day without a work mode is called, or null to name nothing
      * @param status       the holiday, vacation day or day off on the date

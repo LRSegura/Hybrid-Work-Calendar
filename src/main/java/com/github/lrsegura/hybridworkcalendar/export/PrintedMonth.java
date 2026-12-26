@@ -28,7 +28,7 @@ final class PrintedMonth {
         BLANK,
         /** Saturday or Sunday of the month. */
         NON_WORKING,
-        /** Monday to Friday without an active schedule. */
+        /** Monday to Friday without an active hybrid schedule. */
         UNSCHEDULED,
         REMOTE,
         ON_SITE
@@ -78,9 +78,10 @@ final class PrintedMonth {
     /**
      * Classifies the slots of a month with its holidays and vacation.
      *
-     * @param schedule the active schedule, or null
+     * @param schedule the active schedule, or null; one that is not hybrid classifies nothing here
      */
     static PrintedMonth of(YearMonth yearMonth, WorkSchedule schedule, CalendarOverlay overlay) {
+        WorkSchedule cycle = WorkSchedule.hybridCycleOf(schedule);
         CalendarMonth month = new CalendarMonth(yearMonth);
         List<Day> days = new ArrayList<>(CalendarMonth.CELL_COUNT);
         for (LocalDate date : month.getDates()) {
@@ -90,8 +91,8 @@ final class PrintedMonth {
                 // The domain classifies weekends too, but they are never printed with a work mode.
                 days.add(new Day(date, Kind.NON_WORKING, overlay.statusOf(date)));
             } else {
-                Kind kind = schedule == null ? Kind.UNSCHEDULED
-                        : schedule.getWorkMode(date) == WorkMode.ON_SITE ? Kind.ON_SITE : Kind.REMOTE;
+                Kind kind = cycle == null ? Kind.UNSCHEDULED
+                        : cycle.getWorkMode(date) == WorkMode.ON_SITE ? Kind.ON_SITE : Kind.REMOTE;
                 days.add(new Day(date, kind, overlay.statusOf(date)));
             }
         }

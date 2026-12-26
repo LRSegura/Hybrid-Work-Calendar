@@ -39,7 +39,7 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
  * an iCalendar file (RF-15), which other calendar applications can import.
  *
  * <p>The vacation shown and the holidays can be included too (RF-17), with or without an active
- * schedule.
+ * schedule. They are all there is to export while the active schedule is not hybrid (RF-18).
  *
  * <p>The action is enabled only while there is any of them and no export of either format is under
  * way, the {@link ExportGuard} it shares with the PDF export; it checks both again when it runs.
@@ -85,8 +85,8 @@ final class ICalendarExportAction extends AbstractAction {
 
         Snapshot {
             Objects.requireNonNull(plan, "Plan must not be null.");
-            if (schedule == null && !plan.hasVacation() && !plan.hasHolidays()) {
-                throw new IllegalArgumentException("Nothing to export without a schedule, a vacation or holidays.");
+            if (WorkSchedule.hybridCycleOf(schedule) == null && !plan.hasVacation() && !plan.hasHolidays()) {
+                throw new IllegalArgumentException("Nothing to export without a hybrid schedule, a vacation or holidays.");
             }
             Objects.requireNonNull(cursor, "Cursor must not be null.");
             Objects.requireNonNull(view, "View must not be null.");
@@ -117,7 +117,7 @@ final class ICalendarExportAction extends AbstractAction {
         /** Whether there is anything of a category to include, in this period or another. */
         boolean isAvailable(EventCategory category) {
             return switch (category) {
-                case WORK_SCHEDULE -> schedule != null;
+                case WORK_SCHEDULE -> WorkSchedule.hybridCycleOf(schedule) != null;
                 case VACATION -> plan.hasVacation();
                 case HOLIDAYS -> plan.hasHolidays();
             };
@@ -125,11 +125,11 @@ final class ICalendarExportAction extends AbstractAction {
 
         /**
          * The options offered first: the period of the view shown, and on-site days only. From the
-         * vacation planner, or without a schedule, the vacation and the holidays instead.
+         * vacation planner, or without a hybrid schedule, the vacation and the holidays instead.
          */
         Options defaultOptions() {
             Set<EventCategory> categories = EnumSet.noneOf(EventCategory.class);
-            if (plan.planning() || schedule == null) {
+            if (plan.planning() || !isAvailable(EventCategory.WORK_SCHEDULE)) {
                 for (EventCategory category : new EventCategory[] {EventCategory.VACATION, EventCategory.HOLIDAYS}) {
                     if (isAvailable(category)) {
                         categories.add(category);

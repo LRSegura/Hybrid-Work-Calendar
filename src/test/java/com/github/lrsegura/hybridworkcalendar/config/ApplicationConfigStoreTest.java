@@ -53,7 +53,7 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 class ApplicationConfigStoreTest {
 
     private static final String NO_CYCLE_CONTENT =
-            "schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\ntheme=LIGHT\n";
+            "schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\ntheme=LIGHT\n";
     private static final LocalDate WEEK_OF_DECEMBER_13 = LocalDate.of(2026, 12, 13);
 
     @TempDir
@@ -156,7 +156,7 @@ class ApplicationConfigStoreTest {
                     () -> assertEquals(schedule, restored),
                     () -> assertEquals(WorkMode.ON_SITE, restored.getWorkMode(LocalDate.of(2026, 12, 14))),
                     () -> assertEquals(WorkMode.REMOTE, restored.getWorkMode(LocalDate.of(2026, 12, 21))),
-                    () -> assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
+                    () -> assertEquals("schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
                             + "referenceWeekStart=2026-12-13\ntheme=LIGHT\n", Files.readString(configFile())));
         }
 
@@ -229,7 +229,7 @@ class ApplicationConfigStoreTest {
                 "",
                 "garbage without separators",
                 "schemaVersion=2\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n",
-                "schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n",
+                "schemaVersion=4\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n",
                 "schemaVersion=one\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n",
                 "remoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n",
                 "schemaVersion=1\nonSiteWeeks=1\nreferenceWeekStart=\n",
@@ -277,8 +277,8 @@ class ApplicationConfigStoreTest {
         @Test
         @DisplayName("T28 warnings name the problem in English")
         void warningsExplainTheProblem() throws IOException {
-            writeConfig("schemaVersion=3\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n");
-            assertTrue(english(store().load().warning()).contains("unknown schemaVersion '3'"));
+            writeConfig("schemaVersion=4\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n");
+            assertTrue(english(store().load().warning()).contains("unknown schemaVersion '4'"));
 
             writeConfig("schemaVersion=1\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=2026-12-14\n");
             assertTrue(english(store().load().warning())
@@ -406,7 +406,7 @@ class ApplicationConfigStoreTest {
     @DisplayName("Theme preference")
     class Theme {
 
-        private static final String DARK_CYCLE_CONTENT = "schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\n"
+        private static final String DARK_CYCLE_CONTENT = "schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=3\n"
                 + "onSiteWeeks=1\nreferenceWeekStart=2026-12-13\ntheme=DARK\n";
 
         @Test
@@ -439,7 +439,7 @@ class ApplicationConfigStoreTest {
             store().load();
             store().saveTheme(theme);
             assertAll(
-                    () -> assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
+                    () -> assertEquals("schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
                             + "referenceWeekStart=\ntheme=" + theme.name() + "\nlanguage=ENGLISH\n", Files.readString(configFile())),
                     () -> assertEquals(Optional.of(theme), store().load().theme()),
                     () -> assertEquals(theme, new ApplicationConfigStore(configFile()).load().startupTheme()));
@@ -477,7 +477,7 @@ class ApplicationConfigStoreTest {
 
         @ParameterizedTest(name = "\"{0}\" is not trusted for the theme")
         @ValueSource(strings = {
-                "schemaVersion=3\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\ntheme=DARK\n",
+                "schemaVersion=4\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\ntheme=DARK\n",
                 "remoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\ntheme=DARK\n",
                 "theme=DARK\nreferenceWeekStart=\\u00ZZ\n"})
         void unusableFileStartsWithLight(String content) throws IOException {
@@ -544,7 +544,7 @@ class ApplicationConfigStoreTest {
             ThemePreference kept = store().saveWithoutCycle().theme();
             assertAll(
                     () -> assertEquals(ThemePreference.DARK, kept),
-                    () -> assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
+                    () -> assertEquals("schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
                             + "referenceWeekStart=\ntheme=DARK\n", Files.readString(configFile())),
                     () -> assertEquals(ConfigLoadResult.Status.NO_CYCLE, store().load().status()));
         }
@@ -564,15 +564,15 @@ class ApplicationConfigStoreTest {
         @Test
         @DisplayName("Generate replaces a file with an unknown schema, without trusting its theme")
         void scheduleSaveReplacesUnknownSchema() throws IOException {
-            writeConfig("schemaVersion=3\ntheme=DARK\nsomething=else\n");
+            writeConfig("schemaVersion=4\ntheme=DARK\nsomething=else\n");
             assertEquals(ThemePreference.LIGHT, store().saveSchedule(new WorkSchedule(WEEK_OF_DECEMBER_13, 3, 1)).theme());
-            assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
+            assertEquals("schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
                     + "referenceWeekStart=2026-12-13\ntheme=LIGHT\n", Files.readString(configFile()));
         }
 
         @ParameterizedTest(name = "a theme save refuses to replace \"{0}\"")
         @ValueSource(strings = {
-                "schemaVersion=3\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n",
+                "schemaVersion=4\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n",
                 "remoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n",
                 "garbage without separators",
                 "schemaVersion=1\nreferenceWeekStart=\\u00ZZ\n"})
@@ -599,7 +599,7 @@ class ApplicationConfigStoreTest {
         @DisplayName("A theme save creates a missing file without a cycle")
         void themeSaveCreatesMissingFile() throws IOException {
             store().saveTheme(ThemePreference.DARK);
-            assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n"
+            assertEquals("schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n"
                     + "theme=DARK\n", Files.readString(configFile()));
         }
 
@@ -671,7 +671,7 @@ class ApplicationConfigStoreTest {
         private static final LocalDate WEEK_OF_NOVEMBER_29 = LocalDate.of(2026, 11, 29);
         private static final WorkSchedule WEDNESDAY =
                 WorkSchedule.singleDayEveryFourWeeks(WEEK_OF_NOVEMBER_29, DayOfWeek.WEDNESDAY);
-        private static final String WEDNESDAY_CONTENT = "schemaVersion=2\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\n"
+        private static final String WEDNESDAY_CONTENT = "schemaVersion=3\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\n"
                 + "referenceWeekStart=2026-11-29\nonSiteDay=WEDNESDAY\ntheme=LIGHT\n";
         private static final String LEGACY_WEEKLY_CONTENT =
                 "schemaVersion=1\nremoteWeeks=2\nonSiteWeeks=2\nreferenceWeekStart=2026-12-13\ntheme=DARK\n";
@@ -752,7 +752,7 @@ class ApplicationConfigStoreTest {
             ThemePreference kept = store().saveSchedule(WEDNESDAY).theme();
             assertAll(
                     () -> assertEquals(ThemePreference.DARK, kept),
-                    () -> assertEquals("schemaVersion=2\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\n"
+                    () -> assertEquals("schemaVersion=3\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\n"
                             + "referenceWeekStart=2026-11-29\nonSiteDay=WEDNESDAY\ntheme=DARK\nnote=kept\n",
                             Files.readString(configFile())),
                     () -> assertEquals(WEDNESDAY, store().load().schedule().orElseThrow()));
@@ -763,7 +763,7 @@ class ApplicationConfigStoreTest {
         void resetMigratesLegacyFile() throws IOException {
             writeConfig(LEGACY_WEEKLY_CONTENT);
             store().saveWithoutCycle();
-            assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n"
+            assertEquals("schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n"
                     + "theme=DARK\n", Files.readString(configFile()));
         }
 
@@ -775,11 +775,11 @@ class ApplicationConfigStoreTest {
             store.saveTheme(ThemePreference.DARK);
             store.saveSchedule(new WorkSchedule(WEEK_OF_DECEMBER_13, 2, 2));
             store.saveSchedule(WEDNESDAY);
-            assertEquals("schemaVersion=2\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\nreferenceWeekStart=2026-11-29\n"
+            assertEquals("schemaVersion=3\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\nreferenceWeekStart=2026-11-29\n"
                     + "onSiteDay=WEDNESDAY\ntheme=DARK\nlanguage=ENGLISH\n", Files.readString(configFile()));
 
             store.saveSchedule(new WorkSchedule(WEEK_OF_DECEMBER_13, 5, 1));
-            assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=5\nonSiteWeeks=1\n"
+            assertEquals("schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=5\nonSiteWeeks=1\n"
                     + "referenceWeekStart=2026-12-13\ntheme=DARK\nlanguage=ENGLISH\n", Files.readString(configFile()));
         }
 
@@ -791,7 +791,7 @@ class ApplicationConfigStoreTest {
             ConfigLoadResult result = new ApplicationConfigStore(configFile()).load();
             assertAll(
                     () -> assertEquals(ThemePreference.DARK, kept),
-                    () -> assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
+                    () -> assertEquals("schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
                             + "referenceWeekStart=\ntheme=DARK\n", Files.readString(configFile())),
                     () -> assertEquals(ConfigLoadResult.Status.NO_CYCLE, result.status()));
         }

@@ -37,11 +37,11 @@ import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
 
 /**
  * Stores the application configuration, the last applied schedule, the theme and the language,
- * in a small Java properties file. Generate and Reset write schema version 2, which names the schedule type and
- * holds only the entries of that type:
+ * in a small Java properties file. Generate and Reset write schema version 3, which names the
+ * schedule type and holds only the entries of that type:
  *
  * <pre>
- * schemaVersion=2
+ * schemaVersion=3
  * scheduleType=WEEKLY
  * remoteWeeks=3
  * onSiteWeeks=1
@@ -51,18 +51,32 @@ import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
  * </pre>
  *
  * <pre>
- * schemaVersion=2
+ * schemaVersion=3
  * scheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS
  * referenceWeekStart=2026-11-29
  * onSiteDay=WEDNESDAY
  * theme=DARK
  * </pre>
  *
- * <p>Files of schema version 1, written before single-day schedules existed, have no
- * {@code scheduleType} and always hold a weekly cycle; they are still read as such, and are
- * migrated to version 2 by the next Generate or Reset. A theme save keeps the version of the file.
- * Version 1 applications reject version 2 files as an unknown schema, so they never mistake a
- * single-day schedule for a weekly one.
+ * <p>A schedule that is not hybrid (RF-18) has no entries besides its type. While one is active,
+ * the {@code lastHybrid} entries may hold the last hybrid cycle that was applied, in the same
+ * format, so that the user can go back to it; it is not active. A file whose cycle is hybrid, or
+ * that has none, does not need them, and they are not read there.
+ *
+ * <pre>
+ * schemaVersion=3
+ * scheduleType=FULLY_ON_SITE
+ * lastHybrid.scheduleType=WEEKLY
+ * lastHybrid.remoteWeeks=3
+ * lastHybrid.onSiteWeeks=1
+ * lastHybrid.referenceWeekStart=2026-12-13
+ * </pre>
+ *
+ * <p>Files of earlier schema versions are read as they always were, and migrated to version 3 by
+ * the next Generate or Reset; any other save keeps the version of the file. Version 1, written
+ * before single-day schedules existed, has no {@code scheduleType} and always holds a weekly
+ * cycle; version 2 knows only the two hybrid types. Applications that do not know a version reject
+ * its files as an unknown schema, so they never mistake one schedule for another.
  *
  * <p>An empty {@code referenceWeekStart} in a weekly entry means that no schedule is active; a
  * single-day schedule always has a reference. {@code theme} is optional: files written before it
@@ -70,7 +84,7 @@ import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
  * too: files written before it existed hold English, and are not rewritten to add it; a cycle or
  * theme save keeps it as it is, an invalid value included, and only a language save changes it.
  *
- * <p>The vacation planner (RF-17) adds optional entries to either version, which change nothing in
+ * <p>The vacation planner (RF-17) adds optional entries to any version, which change nothing in
  * the meaning of the others: one {@code holiday.<ISO date>} entry per registered holiday, whose
  * value is its name or empty, and {@code vacation.start} with {@code vacation.days}, both or none,
  * for the one saved plan. Only what the user entered is stored, never a calculated date.
@@ -99,6 +113,8 @@ public final class ApplicationConfigStore {
     static final String ON_SITE_WEEKS_KEY = "onSiteWeeks";
     static final String REFERENCE_WEEK_START_KEY = "referenceWeekStart";
     static final String ON_SITE_DAY_KEY = "onSiteDay";
+    /** Followed by the key of an entry of the last hybrid cycle, kept while a schedule that is not hybrid is active. */
+    static final String LAST_HYBRID_KEY_PREFIX = "lastHybrid.";
     static final String THEME_KEY = "theme";
     static final String LANGUAGE_KEY = "language";
     /** Followed by the ISO date of the holiday. */
@@ -108,16 +124,21 @@ public final class ApplicationConfigStore {
 
     /** Weekly cycles only, without {@code scheduleType}: read, and kept by theme saves. */
     static final String LEGACY_SCHEMA_VERSION = "1";
+    /** The two hybrid types only: read, and kept by the saves that change no schedule. */
+    static final String HYBRID_SCHEMA_VERSION = "2";
     /** Written by Generate, Reset and the first start. */
-    static final String SCHEMA_VERSION = "2";
+    static final String SCHEMA_VERSION = "3";
+
+    /** Entries of the active schedule besides its type; a save removes those the new one does not have. */
+    private static final List<String> SCHEDULE_KEYS = List.of(REMOTE_WEEKS_KEY, ON_SITE_WEEKS_KEY,
+            REFERENCE_WEEK_START_KEY, ON_SITE_DAY_KEY);
 
     /** Order of the known entries in a written file; other entries follow in alphabetical order. */
     private static final List<String> KEY_ORDER = List.of(SCHEMA_VERSION_KEY, SCHEDULE_TYPE_KEY, REMOTE_WEEKS_KEY,
-            ON_SITE_WEEKS_KEY, REFERENCE_WEEK_START_KEY, ON_SITE_DAY_KEY, THEME_KEY, LANGUAGE_KEY);
-
-    /** Entries owned by a schedule of each type; a save removes those of the other type. */
-    private static final List<String> WEEKLY_KEYS = List.of(REMOTE_WEEKS_KEY, ON_SITE_WEEKS_KEY);
-    private static final List<String> SINGLE_DAY_KEYS = List.of(ON_SITE_DAY_KEY);
+            ON_SITE_WEEKS_KEY, REFERENCE_WEEK_START_KEY, ON_SITE_DAY_KEY,
+            LAST_HYBRID_KEY_PREFIX + SCHEDULE_TYPE_KEY, LAST_HYBRID_KEY_PREFIX + REMOTE_WEEKS_KEY,
+            LAST_HYBRID_KEY_PREFIX + ON_SITE_WEEKS_KEY, LAST_HYBRID_KEY_PREFIX + REFERENCE_WEEK_START_KEY,
+            LAST_HYBRID_KEY_PREFIX + ON_SITE_DAY_KEY, THEME_KEY, LANGUAGE_KEY);
 
     private static final Pattern WEEK_COUNT = Pattern.compile("\\d{1,2}");
     private static final Pattern VACATION_DAY_COUNT = Pattern.compile("\\d{1,3}");
@@ -180,36 +201,48 @@ public final class ApplicationConfigStore {
     }
 
     /**
-     * Saves an applied schedule of either type, in schema version 2, keeping the saved theme and
-     * language and any unrelated entries, and removing the entries of the other schedule type. It also replaces
-     * a file that cannot be used.
+     * Saves an applied schedule of any type, in schema version 3, keeping the saved theme and
+     * language and any unrelated entries, and removing the entries of the other schedule types. It
+     * also replaces a file that cannot be used.
+     *
+     * <p>Saving a schedule that is not hybrid over a hybrid cycle keeps that cycle, the one in the
+     * file, as the last hybrid one; over another that is not hybrid, it leaves the last hybrid
+     * cycle as the file holds it, an invalid one included. Saving a hybrid cycle removes it.
      *
      * @param schedule the schedule to save
-     * @return the theme and language the file holds after the save
+     * @return the theme, the language and the last hybrid cycle the file holds after the save
      * @throws IOException if the file could not be written; the previous file is then left as it was
      */
     public synchronized SavedPreferences saveSchedule(WorkSchedule schedule) throws IOException {
         Objects.requireNonNull(schedule, "Schedule must not be null.");
-        Map<String, String> cycle = new LinkedHashMap<>();
-        cycle.put(SCHEDULE_TYPE_KEY, schedule.getType().name());
+        return saveCycle(scheduleEntries(schedule, ""), !schedule.isHybrid());
+    }
+
+    /** The entries of a schedule, each key after the given prefix. */
+    private static Map<String, String> scheduleEntries(WorkSchedule schedule, String prefix) {
+        Map<String, String> entries = new LinkedHashMap<>();
+        entries.put(prefix + SCHEDULE_TYPE_KEY, schedule.getType().name());
         switch (schedule.getType()) {
             case WEEKLY -> {
-                cycle.put(REMOTE_WEEKS_KEY, String.valueOf(schedule.getRemoteWeeks()));
-                cycle.put(ON_SITE_WEEKS_KEY, String.valueOf(schedule.getOnSiteWeeks()));
-                cycle.put(REFERENCE_WEEK_START_KEY, schedule.getReferenceWeekStart().toString());
+                entries.put(prefix + REMOTE_WEEKS_KEY, String.valueOf(schedule.getRemoteWeeks()));
+                entries.put(prefix + ON_SITE_WEEKS_KEY, String.valueOf(schedule.getOnSiteWeeks()));
+                entries.put(prefix + REFERENCE_WEEK_START_KEY, schedule.getReferenceWeekStart().toString());
             }
             case SINGLE_DAY_EVERY_FOUR_WEEKS -> {
-                cycle.put(REFERENCE_WEEK_START_KEY, schedule.getReferenceWeekStart().toString());
-                cycle.put(ON_SITE_DAY_KEY, schedule.getOnSiteDay().name());
+                entries.put(prefix + REFERENCE_WEEK_START_KEY, schedule.getReferenceWeekStart().toString());
+                entries.put(prefix + ON_SITE_DAY_KEY, schedule.getOnSiteDay().name());
+            }
+            case FULLY_ON_SITE, FULLY_REMOTE -> {
+                // The type says it all: there is no reference to save, and none is made up.
             }
         }
-        return saveCycle(cycle);
+        return entries;
     }
 
     /**
      * Saves the state without a schedule (a weekly cycle of 3 remote weeks and 1 on-site week, no
-     * reference), in schema version 2, keeping the saved theme and language. It also replaces a file
-     * that cannot be used.
+     * reference), in schema version 3, keeping the saved theme and language, and removes the last
+     * hybrid cycle too. It also replaces a file that cannot be used.
      *
      * @return the theme and language the file holds after the save
      * @throws IOException if the file could not be written; the previous file is then left as it was
@@ -217,7 +250,7 @@ public final class ApplicationConfigStore {
     public synchronized SavedPreferences saveWithoutCycle() throws IOException {
         Map<String, String> cycle = initialEntries();
         cycle.remove(SCHEMA_VERSION_KEY);
-        return saveCycle(cycle);
+        return saveCycle(cycle, false);
     }
 
     /**
@@ -325,101 +358,156 @@ public final class ApplicationConfigStore {
         if (!isKnownSchemaVersion(schemaVersion)) {
             return invalid(unknownValue(SCHEMA_VERSION_KEY, schemaVersion));
         }
+        StoredPreferences preferences = readPreferences(properties);
+        ScheduleOrError active = readActiveSchedule(properties, schemaVersion);
+        ConfigLoadResult result;
+        if (active.error() != null) {
+            result = invalid(active.error(), preferences);
+        } else if (active.schedule() == null) {
+            result = ConfigLoadResult.noCycle(preferences);
+        } else {
+            result = ConfigLoadResult.restored(active.schedule(), preferences);
+            if (!active.schedule().isHybrid()) {
+                // Valid or not by itself: it never discards the active schedule.
+                result = result.withLastHybrid(readLastHybrid(properties));
+            }
+        }
         // The planner entries are valid or not by themselves, whatever the cycle is.
-        return validateCycle(properties, schemaVersion, readPreferences(properties)).withPlanner(readPlanner(properties));
+        return result.withPlanner(readPlanner(properties));
     }
 
-    private ConfigLoadResult validateCycle(Properties properties, String schemaVersion, StoredPreferences preferences) {
+    /** The schedule the file has active, neither a schedule nor an error if it has none, or why it cannot be used. */
+    private static ScheduleOrError readActiveSchedule(Properties properties, String schemaVersion) {
         if (LEGACY_SCHEMA_VERSION.equals(schemaVersion)) {
             // Version 1 knows weekly cycles only; a scheduleType entry in it is not read.
-            return validateWeekly(properties, preferences);
+            return readWeekly(properties, "");
         }
-
         String typeText = value(properties, SCHEDULE_TYPE_KEY);
         if (typeText == null) {
-            return invalid(missing(SCHEDULE_TYPE_KEY), preferences);
+            return ScheduleOrError.error(missing(SCHEDULE_TYPE_KEY));
         }
-        Optional<ScheduleType> type = parseEnum(ScheduleType.class, typeText);
+        Optional<ScheduleType> type = parseEnum(ScheduleType.class, typeText)
+                .filter(known -> known.isHybrid() || !HYBRID_SCHEMA_VERSION.equals(schemaVersion));
         if (type.isEmpty()) {
             // An unknown type is never read as weekly: it may come from a newer version.
-            return invalid(unknownValue(SCHEDULE_TYPE_KEY, typeText), preferences);
+            return ScheduleOrError.error(unknownValue(SCHEDULE_TYPE_KEY, typeText));
         }
         return switch (type.get()) {
-            case WEEKLY -> validateWeekly(properties, preferences);
-            case SINGLE_DAY_EVERY_FOUR_WEEKS -> validateSingleDay(properties, preferences);
+            case WEEKLY -> readWeekly(properties, "");
+            case SINGLE_DAY_EVERY_FOUR_WEEKS -> readSingleDay(properties, "");
+            case FULLY_ON_SITE -> ScheduleOrError.schedule(WorkSchedule.fullyOnSite());
+            case FULLY_REMOTE -> ScheduleOrError.schedule(WorkSchedule.fullyRemote());
         };
     }
 
-    private ConfigLoadResult validateWeekly(Properties properties, StoredPreferences preferences) {
-        String remoteWeeksText = value(properties, REMOTE_WEEKS_KEY);
-        String onSiteWeeksText = value(properties, ON_SITE_WEEKS_KEY);
-        String referenceText = value(properties, REFERENCE_WEEK_START_KEY);
-        for (String[] field : new String[][] {
-                {REMOTE_WEEKS_KEY, remoteWeeksText},
-                {ON_SITE_WEEKS_KEY, onSiteWeeksText},
-                {REFERENCE_WEEK_START_KEY, referenceText}}) {
-            if (field[1] == null) {
-                return invalid(missing(field[0]), preferences);
+    /** The hybrid cycle kept while a schedule that is not hybrid is active, if the file has any entry of it. */
+    private StoredHybrid readLastHybrid(Properties properties) {
+        if (properties.stringPropertyNames().stream().noneMatch(key -> key.startsWith(LAST_HYBRID_KEY_PREFIX))) {
+            return StoredHybrid.EMPTY;
+        }
+        String typeKey = LAST_HYBRID_KEY_PREFIX + SCHEDULE_TYPE_KEY;
+        String typeText = value(properties, typeKey);
+        ScheduleOrError read;
+        if (typeText == null) {
+            read = ScheduleOrError.error(missing(typeKey));
+        } else if (typeText.equals(ScheduleType.WEEKLY.name())) {
+            read = readWeekly(properties, LAST_HYBRID_KEY_PREFIX);
+            if (read.schedule() == null && read.error() == null) {
+                // An empty reference is the state without a cycle, which is not one to go back to.
+                read = ScheduleOrError.error(emptyReference(LAST_HYBRID_KEY_PREFIX, ScheduleType.WEEKLY));
+            }
+        } else if (typeText.equals(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS.name())) {
+            read = readSingleDay(properties, LAST_HYBRID_KEY_PREFIX);
+        } else {
+            read = ScheduleOrError.error(unknownValue(typeKey, typeText));
+        }
+        return new StoredHybrid(Optional.ofNullable(read.schedule()), Optional.ofNullable(read.error())
+                .map(error -> LocalizedMessage.of("config.lastHybrid.invalid", configFile.toString(), error)));
+    }
+
+    /** Reads a weekly cycle; an empty reference means that there is none. */
+    private static ScheduleOrError readWeekly(Properties properties, String prefix) {
+        String remoteWeeksKey = prefix + REMOTE_WEEKS_KEY;
+        String onSiteWeeksKey = prefix + ON_SITE_WEEKS_KEY;
+        String referenceKey = prefix + REFERENCE_WEEK_START_KEY;
+        for (String key : List.of(remoteWeeksKey, onSiteWeeksKey, referenceKey)) {
+            if (value(properties, key) == null) {
+                return ScheduleOrError.error(missing(key));
             }
         }
 
-        Integer remoteWeeks = parseWeeks(remoteWeeksText);
+        Integer remoteWeeks = parseWeeks(value(properties, remoteWeeksKey));
         if (remoteWeeks == null) {
-            return invalid(invalidWeeks(REMOTE_WEEKS_KEY, remoteWeeksText), preferences);
+            return ScheduleOrError.error(invalidWeeks(remoteWeeksKey, value(properties, remoteWeeksKey)));
         }
-        Integer onSiteWeeks = parseWeeks(onSiteWeeksText);
+        Integer onSiteWeeks = parseWeeks(value(properties, onSiteWeeksKey));
         if (onSiteWeeks == null) {
-            return invalid(invalidWeeks(ON_SITE_WEEKS_KEY, onSiteWeeksText), preferences);
+            return ScheduleOrError.error(invalidWeeks(onSiteWeeksKey, value(properties, onSiteWeeksKey)));
         }
 
+        String referenceText = value(properties, referenceKey);
         if (referenceText.isEmpty()) {
-            return ConfigLoadResult.noCycle(preferences);
+            return ScheduleOrError.NONE;
         }
-        ReferenceOrError reference = parseReference(referenceText);
-        if (reference.error() != null) {
-            return invalid(reference.error(), preferences);
-        }
-        return ConfigLoadResult.restored(new WorkSchedule(reference.weekStart(), remoteWeeks, onSiteWeeks), preferences);
+        ReferenceOrError reference = parseReference(referenceKey, referenceText);
+        return reference.error() != null ? ScheduleOrError.error(reference.error())
+                : ScheduleOrError.schedule(new WorkSchedule(reference.weekStart(), remoteWeeks, onSiteWeeks));
     }
 
     /** A single-day schedule always has a reference: Reset saves the weekly state without one. */
-    private ConfigLoadResult validateSingleDay(Properties properties, StoredPreferences preferences) {
-        String referenceText = value(properties, REFERENCE_WEEK_START_KEY);
+    private static ScheduleOrError readSingleDay(Properties properties, String prefix) {
+        String referenceKey = prefix + REFERENCE_WEEK_START_KEY;
+        String referenceText = value(properties, referenceKey);
         if (referenceText == null) {
-            return invalid(missing(REFERENCE_WEEK_START_KEY), preferences);
+            return ScheduleOrError.error(missing(referenceKey));
         }
         if (referenceText.isEmpty()) {
-            return invalid(LocalizedMessage.of("config.reason.emptyReference", REFERENCE_WEEK_START_KEY,
-                    ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS.name()), preferences);
+            return ScheduleOrError.error(emptyReference(prefix, ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS));
         }
-        String dayText = value(properties, ON_SITE_DAY_KEY);
+        String dayKey = prefix + ON_SITE_DAY_KEY;
+        String dayText = value(properties, dayKey);
         if (dayText == null) {
-            return invalid(missing(ON_SITE_DAY_KEY), preferences);
+            return ScheduleOrError.error(missing(dayKey));
         }
         Optional<DayOfWeek> onSiteDay = parseEnum(DayOfWeek.class, dayText)
                 .filter(day -> day != DayOfWeek.SATURDAY && day != DayOfWeek.SUNDAY);
         if (onSiteDay.isEmpty()) {
-            return invalid(LocalizedMessage.of("config.reason.onSiteDay", ON_SITE_DAY_KEY, dayText), preferences);
+            return ScheduleOrError.error(LocalizedMessage.of("config.reason.onSiteDay", dayKey, dayText));
         }
-        ReferenceOrError reference = parseReference(referenceText);
-        if (reference.error() != null) {
-            return invalid(reference.error(), preferences);
+        ReferenceOrError reference = parseReference(referenceKey, referenceText);
+        return reference.error() != null ? ScheduleOrError.error(reference.error())
+                : ScheduleOrError.schedule(WorkSchedule.singleDayEveryFourWeeks(reference.weekStart(), onSiteDay.get()));
+    }
+
+    /** A schedule read from its entries, or the reason they cannot be used, or neither if they hold none. */
+    private record ScheduleOrError(WorkSchedule schedule, LocalizedMessage error) {
+
+        static final ScheduleOrError NONE = new ScheduleOrError(null, null);
+
+        static ScheduleOrError schedule(WorkSchedule schedule) {
+            return new ScheduleOrError(schedule, null);
         }
-        return ConfigLoadResult.restored(
-                WorkSchedule.singleDayEveryFourWeeks(reference.weekStart(), onSiteDay.get()), preferences);
+
+        static ScheduleOrError error(LocalizedMessage error) {
+            return new ScheduleOrError(null, error);
+        }
+    }
+
+    private static LocalizedMessage emptyReference(String prefix, ScheduleType type) {
+        return LocalizedMessage.of("config.reason.emptyReference", prefix + REFERENCE_WEEK_START_KEY, type.name());
     }
 
     /** Parses a non-empty reference strictly: an ISO date that falls on a Sunday. */
-    private static ReferenceOrError parseReference(String text) {
+    private static ReferenceOrError parseReference(String key, String text) {
         LocalDate date;
         try {
             // ISO_LOCAL_DATE resolves strictly: 2026-02-30 or 2026-2-1 are rejected, not adjusted.
             date = LocalDate.parse(text);
         } catch (DateTimeException exception) {
-            return new ReferenceOrError(null, LocalizedMessage.of("config.reason.isoDate", REFERENCE_WEEK_START_KEY, text));
+            return new ReferenceOrError(null, LocalizedMessage.of("config.reason.isoDate", key, text));
         }
         if (date.getDayOfWeek() != WorkSchedule.WEEK_START) {
-            return new ReferenceOrError(null, LocalizedMessage.of("config.reason.notSunday", REFERENCE_WEEK_START_KEY,
+            return new ReferenceOrError(null, LocalizedMessage.of("config.reason.notSunday", key,
                     date.toString(), date.getDayOfWeek().name()));
         }
         return new ReferenceOrError(date, null);
@@ -430,7 +518,8 @@ public final class ApplicationConfigStore {
     }
 
     private static boolean isKnownSchemaVersion(String schemaVersion) {
-        return LEGACY_SCHEMA_VERSION.equals(schemaVersion) || SCHEMA_VERSION.equals(schemaVersion);
+        return LEGACY_SCHEMA_VERSION.equals(schemaVersion) || HYBRID_SCHEMA_VERSION.equals(schemaVersion)
+                || SCHEMA_VERSION.equals(schemaVersion);
     }
 
     /** Only the exact constant names are accepted, so that a typing mistake is reported, not guessed. */
@@ -578,12 +667,16 @@ public final class ApplicationConfigStore {
     // ---- Saving ----------------------------------------------------------------------------
 
     /**
-     * Writes the given schedule entries in schema version 2, with the theme the file holds, after
-     * removing every schedule entry the new ones do not set, so that no stale value of the other
+     * Writes the given schedule entries in schema version 3, with the theme the file holds, after
+     * removing every schedule entry the new ones do not set, so that no stale value of another
      * type survives. Unrelated entries are kept, and so is the language entry, exactly as written:
      * a cycle save neither adds one nor corrects an invalid one.
+     *
+     * @param keepLastHybrid whether the file keeps a last hybrid cycle: the one it has active, or
+     *                       else the one it already keeps. It is read here, from the file being
+     *                       replaced, so that it is always one that was applied and saved
      */
-    private SavedPreferences saveCycle(Map<String, String> cycle) throws IOException {
+    private SavedPreferences saveCycle(Map<String, String> cycle, boolean keepLastHybrid) throws IOException {
         Map<String, String> entries;
         try {
             entries = readEntries().orElseGet(LinkedHashMap::new);
@@ -595,13 +688,27 @@ public final class ApplicationConfigStore {
         }
         ThemePreference theme = Optional.ofNullable(entries.get(THEME_KEY)).map(String::strip)
                 .flatMap(ThemePreference::parse).orElse(ThemePreference.DEFAULT);
-        WEEKLY_KEYS.forEach(entries::remove);
-        SINGLE_DAY_KEYS.forEach(entries::remove);
+        WorkSchedule replacedCycle = entries.isEmpty() ? null : WorkSchedule.hybridCycleOf(readActiveSchedule(
+                toProperties(entries), entries.get(SCHEMA_VERSION_KEY).strip()).schedule());
+        if (!keepLastHybrid || replacedCycle != null) {
+            entries.keySet().removeIf(key -> key.startsWith(LAST_HYBRID_KEY_PREFIX));
+        }
+        if (keepLastHybrid && replacedCycle != null) {
+            entries.putAll(scheduleEntries(replacedCycle, LAST_HYBRID_KEY_PREFIX));
+        }
+        SCHEDULE_KEYS.forEach(entries::remove);
         entries.put(SCHEMA_VERSION_KEY, SCHEMA_VERSION);
         entries.putAll(cycle);
         entries.put(THEME_KEY, theme.name());
         write(entries);
-        return new SavedPreferences(theme, storedLanguage(entries.get(LANGUAGE_KEY)));
+        return new SavedPreferences(theme, storedLanguage(entries.get(LANGUAGE_KEY)),
+                keepLastHybrid ? readLastHybrid(toProperties(entries)).schedule() : Optional.empty());
+    }
+
+    private static Properties toProperties(Map<String, String> entries) {
+        Properties properties = new Properties();
+        entries.forEach(properties::setProperty);
+        return properties;
     }
 
     /**

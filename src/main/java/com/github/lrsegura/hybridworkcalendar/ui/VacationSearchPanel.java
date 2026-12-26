@@ -11,6 +11,7 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -71,12 +72,19 @@ final class VacationSearchPanel extends JPanel {
             "onSite", "remote");
     /** The columns before this one hold dates, and the others numbers. */
     private static final int FIRST_NUMBER_COLUMN = 3;
+    /** The columns from this one on are about the work modes of a hybrid cycle. */
+    private static final int FIRST_MODE_COLUMN = 6;
 
     /** What a result depends on besides the controls. */
     record Inputs(HolidayCalendar holidays, WorkSchedule schedule) {
 
         Inputs {
             Objects.requireNonNull(holidays, "Holidays must not be null.");
+        }
+
+        /** Whether there is a hybrid cycle, without which on-site days cannot be compared. */
+        boolean hasCycle() {
+            return WorkSchedule.hybridCycleOf(schedule) != null;
         }
     }
 
@@ -96,6 +104,8 @@ final class VacationSearchPanel extends JPanel {
     private final JTextArea messageArea = new JTextArea(2, 0);
     private final ResultTableModel tableModel = new ResultTableModel();
     private final JTable table = new JTable();
+    /** The columns about work modes, which are not shown while the active schedule is not hybrid. */
+    private final List<TableColumn> modeColumns = new ArrayList<>();
 
     private List<VacationResult> results = List.of();
     /** What the results were calculated with. */
@@ -161,7 +171,6 @@ final class VacationSearchPanel extends JPanel {
 
         JLabel explanation = hint(messages.format("search.explanation",
                 messages.plural("search.days", days), VacationSearch.MAX_RANGE_DAYS));
-        noScheduleLabel.setText(messages.text("search.noSchedule"));
         noScheduleLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HINT);
         JPanel hints = new JPanel(new BorderLayout(0, CalendarStyle.scale(2)));
         hints.add(explanation, BorderLayout.NORTH);
@@ -213,8 +222,10 @@ final class VacationSearchPanel extends JPanel {
             if (number) {
                 tableColumn.setCellRenderer(numberRenderer);
             }
+            modeColumns.add(tableColumn);
             width += columnWidth;
         }
+        modeColumns.subList(0, FIRST_MODE_COLUMN).clear();
         // Tab leaves the table, and Enter uses the selected result instead of moving down.
         table.setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, null);
         table.setFocusTraversalKeys(KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, null);
@@ -293,24 +304,40 @@ final class VacationSearchPanel extends JPanel {
     // ---- Search ----------------------------------------------------------------------------
 
     /**
-     * Offers what can be looked for: on-site days only with a schedule, and first then. What was
-     * chosen is kept if it still can.
+     * Offers what can be looked for: on-site days only with a hybrid cycle, and first then. What
+     * was chosen is kept if it still can.
      */
     private void showObjectives(Inputs current) {
-        boolean hasSchedule = current.schedule() != null;
-        noScheduleLabel.setVisible(!hasSchedule);
-        if (objectiveComboBox.getItemCount() == (hasSchedule ? 3 : 2)) {
+        boolean hasCycle = current.hasCycle();
+        noScheduleLabel.setText(messages.text(current.schedule() == null ? "search.noSchedule" : "search.notHybrid"));
+        noScheduleLabel.setVisible(!hasCycle);
+        showModeColumns(hasCycle || current.schedule() == null);
+        if (objectiveComboBox.getItemCount() == (hasCycle ? 3 : 2)) {
             return;
         }
         Object chosen = objectiveComboBox.getSelectedItem();
         objectiveComboBox.removeAllItems();
-        if (hasSchedule) {
+        if (hasCycle) {
             objectiveComboBox.addItem(VacationObjective.ON_SITE_DAYS);
         }
         objectiveComboBox.addItem(VacationObjective.CONTINUOUS_DAYS_OFF);
         objectiveComboBox.addItem(VacationObjective.WEEKDAY_HOLIDAYS);
-        if (chosen != null && (hasSchedule || chosen != VacationObjective.ON_SITE_DAYS)) {
+        if (chosen != null && (hasCycle || chosen != VacationObjective.ON_SITE_DAYS)) {
             objectiveComboBox.setSelectedItem(chosen);
+        }
+    }
+
+    /** Without a schedule the columns stay, with no values: a cycle can be applied meanwhile. */
+    private void showModeColumns(boolean shown) {
+        if (shown == (table.getColumnCount() > FIRST_MODE_COLUMN)) {
+            return;
+        }
+        for (TableColumn column : modeColumns) {
+            if (shown) {
+                table.addColumn(column);
+            } else {
+                table.removeColumn(column);
+            }
         }
     }
 
@@ -337,7 +364,7 @@ final class VacationSearchPanel extends JPanel {
         LocalizedMessage outcome = found.isEmpty() ? LocalizedMessage.of("search.none")
                 : LocalizedMessage.of("search.found", Math.min(MAX_RESULTS, found.size()), found.size(),
                         LocalizedMessage.of("search.order." + objective.name()
-                                + (current.schedule() == null ? ".noSchedule" : "")));
+                                + (current.hasCycle() ? "" : ".noSchedule")));
         show(found.subList(0, Math.min(MAX_RESULTS, found.size())), current,
                 note == null ? outcome : LocalizedMessage.of("status.twoSentences", note, outcome), false);
         if (!results.isEmpty()) {
@@ -425,6 +452,10 @@ final class VacationSearchPanel extends JPanel {
 
     boolean isNoScheduleHintShown() {
         return noScheduleLabel.isVisible();
+    }
+
+    String getNoScheduleText() {
+        return noScheduleLabel.getText();
     }
 
     private final class ResultTableModel extends AbstractTableModel {

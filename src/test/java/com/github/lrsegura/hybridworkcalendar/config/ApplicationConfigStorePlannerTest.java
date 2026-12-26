@@ -188,7 +188,7 @@ class ApplicationConfigStorePlannerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"schemaVersion=3\n" + PLANNER, PLANNER, "schemaVersion=2\nbroken=\\u00zz\n"})
+    @ValueSource(strings = {"schemaVersion=4\n" + PLANNER, PLANNER, "schemaVersion=2\nbroken=\\u00zz\n"})
     @DisplayName("VP-05 a file that cannot be trusted gives no planner data and is never overwritten by it")
     void unusableFile(String original) throws IOException {
         ApplicationConfigStore store = storeWith(original);
@@ -204,7 +204,7 @@ class ApplicationConfigStorePlannerTest {
     @DisplayName("VP-06 without a file a planner save creates the initial one with its entries")
     void missingFile() throws IOException {
         store().saveVacation(VACATION);
-        assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n"
+        assertEquals("schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n"
                 + "theme=LIGHT\nlanguage=ENGLISH\nvacation.days=10\nvacation.start=2027-01-11\n", content());
     }
 

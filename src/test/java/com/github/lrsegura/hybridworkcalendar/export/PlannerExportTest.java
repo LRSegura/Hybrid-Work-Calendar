@@ -144,7 +144,40 @@ class PlannerExportTest {
                 () -> assertTrue(period(ExportScope.MONTH, FEBRUARY, WEEKLY_3X1).hasContent()));
     }
 
+    @Test
+    @DisplayName("RF-18: a schedule that is not hybrid has no workdays to export and nothing by itself, only the planner's")
+    void notHybrid() {
+        for (WorkSchedule schedule : List.of(WorkSchedule.fullyOnSite(), WorkSchedule.fullyRemote())) {
+            ICalendarExportRequest all = january(schedule, EventCategory.values());
+            assertAll(
+                    () -> assertEquals(january(null, EventCategory.values()).getEvents(), all.getEvents()),
+                    () -> assertEquals(12, all.getEvents().size()),
+                    () -> assertEquals(List.of(), january(schedule, EventCategory.WORK_SCHEDULE).getEvents()),
+                    () -> assertTrue(period(ExportScope.MONTH, JANUARY, schedule).hasContent()),
+                    () -> assertFalse(period(ExportScope.MONTH, FEBRUARY, schedule).hasContent()),
+                    () -> assertFalse(CalendarExportRequest.forMonth(JANUARY, schedule).hasContent()));
+        }
+    }
+
     // ---- PDF -------------------------------------------------------------------------------
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({"ENGLISH, MONTH, Work mode: 100% on-site, Work mode: 100% remote",
+            "ENGLISH, YEAR, Work mode: 100% on-site, Work mode: 100% remote",
+            "SPANISH, MONTH, Modalidad: 100% presencial, Modalidad: 100% remoto",
+            "SPANISH, YEAR, Modalidad: 100% presencial, Modalidad: 100% remoto"})
+    @DisplayName("RF-18: the document names the work mode, without marks or legend of a cycle, and keeps the plan")
+    void notHybridDocument(ApplicationLanguage language, ExportScope scope, String onSite, String remote) throws IOException {
+        List<Word> none = words(period(scope, JANUARY, null).inLanguage(language));
+        for (var expected : Map.of(WorkSchedule.fullyOnSite(), onSite, WorkSchedule.fullyRemote(), remote).entrySet()) {
+            List<Word> words = words(period(scope, JANUARY, expected.getKey()).inLanguage(language));
+            assertAll(
+                    () -> assertEquals(1, count(words, expected.getValue())),
+                    // Apart from that line, the document is the one without a schedule.
+                    () -> assertEquals(none.size(), words.size()),
+                    () -> assertEquals(1, none.stream().filter(word -> count(words, word.text()) == 0).count()));
+        }
+    }
 
     private static List<Word> words(CalendarExportRequest request) throws IOException {
         try (PDDocument document = Loader.loadPDF(PdfCalendarExporterTest.render(request))) {

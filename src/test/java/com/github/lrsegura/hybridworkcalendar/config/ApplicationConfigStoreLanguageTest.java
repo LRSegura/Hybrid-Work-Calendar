@@ -133,7 +133,7 @@ class ApplicationConfigStoreLanguageTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"schemaVersion=3\nlanguage=SPANISH\n", "remoteWeeks=3\nlanguage=SPANISH\n",
+        @ValueSource(strings = {"schemaVersion=4\nlanguage=SPANISH\n", "remoteWeeks=3\nlanguage=SPANISH\n",
                 "language=SPANISH\nreferenceWeekStart=\\u00ZZ\n"})
         @DisplayName("An unknown schema or a malformed file opens in English and is kept as it is")
         void unreliableFileOpensInEnglish(String content) throws IOException {
@@ -148,13 +148,13 @@ class ApplicationConfigStoreLanguageTest {
         @Test
         @DisplayName("The load warnings are shown in the language asked for")
         void warningsInEachLanguage() throws IOException {
-            writeConfig("schemaVersion=3\n");
+            writeConfig("schemaVersion=4\n");
             ConfigLoadResult result = store().load();
             String english = Messages.english().render(result.warning().orElseThrow());
             String spanish = Messages.of(ApplicationLanguage.SPANISH).render(result.warning().orElseThrow());
             assertAll(
-                    () -> assertTrue(english.contains("unknown schemaVersion '3'"), english),
-                    () -> assertTrue(spanish.contains("'3'") && spanish.contains(configFile().toString())
+                    () -> assertTrue(english.contains("unknown schemaVersion '4'"), english),
+                    () -> assertTrue(spanish.contains("'4'") && spanish.contains(configFile().toString())
                             && !spanish.equals(english), spanish));
         }
     }
@@ -194,7 +194,7 @@ class ApplicationConfigStoreLanguageTest {
         }
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"schemaVersion=3\ntheme=DARK\n", "remoteWeeks=3\n", "theme=DARK\nreferenceWeekStart=\\u00ZZ\n"})
+        @ValueSource(strings = {"schemaVersion=4\ntheme=DARK\n", "remoteWeeks=3\n", "theme=DARK\nreferenceWeekStart=\\u00ZZ\n"})
         @DisplayName("A language save never rewrites an unknown schema or a malformed file")
         void languageSaveRefusesUnreliableFile(String content) throws IOException {
             writeConfig(content);
@@ -216,7 +216,7 @@ class ApplicationConfigStoreLanguageTest {
                     () -> assertTrue(afterGenerate.endsWith("theme=DARK\nlanguage=" + language.name() + "\n"),
                             afterGenerate),
                     () -> assertEquals(expected, reset),
-                    () -> assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
+                    () -> assertEquals("schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
                             + "referenceWeekStart=\ntheme=DARK\nlanguage=" + language.name() + "\n", readConfig()));
         }
 

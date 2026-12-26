@@ -157,4 +157,19 @@ class VacationSearchTest {
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new VacationSearch(JANUARY_1, JANUARY_31, 0, VacationObjective.WEEKDAY_HOLIDAYS)));
     }
+
+    @Test
+    @DisplayName("RF-18 a schedule that is not hybrid orders as none does, and refuses the objective of on-site days")
+    void notHybrid() {
+        HolidayCalendar holidays = holidays(january(14), january(20));
+        for (WorkSchedule schedule : List.of(WorkSchedule.fullyOnSite(), WorkSchedule.fullyRemote())) {
+            assertThrows(IllegalArgumentException.class, () -> new VacationSearch(JANUARY_1, JANUARY_31, 5,
+                    VacationObjective.ON_SITE_DAYS).run(holidays, schedule));
+            for (VacationObjective objective : List.of(VacationObjective.CONTINUOUS_DAYS_OFF,
+                    VacationObjective.WEEKDAY_HOLIDAYS)) {
+                VacationSearch search = new VacationSearch(JANUARY_1, JANUARY_31, 5, objective);
+                assertEquals(search.run(holidays, null), search.run(holidays, schedule));
+            }
+        }
+    }
 }
