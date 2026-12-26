@@ -89,7 +89,7 @@ final class PlannerState {
         recalculate();
     }
 
-    /** Whether the file holds vacation entries, valid or not, that can be deleted. */
+    /** Whether the file holds vacation entries, valid or not, that can be deleted and are replaced by a save. */
     boolean hasSavedEntry() {
         return saved != null || unreadablePlan;
     }

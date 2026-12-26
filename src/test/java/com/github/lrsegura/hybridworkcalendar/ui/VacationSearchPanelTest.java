@@ -11,9 +11,15 @@ import java.time.Month;
 import java.util.ArrayList;
 import java.util.List;
 
+import javax.swing.JLabel;
+import javax.swing.JTable;
+import javax.swing.SwingConstants;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import com.github.lrsegura.hybridworkcalendar.domain.Holiday;
 import com.github.lrsegura.hybridworkcalendar.domain.HolidayCalendar;
@@ -82,6 +88,36 @@ class VacationSearchPanelTest {
                     () -> assertEquals("Lun, 4 ene 2027", panel.getTable().getValueAt(0, 0)),
                     () -> assertEquals("\u2013", panel.getTable().getValueAt(0, 6)));
         });
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(ApplicationLanguage.class)
+    @DisplayName("Dates are aligned to the left and numbers to the right, like their headings, selected or not")
+    void alignment(ApplicationLanguage language) {
+        for (WorkSchedule schedule : new WorkSchedule[] {WEEKLY_3X1, null}) {
+            inputs = new VacationSearchPanel.Inputs(HolidayCalendar.empty(), schedule);
+            VacationSearchPanel panel = create(language);
+            onEdt(() -> {
+                panel.getSearchButton().doClick(0);
+                JTable table = panel.getTable();
+                for (int column = 0; column < table.getColumnCount(); column++) {
+                    int expected = column < 3 ? SwingConstants.LEFT : SwingConstants.RIGHT;
+                    JLabel heading = (JLabel) table.getColumnModel().getColumn(column).getHeaderRenderer()
+                            .getTableCellRendererComponent(table, table.getColumnName(column), false, false, -1, column);
+                    assertEquals(expected, heading.getHorizontalAlignment(), table.getColumnName(column));
+                    assertEquals(table.getColumnName(column), heading.getText());
+                    // The first row is selected and the second one is not.
+                    for (int row = 0; row < 2; row++) {
+                        JLabel cell = (JLabel) table.prepareRenderer(table.getCellRenderer(row, column), row, column);
+                        int alignment = cell.getHorizontalAlignment();
+                        assertEquals(expected, alignment == SwingConstants.LEADING ? SwingConstants.LEFT : alignment);
+                        assertEquals(table.getValueAt(row, column), cell.getText());
+                        assertEquals(row == 0 ? table.getSelectionBackground() : table.getBackground(), cell.getBackground());
+                        assertEquals(row == 0 ? table.getSelectionForeground() : table.getForeground(), cell.getForeground());
+                    }
+                }
+            });
+        }
     }
 
     @Test

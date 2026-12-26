@@ -28,8 +28,8 @@ final class ScriptedPlannerDialogs implements PlannerDialogs {
     }
 
     @Override
-    public boolean confirmReplacePlan(Messages messages) {
-        asked.add("replace");
+    public boolean confirmReplacePlan(Messages messages, boolean readable) {
+        asked.add(readable ? "replace" : "replace unreadable");
         return confirm;
     }
 

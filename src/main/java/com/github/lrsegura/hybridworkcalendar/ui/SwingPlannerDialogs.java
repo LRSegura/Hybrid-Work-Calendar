@@ -29,8 +29,9 @@ final class SwingPlannerDialogs implements PlannerDialogs {
     }
 
     @Override
-    public boolean confirmReplacePlan(Messages messages) {
-        return confirm(messages, "planner.replace.question", "planner.replace.confirm");
+    public boolean confirmReplacePlan(Messages messages, boolean readable) {
+        return confirm(messages, readable ? "planner.replace.question" : "planner.replace.question.unreadable",
+                "planner.replace.confirm");
     }
 
     @Override

@@ -583,7 +583,8 @@ view of the current month.
 **Vacation Planner**, at the start of the navigation bar, plans one vacation in the same monthly and
 annual calendars. **Work Schedule** goes back to choosing the work cycle; switching loses nothing.
 
-1. Enter the **Vacation days** to spend: working days, from 1 to 366.
+1. Enter the **Vacation days** to spend: working days, from 1 to 366. Anything else is explained and
+   stays as you typed it, without a result, until you correct it.
 2. Click the first day of the vacation in the monthly or the annual calendar, or move with the
    arrow keys and press Enter or Space. It must be a working day: Monday to Friday and not a
    registered holiday.
@@ -971,7 +972,8 @@ scroll position are never saved.
   it was not saved. **Generate** and **Reset** replace such a file, with the Light theme.
 - An invalid `holiday.<date>` entry, or an invalid or incomplete vacation plan, is reported when the
   application starts and not used; the cycle, the preferences and the other holidays are restored,
-  and the file is not modified. Save a plan, or delete it, to repair it; correct an invalid holiday
+  and the file is not modified. Save a plan (it asks before replacing the
+  entries), or delete it, to repair it; correct an invalid holiday
   entry by hand. Holidays and plans are never saved over a file that cannot be read or has an
   unknown `schemaVersion`. **Generate** and **Reset** can replace it, but then lose the holidays and
   the plan it held: make a copy first.

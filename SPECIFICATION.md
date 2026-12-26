@@ -497,7 +497,7 @@ Requirement added after the 0.2.0 release at the user's explicit request. It sup
 | Simulation | The start and number of days being tried, in memory only. |
 | Saved plan | At most one start and number of days, saved explicitly. |
 
-**Planning modes.** `Work Schedule | Vacation Planner` (Spanish: `Calendario laboral | Vacaciones`) at the start of the navigation bar chooses what the calendars are for, independently of `Monthly | Annual`. The application always starts in Work Schedule; the mode is not saved. Each mode shows its own settings; the cursor, `Today`, and the view are shared, and switching keeps the pending settings of both modes, invalid text included.
+**Planning modes.** `Work Schedule | Vacation Planner` (Spanish: `Calendario laboral | Vacaciones`) at the start of the navigation bar chooses what the calendars are for, independently of `Monthly | Annual`. The application always starts in Work Schedule; the mode is not saved. Each mode shows its own settings; the cursor, `Today`, and the view are shared, and switching keeps the pending settings of both modes, invalid text included. The status line is shared too: information about one mode (such as the restored cycle or a saved plan) goes when that mode is left, while errors, warnings, and messages about neither mode stay.
 
 | | Work Schedule | Vacation Planner |
 | --- | --- | --- |
@@ -535,16 +535,16 @@ With a 3×1 cycle whose first on-site week starts on 2027-01-17, the second exam
 
 **Simulation and saved plan.**
 
-- Choosing a start or changing the count recalculates at once and writes nothing. A count that is not a whole number from 1 to 366 shows no result, only its explanation, and disables `Save plan` and `Find best dates...`.
+- Choosing a start or changing the count recalculates at once and writes nothing. A count that is not a whole number from 1 to 366 shows no result, only its explanation, and disables `Save plan` and `Find best dates...`. Such text stays as typed: leaving the field, Enter, Escape, the arrows, and changes of start, view, mode, language, or theme never turn it into a number. Only valid text, `Restore saved plan`, or a result of `Find best dates...` replaces it. The arrows start from the number typed.
 - The first visit to the planner starts from the saved plan, or from no start and 20 days. The summary says `No vacation selected`, `Unsaved simulation`, or `Saved plan`.
-- `Save plan` saves the start and the count; replacing another plan asks first. A simulation changed during the save stays an unsaved simulation. A failed save keeps the previous plan and the simulation.
+- `Save plan` saves the start and the count; replacing another plan asks first, also when the file holds `vacation` entries that are not a valid plan, which the question then says. A simulation changed during the save stays an unsaved simulation. A failed save keeps the previous plan and the simulation.
 - `Options` holds `Clear simulation` (removes the start, keeps the count and the plan), `Restore saved plan`, and `Delete saved plan...`, which asks first and keeps a simulation other than the deleted plan.
 - `Reset` and `Generate` keep the holidays, the plan, and the simulation; only the on-site and remote measures change.
 - If a holiday falls on the start of the plan or the simulation, the request is kept, its result and marks are removed, and the reason is shown; removing the holiday makes it valid again.
 
-**Marks.** Work-mode colors and labels stay. A filled violet strip marks a vacation day, a hollow one a day off that spends none (the weekends and holidays of the continuous days off), and a teal diamond a holiday, with the words `Vacation` and `Holiday` in the monthly cells wide enough for them, the holiday and its name in the tooltip and accessible name, and legend entries while they are relevant.
+**Marks.** Work-mode colors and labels stay. A filled violet strip marks a vacation day, a hollow one a day off that spends none (the weekends and holidays of the continuous days off), and a teal diamond a holiday, with the words `Vacation` and `Holiday` in the monthly cells wide enough for them, the holiday and its name in the tooltip and accessible name, and legend entries while they are relevant. The legend uses one row when it fits, and otherwise two: the marks of the planner on the second one, or two balanced rows if that would leave an entry alone.
 
-**Best dates.** `Find best dates...` tries every working day of an inclusive range (at most 366 days; the month or year shown is suggested) as the start of the number of vacation days entered; the vacation may end after the range. Up to ten starts are listed, from best to worst by:
+**Best dates.** `Find best dates...` tries every working day of an inclusive range (at most 366 days; the month or year shown is suggested) as the start of the number of vacation days entered; the vacation may end after the range. Up to ten starts are listed, with dates aligned to the left and numbers to the right, from best to worst by:
 
 | Look for | Then |
 | --- | --- |
@@ -901,6 +901,7 @@ hybrid-work-calendar/
     │               ├── CalendarPlan.java
     │               ├── PlanMarks.java
     │               ├── VacationPlanner.java
+    │               ├── {VacationDaysFormatter,LegendLayout}.java
     │               ├── VacationSummaryPanel.java
     │               ├── VacationSearchPanel.java
     │               ├── HolidayManagerPanel.java
@@ -966,6 +967,7 @@ hybrid-work-calendar/
                     ├── ThemeContrastTest.java
                     ├── ThemeSwitchTest.java
                     ├── HolidayManagerPanelTest.java
+                    ├── LegendLayoutTest.java
                     ├── PlannerExportActionTest.java
                     ├── ScriptedPlannerDialogs.java
                     ├── VacationPlannerTest.java
@@ -1034,6 +1036,8 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | `StoredPlanner` | The holidays and saved plan read from the file, with their warnings. In `config`. |
 | `PlanningMode`, `PlannerState`, `CalendarPlan` | The two modes; the holidays, saved plan, and simulation of the window, without Swing; and what a calendar shows and lets choose. |
 | `VacationPlanner` | The planner's settings and actions: count, start, menu, background saves, dialogs, and messages. `MainPanel` hosts it and knows the mode. |
+| `VacationDaysFormatter` | The only rule for the text of the vacation days field, for typing and for everything that commits it. |
+| `LegendLayout` | The rows of the legend: one if it fits, otherwise two without a single entry on one. |
 | `VacationSummaryPanel`, `HolidayManagerPanel`, `VacationSearchPanel`, `DateField` | The summary, the contents of the two dialogs, and their date input, testable headless. |
 | `PlannerDialogs` / `SwingPlannerDialogs`, `PlanMarks` | The planner's dialogs behind an interface that tests script, and the painting of the vacation strips and the holiday diamond. |
 | `EventCategory` | What an iCalendar file includes: `WORK_SCHEDULE`, `VACATION`, `HOLIDAYS`. In `export`. |
@@ -1314,11 +1318,11 @@ Expected dates and counts come from the worked examples of RF-17 and from dates 
 | T71 | Holidays and working days | Unique dates, copies, names trimmed, their length and forbidden characters, leap day, weekend holidays, years 0001 to 9999. |
 | T72 | Calculation | The worked examples; adjacent, consecutive, and weekend holidays; year and leap boundaries; both schedule types on both sides of the reference and no schedule; invalid starts and counts; the limits of the supported years. |
 | T73 | Persistence | Files without the entries, in both schema versions, unchanged; round trips; invalid entries reported, kept, and discarding nothing else; each save changing only its entries, interleaved with cycle, theme, and language saves; unreliable files refused and kept. |
-| T74 | Planner in the window | Mouse and keyboard selection in both views, refused dates, adjacent months, blank slots; weeks still selected in Work Schedule; the same marks in both views; invalid counts without a stale result; save, replace, delete, restore, and clear; edits during a save; failures and retry; startup; holidays that invalidate and repair the plan; `Reset` and `Generate`; no writes from navigation, modes, or simulations. |
+| T74 | Planner in the window | Mouse and keyboard selection in both views, refused dates, adjacent months, blank slots; weeks still selected in Work Schedule; the same marks in both views; invalid counts without a stale result, kept as typed by focus loss, Enter, Escape, and the arrows; save, replace (unreadable entries too), delete, restore, and clear; edits during a save; failures and retry; startup; holidays that invalidate and repair the plan; `Reset` and `Generate`; no writes from navigation, modes, or simulations. |
 | T75 | Dialogs | Holidays: add, update, remove, duplicates, invalid dates and names, cancel, failed `Apply`. Best dates: ranges, criteria, results, changed inputs, use and cancel. |
 | T76 | Search | Exactly the working days of the range; the three orders and their ties, with and without a schedule; ranges of one day, reversed, and too long. |
 | T77 | Exports | PDF text, marks, legend, and plan line in both languages and views, with and without a schedule, on one page; iCalendar categories, precedence, weekend holidays, names escaped and folded; availability by period; the snapshot captured before the dialogs; no configuration write. |
-| T78 | Presentation | Both languages at the initial and minimum sizes without cut text; mnemonics unique in each mode; switches of language and theme that keep the simulation and invalid text; contrast of the marks in both themes. |
+| T78 | Presentation | Both languages at the initial and minimum sizes without cut text; mnemonics unique in each mode; switches of language and theme that keep the simulation and invalid text; contrast of the marks in both themes; the status line across modes; the rows of the legend; the alignment of the results. |
 
 ## 10. MVP acceptance criteria
 
@@ -1882,6 +1886,7 @@ At that time, the feature scope of version 0.3.0 was not defined. The maintainer
 **Decisions:**
 
 - Only the start and the count are saved; every date and measure is derived when needed by one calculator, shared by the planner, the search, and both exports.
+- The number of vacation days has its own strict formatter (`VacationDaysFormatter`), because the one Swing gives a number spinner reads `2.5` and `2abc` as 2 and goes back to the previous number for other text. The spinners of the work cycle keep theirs and are validated by `Generate`.
 - Holidays and the plan are optional entries of the existing file, so old files stay valid and no migration is needed.
 - `CalendarOverlay` answers what a date is besides its work mode; the calendars and the exports receive it and compute nothing.
 - The search runs on the EDT: the largest one (366 starts of 366 days) was measured at about 45 ms cold and 15 ms warm.

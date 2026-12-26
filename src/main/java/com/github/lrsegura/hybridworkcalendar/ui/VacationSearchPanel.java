@@ -31,9 +31,13 @@ import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.table.AbstractTableModel;
+import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.TableCellRenderer;
+import javax.swing.table.TableColumn;
 
 import com.formdev.flatlaf.FlatClientProperties;
 import com.github.lrsegura.hybridworkcalendar.domain.HolidayCalendar;
@@ -65,6 +69,8 @@ final class VacationSearchPanel extends JPanel {
     private static final String USE_ACTION = "useSelectedStart";
     private static final List<String> COLUMNS = List.of("start", "end", "return", "daysOff", "calendarDays", "holidays",
             "onSite", "remote");
+    /** The columns before this one hold dates, and the others numbers. */
+    private static final int FIRST_NUMBER_COLUMN = 3;
 
     /** What a result depends on besides the controls. */
     record Inputs(HolidayCalendar holidays, WorkSchedule schedule) {
@@ -193,12 +199,20 @@ final class VacationSearchPanel extends JPanel {
         table.setFillsViewportHeight(true);
         table.getAccessibleContext().setAccessibleName(messages.text("search.results.accessibleName"));
         FontMetrics metrics = table.getFontMetrics(table.getFont());
+        DefaultTableCellRenderer numberRenderer = new DefaultTableCellRenderer();
+        numberRenderer.setHorizontalAlignment(SwingConstants.RIGHT);
         int width = 0;
         for (int column = 0; column < COLUMNS.size(); column++) {
-            String widest = column < 3 ? messages.compactDate(LocalDate.of(2026, 9, 30)) : "999";
+            String widest = column < FIRST_NUMBER_COLUMN ? messages.compactDate(LocalDate.of(2026, 9, 30)) : "999";
             int columnWidth = Math.max(metrics.stringWidth(widest), metrics.stringWidth(tableModel.getColumnName(column)))
                     + CalendarStyle.scale(20);
-            table.getColumnModel().getColumn(column).setPreferredWidth(columnWidth);
+            TableColumn tableColumn = table.getColumnModel().getColumn(column);
+            tableColumn.setPreferredWidth(columnWidth);
+            boolean number = column >= FIRST_NUMBER_COLUMN;
+            tableColumn.setHeaderRenderer(headerRenderer(number ? SwingConstants.RIGHT : SwingConstants.LEFT));
+            if (number) {
+                tableColumn.setCellRenderer(numberRenderer);
+            }
             width += columnWidth;
         }
         // Tab leaves the table, and Enter uses the selected result instead of moving down.
@@ -233,6 +247,19 @@ final class VacationSearchPanel extends JPanel {
         content.add(messageArea, BorderLayout.NORTH);
         content.add(scrollPane, BorderLayout.CENTER);
         return content;
+    }
+
+    /** The headings of the theme, aligned like the cells below them. */
+    private static TableCellRenderer headerRenderer(int alignment) {
+        return (table, value, isSelected, hasFocus, row, column) -> {
+            Component heading = table.getTableHeader().getDefaultRenderer()
+                    .getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
+            if (heading instanceof JLabel label) {
+                // The theme shares one component among all the headings.
+                label.setHorizontalAlignment(alignment);
+            }
+            return heading;
+        };
     }
 
     private JComponent createButtons() {

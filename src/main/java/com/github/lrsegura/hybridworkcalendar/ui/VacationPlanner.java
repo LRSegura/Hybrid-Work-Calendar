@@ -7,7 +7,6 @@ import java.time.LocalDate;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -47,8 +46,6 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
  * these is under way the others are disabled; the simulation can still be edited, and is kept.
  */
 final class VacationPlanner {
-
-    private static final Pattern WHOLE_NUMBER = Pattern.compile("\\d{1,9}");
 
     private final PlannerState state;
     private final ApplicationConfigStore configStore;
@@ -173,20 +170,28 @@ final class VacationPlanner {
     }
 
     private void installActions() {
+        VacationDaysFormatter formatter = VacationDaysFormatter.install(daysSpinner, this::daysEdited);
         textField().getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent event) {
-                daysEdited();
+                textChanged();
             }
 
             @Override
             public void removeUpdate(DocumentEvent event) {
-                daysEdited();
+                textChanged();
             }
 
             @Override
             public void changedUpdate(DocumentEvent event) {
                 // Attributes only: the text is the same.
+            }
+
+            private void textChanged() {
+                // A value being shown is reported once, when it is complete.
+                if (!formatter.isShowing()) {
+                    daysEdited();
+                }
             }
         });
         findButton.addActionListener(event -> findBestDates());
@@ -234,16 +239,9 @@ final class VacationPlanner {
         }
     }
 
-    /**
-     * Reads the text being edited, at every change. The formatter of a spinner accepts text such as
-     * {@code 2.5} or {@code 2abc} and truncates it, so it is checked strictly here.
-     */
+    /** Reads the text of the field, at every change, by the same rule that commits it. */
     private void daysEdited() {
-        String text = textField().getText().strip();
-        Integer days = null;
-        if (WHOLE_NUMBER.matcher(text).matches() && VacationRequest.isValidDayCount(Integer.parseInt(text))) {
-            days = Integer.parseInt(text);
-        }
+        Integer days = VacationDaysFormatter.parse(textField().getText());
         if (!Objects.equals(days, state.getDraftDays())) {
             state.setDraftDays(days);
             changed();
@@ -299,7 +297,8 @@ final class VacationPlanner {
         if (busy || request.isEmpty() || state.isDraftSaved()) {
             return;
         }
-        if (state.getSaved().isPresent() && !dialogs.confirmReplacePlan(messages)) {
+        // Entries that could not be read are saved data too: they are not replaced without asking.
+        if (state.hasSavedEntry() && !dialogs.confirmReplacePlan(messages, state.getSaved().isPresent())) {
             return;
         }
         // Captured here: what is edited while it is saved stays an unsaved simulation.

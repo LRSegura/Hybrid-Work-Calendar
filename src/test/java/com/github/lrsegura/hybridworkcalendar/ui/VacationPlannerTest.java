@@ -12,7 +12,9 @@ import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.waitOnE
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Point;
+import java.awt.KeyboardFocusManager;
 import java.awt.event.ActionEvent;
+import java.awt.event.FocusEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
@@ -30,12 +32,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 
 import javax.swing.AbstractButton;
 import javax.swing.JComponent;
+import javax.swing.JFormattedTextField;
 import javax.swing.JLabel;
 import javax.swing.JSpinner;
 import javax.swing.KeyStroke;
+import javax.swing.SwingUtilities;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -44,6 +49,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult;
@@ -53,6 +59,7 @@ import com.github.lrsegura.hybridworkcalendar.domain.HolidayCalendar;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationRequest;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationResult;
 import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
 import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 import com.github.lrsegura.hybridworkcalendar.ui.VacationSummaryPanel.Metric;
 
@@ -276,6 +283,261 @@ class VacationPlannerTest {
         }
     }
 
+    /** VP-FIX-01: everything that commits the text of the field, through its own events and actions. */
+    @Nested
+    @DisplayName("VP-09 vacation days field")
+    class DaysField {
+
+        private static final String PROBLEM = "Vacation days must be a whole number between 1 and 366.";
+
+        private JFormattedTextField field() {
+            return ((JSpinner.DefaultEditor) planner.getDaysSpinner().getEditor()).getTextField();
+        }
+
+        /** Gives the field a focus event as the focus manager does; nothing has the focus without a display. */
+        private void focus(int id) {
+            onEdt(() -> KeyboardFocusManager.getCurrentKeyboardFocusManager()
+                    .redispatchEvent(field(), new FocusEvent(field(), id)));
+        }
+
+        private void leave() {
+            focus(FocusEvent.FOCUS_LOST);
+        }
+
+        /**
+         * Runs what a key is bound to as Swing does: in the field, or in the spinner around it if the
+         * field has no enabled action for the key.
+         *
+         * @return whether an action ran
+         */
+        private boolean press(int keyCode) {
+            focus(FocusEvent.FOCUS_GAINED);
+            return onEdt(() -> {
+                KeyStroke key = KeyStroke.getKeyStroke(keyCode, 0);
+                KeyEvent event = new KeyEvent(field(), KeyEvent.KEY_PRESSED, 0, 0, keyCode, KeyEvent.CHAR_UNDEFINED);
+                JSpinner spinner = planner.getDaysSpinner();
+                Object inField = field().getInputMap().get(key);
+                Object inSpinner = spinner.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).get(key);
+                return inField != null && SwingUtilities.notifyAction(field().getActionMap().get(inField), key, event, field(), 0)
+                        || inSpinner != null
+                        && SwingUtilities.notifyAction(spinner.getActionMap().get(inSpinner), key, event, spinner, 0);
+            });
+        }
+
+        private void arrow(String name) {
+            click(onEdt(() -> {
+                for (Component child : planner.getDaysSpinner().getComponents()) {
+                    if (name.equals(child.getName())) {
+                        return (AbstractButton) child;
+                    }
+                }
+                throw new AssertionError("No " + name);
+            }));
+        }
+
+        private void assertDays(int days, String after) {
+            assertAll(after,
+                    () -> assertEquals(Integer.toString(days), onEdt(() -> field().getText())),
+                    () -> assertEquals(days, onEdt(planner.getDaysSpinner()::getValue)),
+                    () -> assertEquals(days, onEdt(() -> planner.getState().getDraftDays())),
+                    () -> assertEquals(Integer.toString(days), value(Metric.USED)));
+        }
+
+        private void assertInvalid(String text, String after) {
+            assertAll(after,
+                    () -> assertEquals(text, onEdt(() -> field().getText())),
+                    () -> assertNull(onEdt(() -> planner.getState().getDraftDays())),
+                    () -> assertEquals(PROBLEM, message()),
+                    () -> assertEquals("", value(Metric.RETURN)),
+                    () -> assertEquals(List.of(), marked(VacationDay.CHARGED)),
+                    () -> assertFalse(onEdt(planner.getSaveButton()::isEnabled)),
+                    () -> assertFalse(onEdt(planner.getFindButton()::isEnabled)));
+        }
+
+        @ParameterizedTest(name = "\"{0}\"")
+        @ValueSource(strings = {"", " ", "0", "-3", "2.5", "2,5", "2abc", "abc", "+5", "1e2", "367", "4294967297",
+                "99999999999999999999"})
+        @DisplayName("Text that is not a number of days stays as typed, whatever tries to commit it")
+        void invalid(String text) throws IOException {
+            openPlanner(CYCLE + PLAN);
+            type("20");
+            leave();
+            choose(january(4));
+            assertDays(20, "before");
+            type(text);
+            assertInvalid(text, "typing");
+            leave();
+            assertInvalid(text, "leaving the field");
+            for (int key : new int[] {KeyEvent.VK_ENTER, KeyEvent.VK_ESCAPE, KeyEvent.VK_UP, KeyEvent.VK_DOWN}) {
+                assertEquals(key != KeyEvent.VK_ESCAPE, press(key), "only Escape does nothing");
+                assertInvalid(text, KeyEvent.getKeyText(key));
+            }
+            arrow("Spinner.nextButton");
+            assertInvalid(text, "up arrow");
+            arrow("Spinner.previousButton");
+            assertInvalid(text, "down arrow");
+            choose(january(5));
+            assertInvalid(text, "another start");
+            click(panel.getAnnualViewButton());
+            leave();
+            click(panel.getMonthlyViewButton());
+            show(PlanningMode.WORK_SCHEDULE);
+            leave();
+            show(PlanningMode.VACATION_PLANNER);
+            assertInvalid(text, "views and modes");
+            click(planner.getClearItem());
+            leave();
+            assertInvalid(text, "clear");
+            assertAll(
+                    () -> assertEquals(Optional.of(SAVED), onEdt(() -> planner.getState().getSaved())),
+                    () -> assertEquals(0, executor.pendingCount()),
+                    () -> assertEquals(CYCLE + PLAN, config()));
+        }
+
+        @Test
+        @DisplayName("Valid text is applied at once, and leaving, Enter and the arrows start from it")
+        void valid() throws IOException {
+            openPlanner(CYCLE);
+            choose(january(4));
+            for (int days : new int[] {1, 20, 366}) {
+                type(Integer.toString(days));
+                assertEquals(Integer.toString(days), value(Metric.USED), "typing");
+                leave();
+                assertDays(days, "leaving the field");
+            }
+            type("25");
+            press(KeyEvent.VK_ENTER);
+            assertDays(25, "Enter");
+            type("30");
+            press(KeyEvent.VK_UP);
+            assertDays(31, "Up");
+            type("40");
+            press(KeyEvent.VK_DOWN);
+            assertDays(39, "Down");
+            type("50");
+            arrow("Spinner.nextButton");
+            assertDays(51, "up arrow");
+            type("60");
+            arrow("Spinner.previousButton");
+            assertDays(59, "down arrow");
+            type(" 007 ");
+            leave();
+            assertDays(7, "spaces and zeros, as before");
+        }
+
+        @Test
+        @DisplayName("The arrows stop at the limits, and Escape does not bring back a number that is not simulated")
+        void limits() throws IOException {
+            openPlanner(CYCLE);
+            choose(january(4));
+            type("366");
+            arrow("Spinner.nextButton");
+            assertDays(366, "maximum");
+            type("1");
+            arrow("Spinner.previousButton");
+            assertDays(1, "minimum");
+            type("8");
+            press(KeyEvent.VK_ESCAPE);
+            assertAll(
+                    () -> assertEquals("8", onEdt(() -> field().getText())),
+                    () -> assertEquals("8", value(Metric.USED)));
+        }
+
+        @Test
+        @DisplayName("Correcting the text brings the result back, for the start chosen meanwhile")
+        void corrected() throws IOException {
+            openPlanner(CYCLE);
+            choose(january(4));
+            type("2abc");
+            leave();
+            choose(january(11));
+            type("2");
+            assertAll(
+                    () -> assertEquals("Wed, Jan 13, 2027", value(Metric.RETURN)),
+                    () -> assertTrue(onEdt(planner.getSaveButton()::isEnabled)),
+                    () -> assertTrue(onEdt(planner.getFindButton()::isEnabled)));
+        }
+
+        @Test
+        @DisplayName("Restoring the plan and using a suggestion replace invalid text everywhere")
+        void replaced() throws IOException {
+            openPlanner(CYCLE + PLAN);
+            for (String text : List.of("abc", "2.5", "")) {
+                type(text);
+                leave();
+                click(planner.getRestoreItem());
+                assertDays(10, "restored over " + text);
+                leave();
+                assertDays(10, "after leaving");
+            }
+            // The search needs valid days, so its result comes with them; the text may differ since.
+            type("junk");
+            onEdt(() -> planner.simulate(new VacationRequest(january(4), 5)));
+            assertDays(5, "suggestion");
+            assertEquals(5, marked(VacationDay.CHARGED).size());
+        }
+
+        @Test
+        @DisplayName("Showing a number tells the window once, not for each change of the text")
+        void notifiedOnce() throws IOException {
+            openPlanner(CYCLE);
+            choose(january(4));
+            int[] changes = new int[1];
+            onEdt(() -> panel.setExportableListener(() -> changes[0]++));
+            arrow("Spinner.nextButton");
+            assertEquals(1, changes[0]);
+            type("30");
+            changes[0] = 0;
+            leave();
+            assertEquals(0, changes[0], "the number was already applied");
+            onEdt(() -> planner.simulate(SAVED));
+            assertEquals(1, changes[0]);
+        }
+
+        @ParameterizedTest(name = "\"{0}\"")
+        @ValueSource(strings = {"2.5", "30"})
+        @DisplayName("Switching the language and the theme keeps text that was not committed, and its meaning")
+        void switches(String text) throws IOException {
+            openPlanner(CYCLE);
+            choose(january(4));
+            type(text);
+            onEdt(() -> panel.applyLanguage(Messages.of(ApplicationLanguage.SPANISH)));
+            FlatLafExtension.changeTheme(ApplicationTheme.DARK, panel, panel::refreshTheme);
+            assertEquals(text, onEdt(() -> field().getText()));
+            leave();
+            press(KeyEvent.VK_ENTER);
+            if ("30".equals(text)) {
+                assertDays(30, "valid");
+            } else {
+                assertAll(
+                        () -> assertEquals(text, onEdt(() -> field().getText())),
+                        () -> assertNull(onEdt(() -> planner.getState().getDraftDays())),
+                        () -> assertEquals("Los días de vacaciones deben ser un número entero entre 1 y 366.", message()));
+            }
+        }
+
+        @Test
+        @DisplayName("Without a valid number of days there is no vacation to export, only what does not depend on it")
+        void exports() throws IOException {
+            openPlanner(CYCLE);
+            choose(january(4));
+            assertTrue(onEdt(() -> panel.exportSnapshot().orElseThrow().plan().hasVacation()));
+            type("2abc");
+            leave();
+            assertAll(
+                    () -> assertFalse(onEdt(() -> panel.exportSnapshot().orElseThrow().plan().hasVacation())),
+                    () -> assertTrue(onEdt(() -> panel.exportRequest().isPresent()), "the work schedule"));
+        }
+
+        @Test
+        @DisplayName("The spinners of the cycle keep the behavior of Swing")
+        void otherSpinners() throws IOException {
+            open(CYCLE);
+            assertFalse(onEdt(() -> ((JSpinner.DefaultEditor) panel.getRemoteWeeksSpinner().getEditor()).getTextField()
+                    .getFormatter()) instanceof VacationDaysFormatter);
+        }
+    }
+
     @Nested
     @DisplayName("VP-06, VP-09 saved plan")
     class SavedPlan {
@@ -418,6 +680,87 @@ class VacationPlannerTest {
             assertAll(
                     () -> assertFalse(config().contains("vacation.")),
                     () -> assertTrue(config().contains("holiday.2027-02-30")));
+        }
+
+        /** VP-FIX-02: entries that are not a valid plan are saved data too. */
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"vacation.start=2027-01-11\n", "vacation.days=10\n",
+                "vacation.start=2027-02-30\nvacation.days=10\n", "vacation.start=2027-01-11\nvacation.days=2.5\n",
+                "vacation.start=\nvacation.days=\n"})
+        @DisplayName("Entries that cannot be read are replaced only after asking")
+        void replaceUnreadable(String entries) throws IOException {
+            String content = CYCLE + HOLIDAY + "holiday.2027-02-30=Kept\n" + entries;
+            openPlanner(content);
+            String warning = onEdt(panel::getStatusText);
+            choose(january(4));
+            type("3");
+            click(planner.getSaveButton());
+            assertAll(
+                    () -> assertEquals(List.of("replace unreadable"), dialogs.asked),
+                    () -> assertEquals(0, executor.pendingCount()),
+                    () -> assertEquals(content, config()),
+                    () -> assertEquals(warning, onEdt(panel::getStatusText), "still explained"),
+                    () -> assertEquals(MainPanel.StatusSeverity.ERROR, onEdt(panel::getStatusSeverity)),
+                    () -> assertEquals("3", value(Metric.USED)),
+                    () -> assertTrue(onEdt(planner.getSaveButton()::isEnabled)));
+            dialogs.confirm = true;
+            click(planner.getSaveButton());
+            finishFileOperations();
+            ConfigLoadResult reloaded = new ApplicationConfigStore(configFile()).load();
+            assertAll(
+                    () -> assertEquals(Optional.of(new VacationRequest(january(4), 3)), reloaded.planner().vacation()),
+                    () -> assertEquals(Optional.empty(), reloaded.planner().vacationWarning()),
+                    () -> assertTrue(reloaded.planner().holidays().isHoliday(january(21))),
+                    () -> assertTrue(reloaded.schedule().isPresent()),
+                    () -> assertTrue(config().contains("holiday.2027-02-30=Kept")),
+                    () -> assertEquals("Vacation plan saved.", onEdt(panel::getStatusText)));
+            dialogs.asked.clear();
+            choose(january(5));
+            click(planner.getSaveButton());
+            assertEquals(List.of("replace"), dialogs.asked, "a valid plan now");
+        }
+
+        @Test
+        @DisplayName("A failed replacement of unreadable entries keeps them and the simulation, and asks again")
+        void failedReplaceUnreadable() throws IOException {
+            String content = CYCLE + "vacation.days=10\n";
+            openPlanner(content);
+            choose(january(4));
+            dialogs.confirm = true;
+            Files.writeString(configFile(), "schemaVersion=99\nvacation.days=10\n");
+            click(planner.getSaveButton());
+            finishFileOperations();
+            assertAll(
+                    () -> assertTrue(onEdt(panel::getStatusText).startsWith("Could not save the vacation plan (")),
+                    () -> assertEquals("schemaVersion=99\nvacation.days=10\n", config()),
+                    () -> assertEquals(january(4), onEdt(() -> planner.getState().getDraftStart())),
+                    () -> assertTrue(onEdt(() -> planner.getState().hasSavedEntry())));
+            Files.writeString(configFile(), content);
+            click(planner.getSaveButton());
+            finishFileOperations();
+            assertAll(
+                    () -> assertEquals(List.of("replace unreadable", "replace unreadable"), dialogs.asked),
+                    () -> assertTrue(config().contains("vacation.start=2027-01-04")));
+        }
+
+        @Test
+        @DisplayName("Nothing is asked without a saved plan nor for the saved one; one that starts on a holiday is asked about")
+        void whenToAsk() throws IOException {
+            openPlanner(CYCLE);
+            choose(january(4));
+            click(planner.getSaveButton());
+            finishFileOperations();
+            String saved = config();
+            onEdt(() -> planner.getSaveButton().getActionListeners()[0].actionPerformed(
+                    new ActionEvent(planner.getSaveButton(), ActionEvent.ACTION_PERFORMED, "")));
+            assertAll(
+                    () -> assertEquals(List.of(), dialogs.asked),
+                    () -> assertEquals(0, executor.pendingCount()),
+                    () -> assertEquals(saved, config()));
+            openPlanner(CYCLE + PLAN + "holiday.2027-01-11=\n");
+            choose(january(4));
+            click(planner.getSaveButton());
+            assertEquals(List.of("replace"), dialogs.asked);
         }
 
         @Test
@@ -763,6 +1106,165 @@ class VacationPlannerTest {
                 Map<Integer, String> used = new HashMap<>();
                 onEdt(() -> collectMnemonics(panel, used, language + " " + mode));
                 assertTrue(used.size() >= 6, used::toString);
+            }
+        }
+    }
+
+    /** VP-UI-01: a message about one mode is not shown as if it were about the other. */
+    @Nested
+    @DisplayName("VP-10 status line")
+    class Status {
+
+        private String status() {
+            return onEdt(panel::getStatusText).strip();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(CalendarView.class)
+        @DisplayName("The restored cycle is not reported in the planner, in either view, with or without a plan")
+        void restoredCycle(CalendarView view) throws IOException {
+            for (String content : List.of(CYCLE, CYCLE + PLAN)) {
+                open(content);
+                assertEquals("Restored the saved cycle.", status());
+                if (view == CalendarView.ANNUAL) {
+                    click(panel.getAnnualViewButton());
+                }
+                show(PlanningMode.VACATION_PLANNER);
+                assertEquals("", status());
+                click(panel.getAnnualViewButton());
+                click(panel.getMonthlyViewButton());
+                assertEquals("", status());
+                show(PlanningMode.WORK_SCHEDULE);
+                assertAll(
+                        () -> assertEquals("", status(), "nothing is pending"),
+                        () -> assertEquals(content, config()),
+                        () -> assertEquals(0, executor.pendingCount()));
+            }
+        }
+
+        @Test
+        @DisplayName("A startup warning stays, without the restored cycle it was joined to, also in another language")
+        void warnings() throws IOException {
+            open(CYCLE + "vacation.days=10\nholiday.2027-02-30=\n");
+            String joined = status();
+            assertTrue(joined.startsWith("Restored the saved cycle. Some holidays"), joined);
+            show(PlanningMode.VACATION_PLANNER);
+            assertAll(
+                    () -> assertEquals(joined.substring("Restored the saved cycle. ".length()), status()),
+                    () -> assertEquals(MainPanel.StatusSeverity.ERROR, onEdt(panel::getStatusSeverity)));
+            onEdt(() -> panel.applyLanguage(Messages.of(ApplicationLanguage.SPANISH)));
+            FlatLafExtension.changeTheme(ApplicationTheme.DARK, panel, panel::refreshTheme);
+            assertTrue(status().startsWith("Algunos feriados") && status().contains("vacation.start"), status());
+            show(PlanningMode.WORK_SCHEDULE);
+            assertAll(
+                    () -> assertTrue(status().startsWith("Algunos feriados"), "a mode does not hide it"),
+                    () -> assertEquals(MainPanel.StatusSeverity.ERROR, onEdt(panel::getStatusSeverity)));
+        }
+
+        @Test
+        @DisplayName("A file that cannot be used is still reported in the planner")
+        void invalidFile() throws IOException {
+            openPlanner("schemaVersion=99\n");
+            assertTrue(status().contains("cannot be used"), status());
+        }
+
+        @Test
+        @DisplayName("Back in Work Schedule, the pending cycle is explained instead of the saved plan")
+        void pendingCycle() throws IOException {
+            open(CYCLE);
+            onEdt(() -> panel.getRemoteWeeksSpinner().setValue(2));
+            assertEquals("Press Generate to apply the cycle.", status());
+            show(PlanningMode.VACATION_PLANNER);
+            assertEquals("", status());
+            choose(january(4));
+            click(planner.getSaveButton());
+            finishFileOperations();
+            assertEquals("Vacation plan saved.", status());
+            click(panel.getAnnualViewButton());
+            assertEquals("Vacation plan saved.", status(), "a view is not another mode");
+            show(PlanningMode.WORK_SCHEDULE);
+            assertAll(
+                    () -> assertEquals("Press Generate to apply the cycle.", status()),
+                    () -> assertEquals(2, onEdt(panel.getRemoteWeeksSpinner()::getValue)),
+                    () -> assertEquals(3, onEdt(panel::getActiveSchedule).getRemoteWeeks()));
+        }
+
+        @Test
+        @DisplayName("The outcome of an operation is shown in the mode the user is in when it finishes")
+        void finishedInOtherMode() throws IOException {
+            open(CYCLE);
+            click(panel.getGenerateButton());
+            show(PlanningMode.VACATION_PLANNER);
+            finishFileOperations();
+            assertEquals("Calendar generated and saved.", status());
+            choose(january(4));
+            click(planner.getSaveButton());
+            show(PlanningMode.WORK_SCHEDULE);
+            finishFileOperations();
+            assertEquals("Vacation plan saved.", status());
+        }
+
+        @Test
+        @DisplayName("Failures and messages about neither mode stay when the mode changes")
+        void kept() throws IOException {
+            openPlanner(CYCLE);
+            choose(january(4));
+            Files.writeString(configFile(), "schemaVersion=99\n");
+            click(planner.getSaveButton());
+            finishFileOperations();
+            String failure = status();
+            assertTrue(failure.startsWith("Could not save the vacation plan ("), failure);
+            show(PlanningMode.WORK_SCHEDULE);
+            assertEquals(failure, status());
+            onEdt(() -> panel.showExportSucceeded(LocalizedMessage.of("status.languageSaved")));
+            show(PlanningMode.VACATION_PLANNER);
+            show(PlanningMode.WORK_SCHEDULE);
+            assertEquals("Your language preference was saved.", status());
+        }
+    }
+
+    /** VP-UI-03: the rows of the legend in the window; {@link LegendLayoutTest} has the rules. */
+    @Nested
+    @DisplayName("VP-10 legend")
+    class Legend {
+
+        private List<List<String>> rows() {
+            TreeMap<Integer, List<String>> rows = new TreeMap<>();
+            for (JLabel entry : panel.getLegendEntries()) {
+                if (entry.isVisible()) {
+                    assertTrue(entry.getX() >= 0 && entry.getX() + entry.getWidth() <= entry.getParent().getWidth()
+                            && entry.getY() + entry.getHeight() <= entry.getParent().getHeight(), entry.getText());
+                    assertTrue(entry.getWidth() >= entry.getPreferredSize().width, entry.getText());
+                    rows.computeIfAbsent(entry.getY(), y -> new ArrayList<>()).add(entry.getText());
+                }
+            }
+            return List.copyOf(rows.values());
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(ApplicationLanguage.class)
+        @DisplayName("No entry is alone on a row, nothing is cut, and a wide window needs one row")
+        void rows(ApplicationLanguage language) throws IOException {
+            for (String content : List.of(CYCLE, CYCLE + HOLIDAY, CYCLE + HOLIDAY + PLAN)) {
+                open(content, language);
+                for (PlanningMode mode : PlanningMode.values()) {
+                    show(mode);
+                    for (CalendarView view : CalendarView.values()) {
+                        click(view == CalendarView.MONTHLY ? panel.getMonthlyViewButton() : panel.getAnnualViewButton());
+                        onEdt(() -> {
+                            String where = language + " " + mode + " " + view;
+                            long visible = panel.getLegendEntries().stream().filter(Component::isVisible).count();
+                            for (int[] size : new int[][] {{1000, 523}, {1000, 698}, {1853, 986}, {1000, 698}}) {
+                                layOut(panel, size[0], size[1]);
+                                List<List<String>> rows = rows();
+                                assertEquals(visible, rows.stream().mapToInt(List::size).sum(), where);
+                                assertTrue(rows.size() <= 2, where + rows);
+                                assertTrue(rows.stream().allMatch(row -> row.size() > 1), where + rows);
+                                assertTrue(size[0] == 1000 || rows.size() == 1, where + rows);
+                            }
+                        });
+                    }
+                }
             }
         }
     }

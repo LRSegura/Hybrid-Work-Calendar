@@ -20,10 +20,12 @@ import java.time.Year;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
@@ -130,6 +132,7 @@ final class MainPanel extends JPanel {
     private static final int FIELD_ROW_GAP = 6;
     private static final int CAPTION_GAP = 4;
     private static final int LEGEND_ROW_GAP = 4;
+    private static final int LEGEND_ENTRY_GAP = 24;
 
     private final Clock clock;
     private final ApplicationConfigStore configStore;
@@ -234,6 +237,13 @@ final class MainPanel extends JPanel {
     private Localizable statusMessage;
     /** Kind of the message in the status area, kept apart from its color, which follows the theme. */
     private StatusSeverity statusSeverity = StatusSeverity.INFO;
+    /**
+     * The mode an informational message is about, which it does not outlast, or null when it is
+     * about neither, such as an export or the theme. Errors stay whatever the mode.
+     */
+    private PlanningMode statusMode;
+    /** What stays of a startup error that begins with the restored cycle once the planner is shown, or null. */
+    private Localizable statusWithoutCycle;
 
     /**
      * Creates the content and restores the configuration read at startup.
@@ -520,7 +530,7 @@ final class MainPanel extends JPanel {
                 selectedWeekStart = restored.getReferenceWeekStart();
                 calendarPanel.setSelectedWeekStart(selectedWeekStart);
                 activate(restored);
-                showInfo(LocalizedMessage.of("status.restored"));
+                showInfo(PlanningMode.WORK_SCHEDULE, LocalizedMessage.of("status.restored"));
             }
             case INVALID, UNAVAILABLE -> showError(result.warning().orElseThrow());
             case CREATED, NO_CYCLE -> updateLabels();
@@ -543,8 +553,8 @@ final class MainPanel extends JPanel {
         runInBackground(true, () -> configStore.saveSchedule(candidate), saved -> {
             preferencesKeptBySave(saved);
             activate(candidate);
-            showInfo(LocalizedMessage.of(pendingDiffersFromActive() ? "status.generated.pendingChanges"
-                    : "status.generated"));
+            showInfo(PlanningMode.WORK_SCHEDULE, LocalizedMessage.of(pendingDiffersFromActive()
+                    ? "status.generated.pendingChanges" : "status.generated"));
         }, failure -> showError(LocalizedMessage.of("status.saveFailed", FileProblems.describe(failure))));
     }
 
@@ -654,6 +664,7 @@ final class MainPanel extends JPanel {
         if (shown == mode) {
             return;
         }
+        PlanningMode left = mode;
         mode = shown;
         boolean planning = shown == PlanningMode.VACATION_PLANNER;
         // One status line, in whichever section is visible.
@@ -661,11 +672,8 @@ final class MainPanel extends JPanel {
         scheduleSection.setVisible(!planning);
         planner.getSection().setVisible(planning);
         planner.getSummary().setVisible(planning);
+        leaveStatusOf(left);
         if (planning) {
-            // A hint about the pending cycle would be about controls that are hidden now.
-            if (pendingHintShown) {
-                clearStatus();
-            }
             planner.enter();
         } else {
             showPlan();
@@ -705,13 +713,20 @@ final class MainPanel extends JPanel {
 
     /** Adds what is wrong with the holidays or the saved plan in the file to the startup message. */
     private void reportPlannerWarnings(StoredPlanner stored) {
+        LocalizedMessage warnings = null;
         for (LocalizedMessage warning : new LocalizedMessage[] {stored.holidayWarning().orElse(null),
                 stored.vacationWarning().orElse(null), planner.savedPlanProblem()}) {
             if (warning != null) {
-                showError(statusMessage == null ? warning
-                        : LocalizedMessage.of("status.twoSentences", statusMessage, warning));
+                warnings = warnings == null ? warning : LocalizedMessage.of("status.twoSentences", warnings, warning);
             }
         }
+        if (warnings == null) {
+            return;
+        }
+        boolean aboutCycle = statusMode == PlanningMode.WORK_SCHEDULE;
+        showError(statusMessage == null ? warnings
+                : LocalizedMessage.of("status.twoSentences", statusMessage, warnings));
+        statusWithoutCycle = aboutCycle ? warnings : null;
     }
 
     /** Connects the planner to the file executor, the status line and the calendars. */
@@ -728,7 +743,7 @@ final class MainPanel extends JPanel {
 
         @Override
         public void showInfo(Localizable message) {
-            MainPanel.this.showInfo(message);
+            MainPanel.this.showInfo(PlanningMode.VACATION_PLANNER, message);
         }
 
         @Override
@@ -1127,7 +1142,7 @@ final class MainPanel extends JPanel {
     private void showPendingHint() {
         LocalizedMessage hint = pendingHint();
         if (hint != null) {
-            showInfo(hint);
+            showInfo(PlanningMode.WORK_SCHEDULE, hint);
             pendingHintShown = true;
         } else if (pendingHintShown) {
             clearStatus();
@@ -1175,8 +1190,15 @@ final class MainPanel extends JPanel {
         };
     }
 
+    /** Shows information about neither mode, which stays when the mode changes. */
     private void showInfo(Localizable message) {
+        showInfo(null, message);
+    }
+
+    /** Shows information about what a mode shows, which goes when the mode is left. */
+    private void showInfo(PlanningMode about, Localizable message) {
         showStatus(message, StatusSeverity.INFO);
+        statusMode = about;
     }
 
     private void showError(Localizable message) {
@@ -1190,9 +1212,23 @@ final class MainPanel extends JPanel {
 
     private void showStatus(Localizable message, StatusSeverity severity) {
         pendingHintShown = false;
+        statusMode = null;
+        statusWithoutCycle = null;
         statusMessage = message;
         statusSeverity = severity;
         renderStatus();
+    }
+
+    /**
+     * Removes what the status line says about the mode that is left, which the other mode would
+     * show as if it were about itself. Errors, and messages about neither mode, stay.
+     */
+    private void leaveStatusOf(PlanningMode left) {
+        if (left == PlanningMode.WORK_SCHEDULE && statusWithoutCycle != null) {
+            showError(statusWithoutCycle);
+        } else if (statusMode == left) {
+            clearStatus();
+        }
     }
 
     /** Shows the status message in the current language. */
@@ -1531,9 +1567,9 @@ final class MainPanel extends JPanel {
     // ---- Construction: legend --------------------------------------------------------------
 
     private JPanel createFooterPanel() {
-        // As in the settings, the negative insets keep the row gap only between wrapped rows.
-        JPanel legendRow = new JPanel(new WrapLayout(FlowLayout.LEADING, 0, CalendarStyle.scale(LEGEND_ROW_GAP)));
-        legendRow.setBorder(CalendarStyle.padding(-LEGEND_ROW_GAP, 0, -LEGEND_ROW_GAP, 0));
+        JPanel legendRow = new JPanel(new LegendLayout(CalendarStyle.scale(LEGEND_ENTRY_GAP),
+                CalendarStyle.scale(LEGEND_ROW_GAP), entry -> LegendItem.PLAN.stream().map(legendEntries::get)
+                        .anyMatch(planEntry -> planEntry == entry)));
         for (LegendItem item : LegendItem.values()) {
             JLabel entry = legendEntry(item.swatch());
             legendEntries.put(item, entry);
@@ -1623,7 +1659,6 @@ final class MainPanel extends JPanel {
         JLabel entry = new JLabel("", swatch, SwingConstants.LEADING);
         entry.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_LEGEND);
         entry.setIconTextGap(8);
-        entry.setBorder(CalendarStyle.padding(0, 0, 0, 24));
         return entry;
     }
 
@@ -1888,6 +1923,9 @@ final class MainPanel extends JPanel {
         VACATION_DAY("legend.vacationDay"),
         DAY_OFF("legend.dayOff"),
         HOLIDAY("legend.holiday");
+
+        /** The marks of holidays and vacations, apart from what the cycle and the calendar show. */
+        private static final Set<LegendItem> PLAN = EnumSet.of(VACATION_DAY, DAY_OFF, HOLIDAY);
 
         /** The message key of its text. */
         private final String key;

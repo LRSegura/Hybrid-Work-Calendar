@@ -13,8 +13,12 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 /** The dialogs of the vacation planner, on the Event Dispatch Thread. Tests answer them without windows. */
 interface PlannerDialogs {
 
-    /** Asks whether to replace the saved plan with the simulation. */
-    boolean confirmReplacePlan(Messages messages);
+    /**
+     * Asks whether to replace the saved plan with the simulation.
+     *
+     * @param readable false if the file holds vacation entries that are not a valid plan
+     */
+    boolean confirmReplacePlan(Messages messages, boolean readable);
 
     /** Asks whether to delete the saved plan. */
     boolean confirmDeletePlan(Messages messages);
