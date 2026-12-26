@@ -5,7 +5,7 @@
 
   <groupId>com.github.lrsegura</groupId>
   <artifactId>hybrid-work-calendar</artifactId>
-  <version>0.3.0-SNAPSHOT</version>
+  <version>0.3.0</version>
   <packaging>jar</packaging>
 
   <name>Hybrid Work Calendar</name>

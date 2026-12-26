@@ -27,7 +27,7 @@ months of a year at a glance with the same colors, and opens any of them in the 
 The month or year shown can be **exported to PDF**, as a one-page A4 document ready to print or
 share, or **exported to iCalendar** to import into another calendar. A **vacation planner** shows,
 in the same calendars, when a vacation would end, which on-site days it avoids and which dates are
-best (in the current source, not yet in a release). **Help → About** tells which
+best (new in 0.3.0, not yet published). **Help → About** tells which
 version is running. The interface is available in **English** and **Spanish**. It runs entirely
 offline and keeps only the last applied schedule, the chosen theme and language, and the holidays
 and vacation plan you save in a small local file.
@@ -37,7 +37,7 @@ downloaded holidays, exceptions to the cycle, accounts or synchronization.
 
 ## Download and install
 
-The latest public release is [0.2.0](https://github.com/LRSegura/Hybrid-Work-Calendar/releases/tag/v0.2.0), published on 2026-12-24; earlier releases stay on the [Releases page](https://github.com/LRSegura/Hybrid-Work-Calendar/releases). The source on `main` is the next development version, `0.3.0-SNAPSHOT`, which is not a release (see [Build and test](#build-and-test) to build it). The 0.2.0 release provides these files:
+The latest public release is [0.2.0](https://github.com/LRSegura/Hybrid-Work-Calendar/releases/tag/v0.2.0), published on 2026-12-24; earlier releases stay on the [Releases page](https://github.com/LRSegura/Hybrid-Work-Calendar/releases). The source now sets version `0.3.0`, the candidate for the next release; it is not published until the maintainer tags it (see [Build and test](#build-and-test) to build it), and its planned files have the same names with 0.3.0 (`hybrid-work-calendar_0.3.0_amd64.deb`, `hybrid-work-calendar_0.3.0_linux_amd64.tar.gz`, `hybrid-work-calendar-0.3.0.jar` and `SHA256SUMS`). The 0.2.0 release provides these files:
 
 | File | For |
 | --- | --- |
@@ -120,9 +120,9 @@ mvn clean verify
 ```
 
 This compiles the code, runs all automated tests and builds
-`target/hybrid-work-calendar-0.3.0-SNAPSHOT.jar`, a self-contained executable JAR that includes
+`target/hybrid-work-calendar-0.3.0.jar`, a self-contained executable JAR that includes
 FlatLaf, PDFBox and their licenses (the Maven Shade plugin also leaves the JAR without dependencies as
-`target/original-hybrid-work-calendar-0.3.0-SNAPSHOT.jar`). Once Maven has downloaded the
+`target/original-hybrid-work-calendar-0.3.0.jar`). Once Maven has downloaded the
 dependencies, later builds also work offline (`mvn -o clean verify`). The build fails early with a
 clear message if it is not run on JDK 25 or newer. Tests run headless (`java.awt.headless=true`), never open windows,
 and never touch your real configuration: every file test uses a temporary directory.
@@ -141,7 +141,7 @@ The [CI workflow](#continuous-integration) runs exactly the same build,
 After building:
 
 ```bash
-java -jar target/hybrid-work-calendar-0.3.0-SNAPSHOT.jar
+java -jar target/hybrid-work-calendar-0.3.0.jar
 ```
 
 or, from the compiled classes, with the dependencies from the local Maven repository:
@@ -164,7 +164,7 @@ FlatLaf follows the scale factor of the desktop. To force one, for example on Li
 do not report it, start the application with `-Dflatlaf.uiScale`:
 
 ```bash
-java -Dflatlaf.uiScale=1.5 -jar target/hybrid-work-calendar-0.3.0-SNAPSHOT.jar
+java -Dflatlaf.uiScale=1.5 -jar target/hybrid-work-calendar-0.3.0.jar
 ```
 
 Window sizes grow with the scale factor (the initial size is 1000×760 and the minimum 1000×560 plus
@@ -233,8 +233,8 @@ packaging/linux/build-deb.sh
 ```
 
 The result is `target/jpackage/deb/hybrid-work-calendar_<version>_<architecture>.deb`, for example
-`hybrid-work-calendar_0.3.0~SNAPSHOT_amd64.deb` for the current development version
-(`hybrid-work-calendar_0.2.0_amd64.deb` for the stable 0.2.0). Other files of the process stay in
+`hybrid-work-calendar_0.3.0_amd64.deb` (`hybrid-work-calendar_0.3.0~SNAPSHOT_amd64.deb` for a
+development version). Other files of the process stay in
 `target/jpackage/`: `input/` holds only the executable JAR given to `jpackage` (never the whole
 `target/` folder, which also holds classes, test reports and the JAR without dependencies), and
 `resources/` the desktop entry template. Everything is under `target/`, which Git ignores.
@@ -267,7 +267,7 @@ services or reflection are not always detected, and stability comes first.
 ### Installation
 
 ```bash
-sudo apt install ./target/jpackage/deb/hybrid-work-calendar_0.3.0~SNAPSHOT_amd64.deb
+sudo apt install ./target/jpackage/deb/hybrid-work-calendar_0.3.0_amd64.deb
 ```
 
 `apt` also installs the few system libraries the runtime needs (X11, ALSA and `xdg-utils`). The
@@ -394,8 +394,9 @@ The version in `pom.xml` is the only source of the application version:
   (`0.3.0~SNAPSHOT`), carry it.
 - A release is the commit that sets the plain version (`<version>0.3.0</version>`) and is tagged
   `v` plus that version (`v0.3.0`). Pre-release versions such as `0.3.0-rc.1` are not used.
-- The source now sets `0.3.0-SNAPSHOT`, the development version that follows the 0.2.0 release.
-  Published versions and their tags (`v0.1.0`, `v0.2.0`) are never changed or tagged again.
+- The source now sets `0.3.0`, the release candidate; it becomes the release only when the
+  maintainer tags it and the release workflow publishes it. Published versions and their tags
+  (`v0.1.0`, `v0.2.0`) are never changed or tagged again.
 
 The build never changes the version and never creates tags: every version change is a reviewed
 commit, and every tag is created by hand.
@@ -452,8 +453,7 @@ A dry run builds and checks the release files without publishing anything:
   The first command runs both packaging scripts, so it takes about as long as both, and replaces
   only the release files in `dist/` (ignored by Git; any folder outside `target/` can be given
   instead). The last one only checks; it fails, as it should, while the version is a SNAPSHOT, and
-  passes only for a stable version with its dated changelog entry, such as `0.3.0` once its release
-  commit sets it.
+  passes only for a stable version with its dated changelog entry, such as `0.3.0`.
 
 The release notes take the changes from `CHANGELOG.md`. For a development (SNAPSHOT) version they
 come from the entry of the version it leads to (`0.3.0` for `0.3.0-SNAPSHOT`) or, if it has none,
@@ -578,7 +578,7 @@ view of the current month.
 
 ### Vacation planner
 
-*New in the current source (`0.3.0-SNAPSHOT`); version 0.2.0 does not have it.*
+*New in version 0.3.0, not yet published; version 0.2.0 does not have it.*
 
 **Vacation Planner**, at the start of the navigation bar, plans one vacation in the same monthly and
 annual calendars. **Work Schedule** goes back to choosing the work cycle; switching loses nothing.
@@ -732,26 +732,26 @@ It is available at any time, with or without a schedule, in both views and while
 being exported, and it changes nothing: closing it returns to the calendar exactly as it was.
 
 - It shows the icon, the name, the **version** of the running build, such as `Version
-  0.3.0-SNAPSHOT` for a build of the current source, with `Development build` underneath for a development version (one ending in
-  `-SNAPSHOT`; a released version such as `0.2.0` has no such line), and the description, author,
+  0.3.0`, with `Development build` underneath for a development version (one ending in
+  `-SNAPSHOT`; a stable version such as `0.3.0` has no such line), and the description, author,
   copyright and license (`MIT License`).
 - **GitHub** opens the project page and **Report an issue** its issue list in your default
   browser. Nothing is opened until you click; if no browser can be opened from the application,
   the address is shown, so that you can select it and open it yourself.
 - **System information**, collapsed at first, lists the application version, the Java version,
   the operating system, the architecture and the FlatLaf version. **Copy information** copies them
-  as text for an issue report, for example from the 0.2.0 release:
+  as text for an issue report, for example:
 
   ```text
   Hybrid Work Calendar
-  Application version: 0.2.0
+  Application version: 0.3.0
   Java version: 25.0.1
   Operating system: Linux 6.8.0-generic
   Architecture: amd64
   FlatLaf version: 3.8
   ```
 
-  In Spanish, the labels are in Spanish (`Versión de la aplicación: 0.2.0`, and
+  In Spanish, the labels are in Spanish (`Versión de la aplicación: 0.3.0`, and
   `Desconocido` for an unknown version), with the same facts in the same order. It holds no user
   name, folder, host name or schedule, and is copied only when you ask and never sent anywhere. If the clipboard is unavailable, the text is shown so that you can select it.
 - **Third-party licenses**, collapsed at first, lists the libraries the application includes and
@@ -919,9 +919,9 @@ theme=DARK
   and gets the property on its next save.
 - `language` is `ENGLISH` or `SPANISH`, exactly as written here. Like `theme`, it is optional: a
   file without it uses English and is not rewritten for that reason.
-- `holiday.<date>` (current source) is one registered holiday, such as `holiday.2027-01-21=Example`; its
+- `holiday.<date>` (since 0.3.0) is one registered holiday, such as `holiday.2027-01-21=Example`; its
   value is its name, or nothing.
-- `vacation.start` and `vacation.days` (current source) are the saved vacation plan, such as
+- `vacation.start` and `vacation.days` (since 0.3.0) are the saved vacation plan, such as
   `vacation.start=2027-01-11` and `vacation.days=10`: both, or neither. Its dates are calculated each
   time, and simulations are never saved.
 - On first start, the directory and the file are created with `schemaVersion=2`,
@@ -977,7 +977,8 @@ scroll position are never saved.
   entry by hand. Holidays and plans are never saved over a file that cannot be read or has an
   unknown `schemaVersion`. **Generate** and **Reset** can replace it, but then lose the holidays and
   the plan it held: make a copy first.
-- Versions before 0.3.0 do not have the planner; keep a copy of the file before going back to one.
+- Versions before 0.3.0 do not have the planner, and going back to one is not supported: if you may
+  need it, keep a copy of the file before upgrading and restore it instead.
 - If the file cannot be created on first start, a warning is shown and the calendar opens
   without a cycle; **Generate** and **Reset** try again.
 - If saving a cycle fails (for example, the directory is read-only), an error is shown and the
