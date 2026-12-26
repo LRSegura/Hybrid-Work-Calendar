@@ -737,7 +737,7 @@ class MainPanelTest {
                     () -> assertEquals(YearMonth.of(2027, 6), onEdt(panel::getNavigationCursor)),
                     () -> assertEquals("2027", onEdt(panel::getMonthText)),
                     () -> assertToolbarTexts("Previous year", "Next year", "Go to the current year"),
-                    () -> assertFalse(onEdt(() -> selectedWeekLegend().isVisible())));
+                    () -> assertTrue(onEdt(() -> selectedWeekLegend().isVisible())));
 
             click(panel.getMonthlyViewButton());
             assertAll(
@@ -899,20 +899,20 @@ class MainPanelTest {
         }
 
         @Test
-        @DisplayName("Without a selected week, Annual explains how to choose one; Monthly clears the hint again")
-        void guidesToOpenAMonth() {
+        @DisplayName("Without a selected week, Annual asks for one in its own calendar; Monthly clears the hint again")
+        void guidesToSelectAWeek() {
             click(panel.getAnnualViewButton());
             assertAll(
-                    () -> assertEquals("To choose the first on-site week, open a month by clicking its name.",
+                    () -> assertEquals("Select the first on-site week in the calendar.",
                             onEdt(panel::getStatusText)),
                     () -> assertFalse(onEdt(() -> panel.getGenerateButton().isEnabled())),
-                    () -> assertEquals("Open a month and select the first on-site week first",
+                    () -> assertEquals("Select the first on-site week in the calendar first",
                             onEdt(() -> panel.getGenerateButton().getToolTipText())));
             chooseType(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
             assertAll(
-                    () -> assertEquals("Choose the on-site day, then open a month and select its week.",
+                    () -> assertEquals("Choose the on-site day and select its week in the calendar.",
                             onEdt(panel::getStatusText)),
-                    () -> assertEquals("Open a month and select the week of the on-site day first",
+                    () -> assertEquals("Select the week of the on-site day in the calendar first",
                             onEdt(() -> panel.getGenerateButton().getToolTipText())));
             chooseType(ScheduleType.WEEKLY);
 

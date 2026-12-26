@@ -17,6 +17,9 @@ with its files; see "Releasing a new version" in the README.
   both exports. Nothing about a work cycle is shown or exported, so **Work Schedule** is disabled.
 - The last hybrid cycle is kept while one of them is active. Choose its type again, in the planner, to
   get its settings back in **Work Schedule**; **Generate** applies them.
+- The reference week can be selected in the **Annual** view too: click a date, or move to it with the
+  arrow keys and press Enter or Space. The whole week is outlined, also across two months, and it is
+  the same selection as in the monthly view. **Generate** still applies it.
 
 ### Changed
 

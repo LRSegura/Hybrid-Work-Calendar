@@ -985,8 +985,8 @@ class VacationPlannerTest {
             click(panel.getAnnualViewButton());
             press(annualCell(january(6)), new Point(2, 2));
             assertAll(
-                    () -> assertEquals(LocalDate.of(2027, 8, 4), start(), "an overview again"),
-                    () -> assertFalse(onEdt(panel.getAnnualCalendarPanel().getMonthGrid()::isFocusable)));
+                    () -> assertEquals(LocalDate.of(2027, 8, 4), start(), "dates select weeks again"),
+                    () -> assertTrue(onEdt(panel.getAnnualCalendarPanel().getMonthGrid()::isFocusable)));
         }
     }
 

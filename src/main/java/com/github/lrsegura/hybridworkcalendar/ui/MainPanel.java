@@ -100,8 +100,8 @@ import com.github.lrsegura.hybridworkcalendar.ui.ChevronIcon.Direction;
  * the selected week for a type that is not hybrid. The hidden controls
  * keep their in-session values, which are neither validated nor saved. Navigation lives in a
  * separate toolbar, which also switches between the monthly calendar and the annual overview. Both
- * views show the same active schedule; only the monthly one selects the reference week, while
- * the annual one opens a month in the monthly view.
+ * views show the same active schedule and select the same pending reference week; the annual one
+ * also opens a month in the monthly view.
  *
  * <p>While a schedule that is not hybrid is active (RF-18), 100% on-site or 100% remote, there is
  * no cycle to show, and the vacation planner takes over: the work schedule is not available, and
@@ -332,6 +332,7 @@ final class MainPanel extends JPanel {
         updateMeasuredSizes();
 
         calendarPanel.setWeekSelectionListener(this::onWeekSelected);
+        annualPanel.setWeekSelectionListener(this::onWeekSelected);
         annualPanel.setMonthOpenedListener(this::openMonth);
         calendarPanel.setDateListener(planner::chooseDate);
         annualPanel.setDateListener(planner::chooseDate);
@@ -924,7 +925,21 @@ final class MainPanel extends JPanel {
     /** The selected week is drawn only in the monthly calendar and while weeks are selected. */
     private void updateSelectedWeekLegend() {
         legendEntries.get(LegendItem.SELECTED_WEEK).setVisible(
-                view == CalendarView.MONTHLY && mode == PlanningMode.WORK_SCHEDULE && selectedScheduleType().isHybrid());
+                mode == PlanningMode.WORK_SCHEDULE && selectedScheduleType().isHybrid());
+    }
+
+    /**
+     * Shows the pending reference week in both calendars, the hidden one included, or none while the
+     * chosen type has no reference; weeks can only be selected while it has one. It is not a
+     * selection of the user: no calendar reports it back.
+     */
+    private void showSelectedWeek() {
+        boolean hybrid = selectedScheduleType().isHybrid();
+        LocalDate shown = hybrid ? selectedWeekStart : null;
+        calendarPanel.setSelectedWeekStart(shown);
+        calendarPanel.setWeekSelectable(hybrid);
+        annualPanel.setSelectedWeekStart(shown);
+        annualPanel.setWeekSelectable(hybrid);
     }
 
     /**
@@ -1075,9 +1090,14 @@ final class MainPanel extends JPanel {
         showError(message);
     }
 
+    /** The user selected a week in either calendar. */
     private void onWeekSelected(LocalDate weekStart) {
-        selectedWeekStart = weekStart;
-        editedTypes.add(selectedScheduleType());
+        if (mode == PlanningMode.WORK_SCHEDULE && selectedScheduleType().isHybrid()) {
+            selectedWeekStart = weekStart;
+            editedTypes.add(selectedScheduleType());
+        }
+        // The other calendar follows; after a selection that came too late, both go back.
+        showSelectedWeek();
         updateLabels();
         showPendingHint();
     }
@@ -1112,12 +1132,10 @@ final class MainPanel extends JPanel {
         onSiteWeeksField.setVisible(weekly);
         onSiteDayField.setVisible(chosen == ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
         weekField.setVisible(chosen.isHybrid());
-        calendarPanel.setSelectedWeekStart(chosen.isHybrid() ? selectedWeekStart : null);
-        calendarPanel.setWeekSelectable(chosen.isHybrid());
+        showSelectedWeek();
         String type = weekly ? "weekly" : "singleDay";
         selectedWeekCaption.setText(messages.text("settings.selectedWeek." + type));
-        String selectedWeekTooltip = messages.text("settings.selectedWeek.tooltip." + type
-                + (view == CalendarView.ANNUAL ? ".annual" : ""));
+        String selectedWeekTooltip = messages.text("settings.selectedWeek.tooltip." + type);
         selectedWeekField.setToolTipText(selectedWeekTooltip);
         selectedWeekLabel.setToolTipText(selectedWeekTooltip);
         selectedWeekField.getAccessibleContext().setAccessibleName(
@@ -1353,11 +1371,10 @@ final class MainPanel extends JPanel {
 
     /** Why Generate cannot apply the pending settings yet, or null when nothing is missing. */
     private String missingGenerateInputTooltip() {
-        String annual = view == CalendarView.ANNUAL ? ".annual" : "";
         String key = switch (selectedScheduleType()) {
-            case WEEKLY -> selectedWeekStart != null ? null : "settings.generate.tooltip.weekly.noWeek" + annual;
+            case WEEKLY -> selectedWeekStart != null ? null : "settings.generate.tooltip.weekly.noWeek";
             case SINGLE_DAY_EVERY_FOUR_WEEKS -> selectedWeekStart == null
-                    ? "settings.generate.tooltip.singleDay.noWeek" + annual
+                    ? "settings.generate.tooltip.singleDay.noWeek"
                     : selectedOnSiteDay() == null ? "settings.generate.tooltip.singleDay.noDay" : null;
             case FULLY_ON_SITE, FULLY_REMOTE -> null;
         };
@@ -1393,19 +1410,16 @@ final class MainPanel extends JPanel {
             return pendingDiffersFromActive()
                     ? LocalizedMessage.of("hint.notHybrid.pending", scheduleTypeName(selectedScheduleType())) : null;
         }
-        boolean annual = view == CalendarView.ANNUAL;
         if (selectedScheduleType() == ScheduleType.WEEKLY) {
             if (selectedWeekStart == null) {
-                // No week can be selected in the annual view: tell how to get to one.
-                return annual ? LocalizedMessage.of("hint.weekly.annual") : null;
+                // The monthly view starts without a message; in the annual one it is less obvious
+                // that a date selects its week.
+                return view == CalendarView.ANNUAL ? LocalizedMessage.of("hint.weekly.noWeek") : null;
             }
             return pendingDiffersFromActive() ? LocalizedMessage.of("hint.weekly.pending") : null;
         }
         DayOfWeek onSiteDay = selectedOnSiteDay();
         if (selectedWeekStart == null) {
-            if (annual) {
-                return LocalizedMessage.of(onSiteDay == null ? "hint.singleDay.annual.noDay" : "hint.singleDay.annual");
-            }
             return LocalizedMessage.of(onSiteDay == null ? "hint.singleDay.noDayNoWeek" : "hint.singleDay.noWeek");
         }
         if (onSiteDay == null) {
