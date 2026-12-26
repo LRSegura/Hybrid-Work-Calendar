@@ -7,8 +7,8 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /**
  * The printed description of a schedule: what repeats, then its reference, in two lines in the
- * document's language, with ISO-8601 dates. It is formatted from the schedule alone, never from a label
- * of the window.
+ * document's language, with ISO-8601 dates; or, for a schedule that is not hybrid, only its work
+ * mode, in one line. It is formatted from the schedule alone, never from a label of the window.
  */
 final class ScheduleDescription {
 
@@ -20,7 +20,7 @@ final class ScheduleDescription {
     /**
      * Describes a schedule in a language.
      *
-     * @return the cycle line, then the reference line
+     * @return the cycle line, then the reference line of a hybrid cycle
      */
     static List<String> lines(WorkSchedule schedule, Messages messages) {
         return switch (schedule.getType()) {
@@ -34,6 +34,8 @@ final class ScheduleDescription {
                     messages.format("pdf.reference.singleDay", messages.dayName(schedule.getOnSiteDay()),
                             schedule.getReferenceOnSiteDate().toString(), schedule.getReferenceWeekStart().toString(),
                             WorkSchedule.SINGLE_DAY_RECURRENCE_WEEKS * DAYS_PER_WEEK));
+            case FULLY_ON_SITE -> List.of(messages.text("pdf.schedule.fullyOnSite"));
+            case FULLY_REMOTE -> List.of(messages.text("pdf.schedule.fullyRemote"));
         };
     }
 }

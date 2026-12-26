@@ -13,7 +13,7 @@ import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
  * way round. Warnings are messages, put into words in the language the window shows them in.
  *
  * @param status          what was found for the cycle
- * @param schedule        the restored schedule, weekly or single-day; present only for {@link Status#RESTORED}
+ * @param schedule        the restored schedule, of any type; present only for {@link Status#RESTORED}
  * @param warning         why the cycle cannot be used; present only for {@link Status#INVALID} and
  *                        {@link Status#UNAVAILABLE}
  * @param theme           the theme the file holds; a file without {@code theme} holds {@link ThemePreference#LIGHT}.
@@ -25,11 +25,12 @@ import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
  * @param languageWarning explanation of an invalid {@code language} value; the cycle and theme are not affected
  * @param planner         the holidays and the saved vacation plan; empty when the file could not be read or has an
  *                        unknown schema
+ * @param lastHybrid      the hybrid cycle kept while the restored schedule is not hybrid; empty otherwise
  */
 public record ConfigLoadResult(Status status, Optional<WorkSchedule> schedule, Optional<LocalizedMessage> warning,
         Optional<ThemePreference> theme, Optional<LocalizedMessage> themeWarning,
         Optional<ApplicationLanguage> language, Optional<LocalizedMessage> languageWarning,
-        StoredPlanner planner) {
+        StoredPlanner planner, StoredHybrid lastHybrid) {
 
     /** What the configuration file contained. */
     public enum Status {
@@ -37,7 +38,7 @@ public record ConfigLoadResult(Status status, Optional<WorkSchedule> schedule, O
         CREATED,
         /** The file is valid and holds no cycle. */
         NO_CYCLE,
-        /** The file is valid and holds a schedule of either type. */
+        /** The file is valid and holds a schedule of any type. */
         RESTORED,
         /** The file exists but its cycle cannot be used; it was left unchanged. */
         INVALID,
@@ -54,6 +55,7 @@ public record ConfigLoadResult(Status status, Optional<WorkSchedule> schedule, O
         Objects.requireNonNull(language, "Language must not be null.");
         Objects.requireNonNull(languageWarning, "Language warning must not be null.");
         Objects.requireNonNull(planner, "Planner must not be null.");
+        Objects.requireNonNull(lastHybrid, "Last hybrid cycle must not be null.");
         if (schedule.isPresent() != (status == Status.RESTORED)) {
             throw new IllegalArgumentException("Only a RESTORED result carries a schedule.");
         }
@@ -73,18 +75,29 @@ public record ConfigLoadResult(Status status, Optional<WorkSchedule> schedule, O
         if (status == Status.UNAVAILABLE && !planner.equals(StoredPlanner.EMPTY)) {
             throw new IllegalArgumentException("An unavailable file holds no holidays and no plan.");
         }
+        if (!lastHybrid.equals(StoredHybrid.EMPTY) && schedule.filter(active -> !active.isHybrid()).isEmpty()) {
+            throw new IllegalArgumentException("Only a schedule that is not hybrid keeps the last hybrid cycle.");
+        }
     }
 
-    /** A result without holidays or a saved vacation plan. */
+    /** A result without holidays, a saved vacation plan or a last hybrid cycle. */
     public ConfigLoadResult(Status status, Optional<WorkSchedule> schedule, Optional<LocalizedMessage> warning,
             Optional<ThemePreference> theme, Optional<LocalizedMessage> themeWarning,
             Optional<ApplicationLanguage> language, Optional<LocalizedMessage> languageWarning) {
-        this(status, schedule, warning, theme, themeWarning, language, languageWarning, StoredPlanner.EMPTY);
+        this(status, schedule, warning, theme, themeWarning, language, languageWarning, StoredPlanner.EMPTY,
+                StoredHybrid.EMPTY);
     }
 
     /** The same result with the holidays and the vacation plan read from the file. */
     ConfigLoadResult withPlanner(StoredPlanner planner) {
-        return new ConfigLoadResult(status, schedule, warning, theme, themeWarning, language, languageWarning, planner);
+        return new ConfigLoadResult(status, schedule, warning, theme, themeWarning, language, languageWarning, planner,
+                lastHybrid);
+    }
+
+    /** The same result with the last hybrid cycle read from the file. */
+    ConfigLoadResult withLastHybrid(StoredHybrid lastHybrid) {
+        return new ConfigLoadResult(status, schedule, warning, theme, themeWarning, language, languageWarning, planner,
+                lastHybrid);
     }
 
     /** Returns the theme to start with: the saved one, or {@link ThemePreference#DEFAULT}. */

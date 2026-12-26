@@ -90,6 +90,31 @@ class VacationSearchPanelTest {
         });
     }
 
+    @Test
+    @DisplayName("RF-18: with a schedule that is not hybrid there is nothing about on-site days, until a cycle is applied")
+    void notHybrid() {
+        inputs = new VacationSearchPanel.Inputs(HolidayCalendar.empty(), WorkSchedule.fullyOnSite());
+        VacationSearchPanel panel = create(ApplicationLanguage.ENGLISH);
+        onEdt(() -> {
+            panel.getSearchButton().doClick(0);
+            assertAll(
+                    () -> assertEquals(2, panel.getObjectiveComboBox().getItemCount()),
+                    () -> assertEquals(VacationObjective.CONTINUOUS_DAYS_OFF, panel.getObjectiveComboBox().getSelectedItem()),
+                    () -> assertEquals("On-site days are not compared: the work mode is the same every working day.",
+                            panel.getNoScheduleText()),
+                    () -> assertEquals(6, panel.getTable().getColumnCount(), "no columns about work modes"),
+                    () -> assertEquals("Mon, Jan 4, 2027", panel.getTable().getValueAt(0, 0)),
+                    () -> assertFalse(panel.getMessageText().contains("on-site"), panel.getMessageText()));
+            inputs = new VacationSearchPanel.Inputs(HolidayCalendar.empty(), WEEKLY_3X1);
+            panel.getUseButton().doClick(0);
+            assertAll(
+                    () -> assertEquals(List.of(), used, "the results were out of date"),
+                    () -> assertFalse(panel.isNoScheduleHintShown()),
+                    () -> assertEquals(3, panel.getObjectiveComboBox().getItemCount()),
+                    () -> assertEquals(8, panel.getTable().getColumnCount()));
+        });
+    }
+
     @ParameterizedTest(name = "{0}")
     @EnumSource(ApplicationLanguage.class)
     @DisplayName("Dates are aligned to the left and numbers to the right, like their headings, selected or not")

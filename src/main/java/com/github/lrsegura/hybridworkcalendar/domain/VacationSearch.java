@@ -62,11 +62,12 @@ public record VacationSearch(LocalDate first, LocalDate last, int days, Vacation
      *
      * @param holidays the registered holidays
      * @param schedule the active schedule, or null
-     * @throws IllegalArgumentException if the objective is on-site days and there is no schedule
+     * @throws IllegalArgumentException if the objective is on-site days and there is no hybrid
+     *                                  schedule, without which they distinguish no start
      */
     public List<VacationResult> run(HolidayCalendar holidays, WorkSchedule schedule) {
-        if (objective == VacationObjective.ON_SITE_DAYS && schedule == null) {
-            throw new IllegalArgumentException("On-site days need an active schedule.");
+        if (objective == VacationObjective.ON_SITE_DAYS && WorkSchedule.hybridCycleOf(schedule) == null) {
+            throw new IllegalArgumentException("On-site days need an active hybrid schedule.");
         }
         List<VacationResult> candidates = new ArrayList<>();
         // Counted, not compared with the last date, whose next day may not be supported.
@@ -84,7 +85,7 @@ public record VacationSearch(LocalDate first, LocalDate last, int days, Vacation
     private Comparator<VacationResult> order() {
         Comparator<VacationResult> daysOff = descending(VacationResult::continuousDaysOff);
         Comparator<VacationResult> holidays = descending(VacationResult::weekdayHolidays);
-        // The same for every candidate without a schedule, so it decides nothing then.
+        // The same for every candidate without a hybrid schedule, so it decides nothing then.
         Comparator<VacationResult> onSite = descending(result -> result.workModeDays().map(WorkModeDays::onSite).orElse(0));
         Comparator<VacationResult> measures = switch (objective) {
             case CONTINUOUS_DAYS_OFF -> daysOff.thenComparing(onSite).thenComparing(holidays);

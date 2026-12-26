@@ -9,6 +9,24 @@ with its files; see "Releasing a new version" in the README.
 
 ## [Unreleased]
 
+### Added
+
+- **100% on-site** and **100% remote** in **Schedule type**, for work that is not hybrid. They need no
+  reference week or other settings: press **Generate** and the application becomes a vacation
+  planner, also at the next start, with holidays, the saved plan, the search for the best dates and
+  both exports. Nothing about a work cycle is shown or exported, so **Work Schedule** is disabled.
+- The last hybrid cycle is kept while one of them is active. Choose its type again, in the planner, to
+  get its settings back in **Work Schedule**; **Generate** applies them.
+
+### Changed
+
+- **Reset** also removes that last hybrid cycle. Its tooltip now says what it removes and what it keeps.
+- The configuration file has a new version (`schemaVersion=3`), written by **Generate** and **Reset**.
+  Files of earlier versions keep working and are not rewritten at startup, but versions 0.1.0 to 0.3.0
+  cannot use a file of the new version.
+- Keyboard shortcuts: **Schedule type** is now `Alt+T` instead of `Alt+S` in English, and **Gestionar
+  feriados...** `Alt+F` instead of `Alt+G` in Spanish, so that they do not clash with other controls.
+
 ## [0.3.0] - 2026-12-26
 
 Third public release: a vacation planner in the same calendars, with public holidays registered by

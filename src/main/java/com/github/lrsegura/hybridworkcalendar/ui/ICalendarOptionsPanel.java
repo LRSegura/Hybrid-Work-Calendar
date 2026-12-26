@@ -108,7 +108,9 @@ final class ICalendarOptionsPanel extends JPanel {
             button.getAccessibleContext().setAccessibleDescription(contentHeading);
             button.setEnabled(snapshot.isAvailable(category));
             if (!button.isEnabled()) {
-                button.setToolTipText(messages.text(key + ".unavailable"));
+                // A schedule that is not hybrid is active, but it has no cycle.
+                boolean notHybrid = category == EventCategory.WORK_SCHEDULE && snapshot.schedule() != null;
+                button.setToolTipText(messages.text(notHybrid ? "ics.workSchedule.notHybrid" : key + ".unavailable"));
             }
             button.addItemListener(event -> updateEnabled());
             categoryButtons.put(category, button);

@@ -9,6 +9,6 @@ public enum VacationObjective {
     /** The most registered holidays from Monday to Friday during the vacation. */
     WEEKDAY_HOLIDAYS,
 
-    /** The most vacation days that the schedule has on-site; it needs an active schedule. */
+    /** The most vacation days that the schedule has on-site; it needs an active hybrid schedule. */
     ON_SITE_DAYS
 }

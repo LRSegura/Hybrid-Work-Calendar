@@ -28,7 +28,8 @@ import java.util.Set;
  *
  * <p>It can include the vacation days and the holidays too (RF-17). Each date has at most one
  * event: an included vacation day or holiday takes the place of the workday on its date, and one
- * that is not included leaves the workday as the schedule has it.
+ * that is not included leaves the workday as the schedule has it. Without a hybrid cycle there are
+ * no workdays to export, whatever categories are asked for (RF-18).
  *
  * <p>An iCalendar date has four digits for its year, so the period and the day after it must fall
  * in the years 0001 to 9999.
@@ -170,7 +171,7 @@ public final class ICalendarExportRequest {
 
     private static List<Event> selectEvents(CalendarExportRequest period, WorkdayFilter filter,
             Set<EventCategory> categories) {
-        Optional<WorkSchedule> schedule = period.getSchedule()
+        Optional<WorkSchedule> schedule = period.getHybridCycle()
                 .filter(active -> categories.contains(EventCategory.WORK_SCHEDULE));
         List<Event> selected = new ArrayList<>();
         LocalDate end = period.getEndExclusive();

@@ -31,7 +31,7 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
  * real date of the year appears exactly once.
  *
  * <p>The full description of a date (its work mode, or that it is a non-working day or that no
- * cycle is active) is its tooltip and accessible name; the cell itself only shows the number, so
+ * schedule is active) is its tooltip and accessible name; the cell itself only shows the number, so
  * the year is not filled with repeated mode labels. The marks of a holiday, a vacation day or a day
  * off are small, and named in the description too. Cells are not focusable: in the vacation planner
  * {@link AnnualCalendarPanel} handles the pointer and the keyboard for all of them, and tells each
@@ -61,6 +61,8 @@ final class CompactDayCell extends JLabel {
     private LocalDate date;
     private boolean today;
     private WorkMode workMode;
+    /** Whether the description of a working day without a work mode says that no cycle is active. */
+    private boolean noSchedule;
     private DayStatus status = DayStatus.NONE;
     private Highlight highlight = Highlight.NONE;
     private Messages messages = Messages.english();
@@ -79,21 +81,29 @@ final class CompactDayCell extends JLabel {
         showPlaceholder();
     }
 
+    /** Shows a date without an active schedule, or with a hybrid one that gives it a work mode. */
+    void showDate(LocalDate date, boolean today, WorkMode workMode) {
+        showDate(date, today, workMode, workMode == null);
+    }
+
     /**
      * Shows a date of the month in this cell.
      *
-     * @param date     the date
-     * @param today    whether it is the current system date
-     * @param workMode its work mode, or null for a non-working day or when no cycle is active
+     * @param date       the date
+     * @param today      whether it is the current system date
+     * @param workMode   its work mode, or null for a non-working day or when no hybrid cycle is active
+     * @param noSchedule whether there is no active schedule at all, which the description then
+     *                   says; one that is not hybrid (RF-18) shows no work mode and needs no such note
      * @throws IllegalArgumentException if a work mode is given for a weekend
      */
-    void showDate(LocalDate date, boolean today, WorkMode workMode) {
+    void showDate(LocalDate date, boolean today, WorkMode workMode, boolean noSchedule) {
         this.date = Objects.requireNonNull(date, "Date must not be null.");
         if (workMode != null && CalendarMonth.isWeekend(date)) {
             throw new IllegalArgumentException("Weekends have no work mode: " + date + ".");
         }
         this.today = today;
         this.workMode = workMode;
+        this.noSchedule = noSchedule;
         setText(Integer.toString(date.getDayOfMonth()));
         putClientProperty(FlatClientProperties.STYLE_CLASS,
                 today ? CalendarStyle.STYLE_COMPACT_TODAY_NUMBER : CalendarStyle.STYLE_COMPACT_DAY_NUMBER);
@@ -126,7 +136,8 @@ final class CompactDayCell extends JLabel {
     }
 
     private void applyDescription() {
-        String description = DayCell.describe(date, workMode, today, messages.text("cycle.none"), status, messages);
+        String description = DayCell.describe(date, workMode, today, noSchedule ? messages.text("cycle.none") : null,
+                status, messages);
         setToolTipText(description);
         getAccessibleContext().setAccessibleName(description);
     }
@@ -136,6 +147,7 @@ final class CompactDayCell extends JLabel {
         date = null;
         today = false;
         workMode = null;
+        noSchedule = false;
         status = DayStatus.NONE;
         highlight = Highlight.NONE;
         setText("");

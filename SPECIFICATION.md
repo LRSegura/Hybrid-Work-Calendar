@@ -1,8 +1,8 @@
 # Hybrid Work Calendar — Functional and Technical Specification
 
-- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). The vacation planner (RF-17, section 11.25) is included in version 0.3.0, published on 2026-12-26 (tag `v0.3.0`, section 11.26). The source now uses the development version `0.4.0-SNAPSHOT` (section 11.27), without a defined feature scope.
+- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). The vacation planner (RF-17, section 11.25) is included in version 0.3.0, published on 2026-12-26 (tag `v0.3.0`, section 11.26). The source now uses the development version `0.4.0-SNAPSHOT` (section 11.27), whose first stage adds work that is not hybrid, 100% on-site or 100% remote (RF-18, section 11.28), not yet released.
 - **Application type:** desktop, Java Swing.
-- **Objective:** visualize a hybrid work calendar based on a configurable cycle of on-site and remote weeks, or on one on-site day every four weeks (RF-11).
+- **Objective:** visualize a hybrid work calendar based on a configurable cycle of on-site and remote weeks, or on one on-site day every four weeks (RF-11), and plan a vacation, also for work that is not hybrid (RF-18).
 - **Persistence:** local properties file; no database.
 - **Java:** 25 LTS compilation target and minimum runtime; build requires JDK 25 or newer and Maven 3.9.0 or newer.
 - **License:** MIT; public repository.
@@ -16,6 +16,8 @@ The user works according to a repeating hybrid schedule. Currently, one on-site 
 Manually determining which weeks will be on-site in future months or which were on-site in previous months is difficult. The application must solve this problem without relying on an external service and allow the pattern to change if the work schedule changes (for example, two on-site weeks and two remote weeks).
 
 After the 0.1.0 release, the user requested a second schedule type (RF-11): a single on-site working day in a reference week, with the other four working days of that week and the following three weeks remote, repeating every four weeks (28 days). The weekly cycle remains the default type.
+
+After the 0.3.0 release, the user requested support for people who do not work a hybrid schedule (RF-18): every working day on-site, or every working day remote. They have no cycle to look at, and use the application as a vacation planner.
 
 ## 2. Objectives and scope
 
@@ -31,6 +33,7 @@ After the 0.1.0 release, the user requested a second schedule type (RF-11): a si
 - As of RF-14, identify the running build in `Help → About`: name, exact Maven version, author, copyright, license, project and issue links, copyable system information, and the third-party licenses.
 - As of RF-16, show the whole interface and both exports in English or Spanish, switched at runtime from `View → Language` and restored at startup.
 - As of RF-17, plan one vacation in the same calendars: register public holidays by hand, choose a start and a number of vacation days, see when it ends, what it covers and when work resumes, save the plan, export it, and search for the best dates.
+- As of RF-18, use the application without a hybrid schedule, as 100% on-site or 100% remote, with the vacation planner as its main view, and go back to the last hybrid cycle at any time.
 - Restore the last applied cycle when the application restarts (and, as of RF-10, the last saved theme).
 - Calculate the work mode for any date before or after the reference.
 - Visually distinguish remote and on-site weeks using colors and a legend.
@@ -53,7 +56,8 @@ These features may be considered later but must not be implemented as part of th
 | Concept | Definition |
 | --- | --- |
 | Calendar week | Sunday-to-Saturday row; working days are Monday through Friday. |
-| Schedule type (`ScheduleType`) | How a schedule repeats: `WEEKLY` (a weekly cycle) or `SINGLE_DAY_EVERY_FOUR_WEEKS` (RF-11). Not to be confused with the work mode. |
+| Schedule type (`ScheduleType`) | How a schedule repeats: `WEEKLY` (a weekly cycle) or `SINGLE_DAY_EVERY_FOUR_WEEKS` (RF-11), which are hybrid; or that it does not: `FULLY_ON_SITE` or `FULLY_REMOTE` (RF-18). Not to be confused with the work mode of a date. |
+| Hybrid cycle | An active schedule of one of the two hybrid types. A schedule that is not hybrid has no reference and no parameters, and is different from having no active schedule. |
 | Work mode (`WorkMode`) | `REMOTE` or `ON_SITE`, the classification of a date. |
 | On-site week (`ON_SITE`) | Week belonging to an on-site block. |
 | Remote week (`REMOTE`) | Week belonging to a remote block. |
@@ -73,6 +77,8 @@ The **3×1** notation uses the remote × on-site order. Chronologically, the cyc
 
 ### RF-01. Initial state
 
+> RF-18 changes this for a saved schedule that is not hybrid: the application then starts in the vacation planner.
+
 - Display the current month, obtained from the local system clock.
 - Read the persisted configuration according to RF-08. If it contains a valid cycle, restore the schedule type, its controls (both spinners for a weekly cycle, the on-site day for a single-day schedule), the selected reference, and the active cycle; color the calendar immediately without requiring `Generate`.
 - If no cycle is saved, use the weekly cycle with 3 remote weeks and 1 on-site week and no on-site day chosen, with no selection or work-mode colors.
@@ -82,7 +88,7 @@ The **3×1** notation uses the remote × on-site order. Chronologically, the cyc
 
 | Field | Control | Value without configuration | Rule |
 | --- | --- | --- | --- |
-| `Schedule type` | `JComboBox` | `Weekly cycle` | `Weekly cycle` or `One on-site day every 4 weeks` (RF-11). |
+| `Schedule type` | `JComboBox` | `Weekly cycle` | `Weekly cycle`, `One on-site day every 4 weeks` (RF-11), `100% on-site`, or `100% remote` (RF-18, without any of the fields below). |
 | `Remote weeks` | `JSpinner` | 3 | Integer between 1 and 52. Weekly cycle only. |
 | `On-site weeks` | `JSpinner` | 1 | Integer between 1 and 52. Weekly cycle only. |
 | `On-site day` | `JComboBox` | None (`Choose a day`) | Monday through Friday. Single-day schedule only. |
@@ -101,7 +107,7 @@ When **Generate** is clicked:
 3. Save the configuration safely according to RF-08 and, if successful, make it the new active cycle.
 4. Redraw the visible month and update the active configuration information. Preserve the selection and visible month.
 
-If there is no selection (or, for a single-day schedule, no on-site day), disable `Generate` or display a clear validation message in the language shown (RF-16). If parameters are invalid or writing fails, display an error in that language; preserve the active cycle and last valid file. Selecting another row or editing the spinners does not change work-mode colors or the file until generation succeeds. Applying again replaces the previous cycle for all dates.
+If there is no selection (or, for a single-day schedule, no on-site day), disable `Generate` or display a clear validation message in the language shown (RF-16). If parameters are invalid or writing fails, display an error in that language; preserve the active cycle and last valid file. Selecting another row or editing the spinners does not change work-mode colors or the file until generation succeeds. Applying again replaces the previous cycle for all dates. A schedule that is not hybrid (RF-18) needs no selection or parameter.
 
 ### RF-04. Monthly calendar
 
@@ -142,7 +148,7 @@ The same toolbar also switches to the annual view (RF-12), where the arrows move
 
 When **Reset** is clicked:
 
-- Save the state without an active cycle (3×1, no reference) in the configuration file.
+- Save the state without an active cycle (3×1, no reference) in the configuration file, and remove the last hybrid cycle kept by RF-18.
 - If writing succeeds, remove the active cycle and pending selection, return to the weekly cycle type, restore the spinners, clear the chosen on-site day, clear hover and messages, return to the current month, and remove work-mode colors. Keep weekends visually disabled and retain today's indicator.
 - If writing fails, report it in the language shown and preserve the previous state; do not claim that the persisted configuration has been reset.
 
@@ -155,7 +161,7 @@ No confirmation is required. Restarting the application after a successful reset
 Example file with an active weekly cycle (the `theme` property is described in RF-10, `language` in RF-16):
 
 ```properties
-schemaVersion=2
+schemaVersion=3
 scheduleType=WEEKLY
 remoteWeeks=3
 onSiteWeeks=1
@@ -167,20 +173,33 @@ language=SPANISH
 Example file with an active single-day schedule (RF-11):
 
 ```properties
-schemaVersion=2
+schemaVersion=3
 scheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS
 referenceWeekStart=2026-11-29
 onSiteDay=WEDNESDAY
 theme=DARK
 ```
 
-The date is stored in ISO-8601 format (`LocalDate.toString()`), always a Sunday. The initial file contains `schemaVersion=2`, `scheduleType=WEEKLY`, `remoteWeeks=3`, `onSiteWeeks=1`, `referenceWeekStart=`, `theme=LIGHT`, and `language=ENGLISH`; a reset file contains the same cycle values and the previously saved theme and language. An empty reference in a weekly entry means there is no active cycle; do not apply colors automatically in that case. A single-day schedule always has a reference and an `onSiteDay` from `MONDAY` to `FRIDAY`; an empty reference is invalid for that type. Each entry holds only the keys of its type: no recurrence interval or calculated date is stored.
+Example file with an active schedule that is not hybrid and the last hybrid cycle applied before it (RF-18):
+
+```properties
+schemaVersion=3
+scheduleType=FULLY_ON_SITE
+lastHybrid.scheduleType=WEEKLY
+lastHybrid.remoteWeeks=3
+lastHybrid.onSiteWeeks=1
+lastHybrid.referenceWeekStart=2026-12-13
+theme=DARK
+```
+
+The date is stored in ISO-8601 format (`LocalDate.toString()`), always a Sunday. The initial file contains `schemaVersion=3`, `scheduleType=WEEKLY`, `remoteWeeks=3`, `onSiteWeeks=1`, `referenceWeekStart=`, `theme=LIGHT`, and `language=ENGLISH`; a reset file contains the same cycle values and the previously saved theme and language. An empty reference in a weekly entry means there is no active cycle; do not apply colors automatically in that case. A single-day schedule always has a reference and an `onSiteDay` from `MONDAY` to `FRIDAY`; an empty reference is invalid for that type. Each entry holds only the keys of its type: no recurrence interval or calculated date is stored, and a schedule that is not hybrid has only its type.
 
 Schema versions:
 
 - **Version 1** (0.1.0): weekly cycles only, without `scheduleType`. Still read, unchanged, as a weekly cycle or as no cycle; a `scheduleType` or `onSiteDay` entry in it is ignored. It is never rewritten at startup, even when invalid. A theme-only save keeps it in version 1.
-- **Version 2**: written by the first startup, `Generate`, and `Reset`, which migrate a version 1 file. A missing or unknown `scheduleType` is invalid, never read as weekly. When the type changes, the keys of the other type are removed, so no stale count or day survives; unrelated entries and the theme are kept.
-- Any other version is unknown. Version 1 applications (0.1.0) reject version 2 files as an unknown schema, so they never misinterpret a single-day schedule; downgrading after saving a version 2 file is not supported (the old version starts without a cycle and does not overwrite the file unless `Generate` or `Reset` is used).
+- **Version 2** (0.2.0 and 0.3.0): both hybrid types. Still read, unchanged, and never rewritten at startup; preference and planner saves keep it in version 2. The types of RF-18 are unknown in it.
+- **Version 3** (RF-18): the four types and the `lastHybrid.` entries. Written by the first startup, `Generate`, and `Reset`, which migrate a file of version 1 or 2. A missing or unknown `scheduleType` is invalid, never read as weekly. When the type changes, the keys of the other type are removed, so no stale count or day survives; unrelated entries and the theme are kept.
+- Any other version is unknown. Earlier applications reject files of a later version as an unknown schema (0.1.0 those of version 2, and 0.2.0 and 0.3.0 those of version 3), so they never misinterpret a type they do not know; downgrading after saving a later version is not supported (the old version starts without a cycle and does not overwrite the file unless `Generate` or `Reset` is used).
 
 - On first startup, create the directory and file with initial values if they do not exist. If this is not possible, report it in the language shown and allow the neutral view to open; the application can retry on generation or reset.
 - Read and validate the schema version, schedule type, counts or on-site day, and reference at startup. If the file is unreadable, corrupt, contains invalid values, or has an unknown version, display a warning in the language shown and open the initial state without silently overwriting the file. An explicit `Generate` or `Reset` may replace it.
@@ -559,7 +578,7 @@ With a 3×1 cycle whose first on-site week starts on 2027-01-17, the second exam
 - PDF (RF-13) prints the period with the marks and their legend, and one line with the whole plan when it touches the period. Without a schedule it is available when the period has a holiday or a day of the vacation, and says `No active work cycle`. Holiday names are not printed, because the standard fonts cannot write every name.
 - iCalendar (RF-15) adds `Include`: `Work schedule` (with its three filters), `Vacation days`, and `Public holidays`, each available only with something to export. Work Schedule selects the first alone when there is a cycle; the planner, or Work Schedule without a cycle, selects the other two where available. An included vacation day or holiday replaces the workday of its date; one that is not included leaves it, so the work schedule alone is the file of RF-15. Summaries are `Vacation` / `Vacaciones` and `Public holiday` / `Día feriado`, followed by `: <name>`. Weekend holidays are included; other days off are not. A choice without events creates no file.
 
-**Persistence.** Optional entries in the RF-08 file, in either schema version:
+**Persistence.** Optional entries in the RF-08 file, in any schema version:
 
 ```properties
 holiday.2027-01-21=Illustrative holiday
@@ -574,6 +593,40 @@ vacation.days=10
 - All saves run on the single file executor. Versions before 0.3.0 have no planner; going back to one is not supported.
 
 **Out of scope:** vacation balances or entitlement, several plans, history, approvals, half-days, other working weeks, recurring, regional, or downloaded holidays, reminders, and synchronization.
+
+### RF-18. Work that is not hybrid
+
+Requirement added after the 0.3.0 release at the user's explicit request, for version 0.4.0. It lets people who work every day at the same place use the planner and its exports. Where it differs from RF-01 to RF-17, it supersedes them; with a hybrid cycle or without a schedule, they apply unchanged.
+
+**Types.** `Schedule type` also offers `100% on-site` (`FULLY_ON_SITE`; Spanish `100% presencial`) and `100% remote` (`FULLY_REMOTE`; `100% remoto`), after the two hybrid types. Every date has that one work mode in the domain. They have no reference, week counts, or on-site day, and asking for one is a programming error. They are applied only by choosing them and pressing `Generate`: missing or invalid data is never read as one of them, and an applied one is not the same as having no schedule. A new installation still starts with the unconfigured weekly cycle.
+
+**Choosing one.** The week counts, the on-site day, and the reference week are hidden, and weeks can be neither hovered nor selected; the selection comes back with a hybrid type. `Generate` is enabled at once, in both views, whatever the hidden controls hold. Until it is saved, the active schedule, its colors, and the exports stay, and the status line says what `Generate` would apply.
+
+**With one active.**
+
+| | Behavior |
+| --- | --- |
+| Planning mode | `Vacation Planner` is shown and `Work Schedule` is disabled, with the reason in its tooltip. The view and the cursor are kept, and Monthly and Annual both work. |
+| Schedule type, `Reset`, `Generate`, active schedule | Beside the calendar of the planner, above the summary: the same controls as in Work Schedule, moved there, so there is only one pending choice. |
+| Calendars | No work-mode colors, labels, descriptions, or legend, and no selected week. Weekends, today, holidays, and the vacation as always. |
+| Planner | Same calculation, plan, simulation, and holidays. On-site and remote days are not applicable, so their lines are left out (without a schedule they are still `Unavailable`). |
+| Best dates | `On-site days avoided` is not offered, and refused by the domain; `Continuous days off` is the default. The order is that of a search without a schedule. The columns about work modes are left out. |
+| PDF | Available when the period has a holiday or a day of the vacation. It names the work mode (`Work mode: 100% on-site`) instead of a cycle, without marks or legend of work modes. |
+| iCalendar | `Work schedule` is not available; the vacation and the holidays are. |
+
+**Going back.** Choosing a hybrid type makes `Work Schedule` available again and opens it, only to set the cycle up: nothing is colored or exported, and the search and the summary do not change, until `Generate` saves it. The type of the last applied hybrid cycle shows its reference and parameters, unless the user has already changed that type since; the other one shows its own settings of the session or the defaults, never the reference of the kept cycle. Choosing again a type that is not hybrid returns to the planner. One type that is not hybrid can replace the other directly in the planner.
+
+One rule decides all of this: Work Schedule is available unless the active schedule is not hybrid and the chosen type is not either.
+
+**Saving.** A `Generate` that fails keeps everything, and the choice, to be tried again. Changes made during the save are not applied, and stay pending.
+
+**Startup.** With a saved schedule that is not hybrid, the application starts in the planner, in the monthly view of the current month, with the saved plan, holidays, theme, and language.
+
+**Reset.** Also available from the planner. It removes the schedule and the last hybrid cycle, and shows Work Schedule, Monthly, and the current month with the unconfigured weekly cycle. It keeps the holidays, the plan, the simulation, the theme, and the language; its tooltip says so. Choosing or applying a type that is not hybrid is not a reset.
+
+**Persistence.** Schema version 3 (RF-08). `scheduleType` alone describes a schedule that is not hybrid. The last applied hybrid cycle, never a draft, is kept with it under the prefix `lastHybrid.`, in the entries it would have as the active schedule. It is taken from the file by the same save, kept by every later save that is not a hybrid `Generate` or a `Reset`, and never used as the active schedule. If it is invalid or incomplete, it is reported on the status line, kept in the file, and not used, and discards nothing else.
+
+**Out of scope:** schedules with other fixed days or partly remote weeks, work modes changing on a date, and the selection of a reference week in the annual view.
 
 ## 5. Business rules and algorithm
 
@@ -845,7 +898,7 @@ hybrid-work-calendar/
     │           ├── config/
     │           │   ├── ApplicationConfigStore.java
     │           │   ├── ConfigLoadResult.java
-    │           │   ├── SavedPreferences.java
+    │           │   ├── {SavedPreferences,StoredHybrid}.java
     │           │   └── ThemePreference.java
     │           ├── info/
     │           │   ├── ApplicationInfo.java
@@ -992,8 +1045,8 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | --- | --- |
 | `Main` | Entry point; read configuration and the build information (`ApplicationInfo`) off the EDT and, on the EDT, install the saved theme and create the window. |
 | `WorkMode` | Enum with `REMOTE` and `ON_SITE`. |
-| `ScheduleType` | Enum with `WEEKLY` and `SINGLE_DAY_EVERY_FOUR_WEEKS`; its names are persisted (RF-08). |
-| `WorkSchedule` | Immutable model of the active configuration of either type, invariant validation, and work-mode calculation by date. Does not depend on Swing. |
+| `ScheduleType` | Enum with `WEEKLY`, `SINGLE_DAY_EVERY_FOUR_WEEKS`, `FULLY_ON_SITE`, and `FULLY_REMOTE`, and whether each is hybrid (RF-18); its names are persisted (RF-08). |
+| `WorkSchedule` | Immutable model of the active configuration of any type, invariant validation, work-mode calculation by date, and `hybridCycleOf`, the cycle to show or export, if any (RF-18). Does not depend on Swing. |
 | `CalendarMonth` | Dates of the visible month: 42 consecutive dates, rows identified by their Sunday, days of the month and adjacent days. Does not depend on Swing or know about work modes. |
 | `Appearance` | Installation of the saved theme at startup (with `Light` as a fallback) and runtime theme switching with validation and recovery; registers resources from `ui/theme`. Does not read or write files. |
 | `ApplicationTheme` | Enum with `LIGHT` and `DARK`, their display name, FlatLaf look and feel, and `ThemePreference`. |
@@ -1019,15 +1072,16 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | `FileChooserExportDialogs` | The Swing file dialogs of an export, with its title and filter (one for PDF, one for iCalendar): `JFileChooser` save dialog, replacement confirmation, and problem messages; remembers the last folder for the session. |
 | `ApplicationLanguage` / `Messages` | The two languages (locale, autonym, saved value), and the checked texts of one language: lookup, `MessageFormat` formatting, month, weekday, date, and week names, and rendering of a `Localizable`. Immutable and safe on any thread (RF-16). |
 | `LocalizedMessage` / `LocalizedValue` / `LocalizedReason` | A message key with typed arguments, rendered only when shown, so a status, warning, or reason can be shown again in another language; `LocalizedReason` exceptions keep an English `getMessage()` for logs. `FileProblems` turns file exceptions into reasons. |
-| `SavedPreferences` | The theme and language a configuration save leaves in the file, so the window knows which preference is durable. |
+| `SavedPreferences` | The theme, language, and last hybrid cycle (RF-18) a configuration save leaves in the file, so the window knows what is durable. |
 | `CalendarExportRequest` | Immutable export request: scope (`ExportScope.MONTH` or `YEAR`), period, the captured active `WorkSchedule`, and the captured language (RF-16); period title in that language, first day and exclusive end, and default file name with `.pdf` or another extension. |
 | `WorkdayFilter` / `ICalendarExportRequest` | Which workdays an iCalendar export holds, and the immutable request: a `CalendarExportRequest` and a filter, with its workdays (Monday to Friday of the period, classified by `WorkSchedule`, filtered) computed once; refuses periods outside the years 0001 to 9999. |
 | `ICalendarExporter` / `ICalendarContentWriter` | Write the RFC 5545 file of a request (one all-day event per workday, UTC stamp from an injected clock, random UIDs) to a stream or, through `ExportFiles`, to a file, refusing a request without events; UTF-8, CRLF, folding at 75 octets, and TEXT escaping. No Swing, no configuration access. |
 | `PdfCalendarExporter` | Writes the one-page A4 landscape document of a request with PDFBox, to a stream or, through `ExportFiles`, to a file. No Swing, no configuration access. |
 | `ExportFiles` | PDF and iCalendar file name rule (one rule, two extensions) and safe publication: complete temporary file in the destination folder, a hard link for a new file (never overwriting a file that appeared meanwhile, and refused on file systems without hard links) or an atomic move for a confirmed replacement, cleanup on failure, and a cleanup failure after publication reported in the `Publication` result rather than as a failed export. File system operations are replaceable in tests only. |
 | `PrintedMonth` / `CalendarPages` | The 42 printed slots of a month (blank, non-working, remote, on-site) from `CalendarMonth` and `WorkSchedule`, and their monthly and annual page layout. |
-| `ApplicationConfigStore` | Read (schema versions 1 and 2), validate, and save the cycle of either type and the theme using a properties file; solely responsible for writing it; injectable path. Does not depend on Swing. |
-| `ConfigLoadResult` | Immutable load result: file created, no cycle, cycle restored, invalid or inaccessible file, with the corresponding warning, and the saved theme with its possible warning. |
+| `ApplicationConfigStore` | Read (schema versions 1 to 3), validate, and save the cycle of either type and the theme using a properties file; solely responsible for writing it; injectable path. Does not depend on Swing. |
+| `ConfigLoadResult` | Immutable load result: file created, no cycle, cycle restored, invalid or inaccessible file, with the corresponding warning, the saved theme with its possible warning, and the last hybrid cycle (`StoredHybrid`, RF-18). |
+| `StoredHybrid` | The last hybrid cycle read from the file, or the warning about it (RF-18). In `config`. |
 | `ThemePreference` | `LIGHT`/`DARK` enum for the saved theme, without Swing or FlatLaf dependencies. |
 | `Holiday` / `HolidayCalendar` | A registered date with its optional name, and the immutable collection of them, with the only answer to whether a date is a working day (RF-17). In `domain`. |
 | `VacationRequest` / `VacationCalculator` / `VacationOutcome` | The start and count, the only calculation of a vacation, and its outcome: a `VacationResult` with the dates and measures, or the problem that prevents it. In `domain`. |
@@ -1117,6 +1171,8 @@ PlannerState -- CalendarOverlay (saved plan or simulation, by mode) --> both cal
 ```
 
 - Separate pending state (schedule type, spinners, on-site day, `selectedWeekStart`), active state (`WorkSchedule`), presentation state (`visibleMonth`, the navigation cursor shared by both views, the `CalendarView`, `hoveredWeekStart`, the annual scroll position, the `PlanningMode`, and the vacation simulation, none of them saved), and persisted state (last valid cycle, holidays, and saved plan).
+- While the active schedule is not hybrid (RF-18), the pending state also holds the week selected for each hybrid type, and the last hybrid cycle of the file is kept apart from the active schedule. `MainPanel` derives the availability of Work Schedule and the place of the shared controls from the active schedule and the chosen type, in one method.
+- Whether there is a cycle to color, compare, or export is decided by `WorkSchedule.hybridCycleOf`, never by comparing the active schedule with null.
 - The active cycle may be absent; do not add a third enum mode solely to represent missing configuration or weekends.
 - Rendering does not modify the cycle or write files. Do not use mutable global variables or singletons.
 - After loading configuration, restore the schedule type, selection, and spinners or on-site day from the active cycle. Programmatic restoration and reset do not show pending hints or trigger `Generate`. Keep the current month as the initial view.
@@ -1324,6 +1380,17 @@ Expected dates and counts come from the worked examples of RF-17 and from dates 
 | T77 | Exports | PDF text, marks, legend, and plan line in both languages and views, with and without a schedule, on one page; iCalendar categories, precedence, weekend holidays, names escaped and folded; availability by period; the snapshot captured before the dialogs; no configuration write. |
 | T78 | Presentation | Both languages at the initial and minimum sizes without cut text; mnemonics unique in each mode; switches of language and theme that keep the simulation and invalid text; contrast of the marks in both themes; the status line across modes; the rows of the legend; the alignment of the results. |
 
+### 9.11. Tests of work that is not hybrid (RF-18)
+
+| ID | Scenario | Expected result |
+| --- | --- | --- |
+| T79 | Domain | The two factories, one work mode for any date, getters of a cycle refused, equality; the same vacation dates as without a schedule, without work-mode measures; the on-site objective refused, and the order of a search without a schedule. |
+| T80 | Persistence | Round trips in version 3; versions 1 and 2 read unchanged and migrated only by `Generate` and `Reset`; the last hybrid cycle kept through both types and restarts, removed by a hybrid `Generate` and by `Reset`, and untouched by other saves; invalid or partial `lastHybrid.` entries reported and kept; the new types never inferred, nor read in version 2. |
+| T81 | Window | The four types; hidden and invalid settings that do not matter; nothing changes before a successful save; Work Schedule disabled, available to set a cycle up, and disabled again; kept, newer, and other drafts; changes during a save; failures and retry; startup; `Reset`. |
+| T82 | Calendars and planner | No work mode, selected week, or legend in either view, the hidden one included; holidays and vacation still marked; summary lines, objectives, and columns that do not apply left out. |
+| T83 | Exports | Availability by period; PDF in both languages and views equal to the one without a schedule except for the work mode; no workday events. |
+| T84 | Presentation | Both languages at the initial and minimum sizes without cut text; unique mnemonics; switches of language and theme that keep the active, pending, and kept schedules. |
+
 ## 10. MVP acceptance criteria
 
 - [x] Builds with Maven and Java 25 LTS; retains the MIT license.
@@ -1411,6 +1478,15 @@ Acceptance criteria for RF-17 (post-MVP, included in the published version 0.3.0
 - [x] Both languages and themes, keyboard selection, and the minimum window size are covered by automated tests.
 - [x] Follow-up manual checklist of the planner in a desktop session, confirmed by the maintainer (scope in section 11.26).
 - [ ] The rest of the manual verification of section 9.4, including a manual import of an exported file into a calendar application.
+
+Acceptance criteria for RF-18 (post-MVP, in development for version 0.4.0; see 11.28):
+
+- [x] 100% on-site and 100% remote are applied without a reference, saved, and restored at startup, where the planner is shown.
+- [x] Neither calendar nor export shows a work cycle with them, and on-site measures and searches are not offered.
+- [x] The last applied hybrid cycle can be recovered, also after a restart, until `Reset` or another cycle replaces it, and is never shown as active before `Generate`.
+- [x] Files of versions 1 and 2 load as before and are not rewritten at startup.
+- [x] The behavior with a hybrid cycle and without a schedule is unchanged, covered by the existing tests.
+- [ ] Manual graphical verification in a desktop session (checklist in section 11.28).
 
 ## 11. Incremental development plan
 
@@ -1950,7 +2026,28 @@ The vacation planner had been merged with [pull request #19](https://github.com/
 - [x] Align README.md, AGENTS.md, and SPECIFICATION.md with the published 0.3.0 and the current development build.
 - [x] Run automated validation and review the changes, with JDK 25: `mvn clean verify` (1,436 tests, no failures, errors, or skips); release notes regression checks (10 of 10); `project-version.sh` reports `0.4.0-SNAPSHOT`; `validate-release-version.sh v0.4.0` rejects the SNAPSHOT, as intended; the development `.deb` (`0.4.0~SNAPSHOT`), `.tar.gz`, and JAR built and verified with their checksums; the release notes say `No changes documented yet. This is a development build.`; and About, opened from the JAR in a desktop session with an isolated configuration, shows `0.4.0-SNAPSHOT` and `Development build`.
 
-No feature scope or release date for version 0.4.0 has been defined. New functionality requires an explicit request from the maintainer (section 12).
+At that time, no feature scope or release date for version 0.4.0 had been defined. The maintainer later requested work that is not hybrid (RF-18, section 11.28); any other functionality requires an explicit request (section 12).
+
+### 11.28. Post-0.3.0 iteration — Work that is not hybrid (stage 1 of 0.4.0)
+
+**Objective:** let people who work 100% on-site or 100% remote use the application, without a made-up cycle or reference date, and without losing the last hybrid cycle (RF-18).
+
+**Decisions:**
+
+- Two more values of `ScheduleType` rather than a separate setting: there is one schedule, one `Generate`, and one place that says what is active. `WorkSchedule.hybridCycleOf` gives the cycle there is to show, or none, to the calendars, the planner, and both exports.
+- Schema version 3, because 0.2.0 and 0.3.0 would refuse the new types as invalid data without saying that the file is newer. The last hybrid cycle uses its own prefix, so no version can take it for the active schedule.
+- The last hybrid cycle comes from the file at the moment of saving, not from the window, so a draft can never be kept as if it had been applied.
+- The schedule type, `Reset`, and `Generate` move to the column of the summary, not to another row above the calendar: at the minimum window size the monthly calendar has no height to give up. The two summary lines that do not apply make the room.
+
+**Tasks:**
+
+- [x] Domain: types, factories, classification, vacation measures, and search.
+- [x] Persistence: version 3, compatibility with versions 1 and 2, the last hybrid cycle, and scoped saves.
+- [x] Window: selector, transitions, configuration-only access to Work Schedule, startup, and `Reset`.
+- [x] Calendars, summary, search, legend, and both exports.
+- [x] English and Spanish texts, tooltips, and accessible descriptions.
+- [x] Automated tests (section 9.11) and documentation; `mvn clean verify` (1,511 tests, no failures, errors, or skips) and release notes regression checks (10 of 10), run locally.
+- [ ] Manual verification by the maintainer, with a disposable configuration: both types applied from a new installation and from a cycle, in both views; the planner, its search, and a restart; from one type to the other, and back to each hybrid type, with and without `Generate`; a failed save; both exports opened in other applications; both languages and themes at the minimum size, with the keyboard; and `Reset` followed by a restart.
 
 ## 12. Possible future enhancements (not committed)
 

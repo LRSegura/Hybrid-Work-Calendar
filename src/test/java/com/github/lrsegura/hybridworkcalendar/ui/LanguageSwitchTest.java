@@ -554,7 +554,7 @@ class LanguageSwitchTest {
         @Test
         @DisplayName("A configuration warning is shown in the language of the window, and again after a switch")
         void loadWarningFollowsLanguage() throws IOException {
-            writeConfig("schemaVersion=3\nlanguage=SPANISH\n");
+            writeConfig("schemaVersion=4\nlanguage=SPANISH\n");
             ConfigLoadResult loaded = store().load();
             // The language save runs when the test says so, after the warning has been read.
             ManualExecutor files = new ManualExecutor();
@@ -573,7 +573,7 @@ class LanguageSwitchTest {
                     () -> assertTrue(onEdt(window.panel::getStatusText).startsWith(
                             "Se aplicó el idioma, pero no se pudo guardar tu preferencia de idioma ("),
                             () -> onEdt(window.panel::getStatusText)),
-                    () -> assertEquals("schemaVersion=3\nlanguage=SPANISH\n", readConfig()));
+                    () -> assertEquals("schemaVersion=4\nlanguage=SPANISH\n", readConfig()));
         }
 
         @Test

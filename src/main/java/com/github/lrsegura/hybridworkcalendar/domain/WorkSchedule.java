@@ -7,8 +7,8 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.Objects;
 
 /**
- * Immutable hybrid work schedule, repeated indefinitely towards the past and the future. It is
- * one of two {@linkplain ScheduleType types}:
+ * Immutable work schedule, valid indefinitely towards the past and the future. It is one of four
+ * {@linkplain ScheduleType types}:
  *
  * <ul>
  *     <li>{@link ScheduleType#WEEKLY}: a block of on-site weeks followed by a block of remote
@@ -16,15 +16,18 @@ import java.util.Objects;
  *     <li>{@link ScheduleType#SINGLE_DAY_EVERY_FOUR_WEEKS}: one chosen working day of the
  *     reference week is on-site, every other date is remote, and the same weekday is on-site
  *     again every four weeks.</li>
+ *     <li>{@link ScheduleType#FULLY_ON_SITE} and {@link ScheduleType#FULLY_REMOTE}: every date has
+ *     the same work mode. They are {@linkplain #isHybrid() not hybrid}: there is no cycle, and so
+ *     no reference.</li>
  * </ul>
  *
  * <p>Calendar weeks run from Sunday to Saturday. The reference is the Sunday of the first
  * on-site week of a weekly cycle, or of the week that holds the on-site day. Deciding that
  * weekends carry no work color is a presentation concern.
  *
- * <p>Each type has its own parameters: the week counts are meaningful only for a weekly cycle and
- * the on-site day only for a single-day schedule. Their getters throw for the other type, so that
- * a consumer cannot mistake one type for the other.
+ * <p>Each type has its own parameters: the reference is meaningful only for the hybrid types, the
+ * week counts only for a weekly cycle and the on-site day only for a single-day schedule. Their
+ * getters throw for the other types, so that a consumer cannot mistake one type for another.
  */
 public final class WorkSchedule {
 
@@ -46,13 +49,17 @@ public final class WorkSchedule {
     /** Weeks between two on-site days of a single-day schedule: a fixed 28-day recurrence. */
     public static final int SINGLE_DAY_RECURRENCE_WEEKS = 4;
 
+    private static final WorkSchedule FULLY_ON_SITE = new WorkSchedule(ScheduleType.FULLY_ON_SITE);
+    private static final WorkSchedule FULLY_REMOTE = new WorkSchedule(ScheduleType.FULLY_REMOTE);
+
     private final ScheduleType type;
+    /** Hybrid types only; null for the others. */
     private final LocalDate referenceWeekStart;
-    /** Weekly cycle only; zero for a single-day schedule. */
+    /** Weekly cycle only; zero for the other types. */
     private final int remoteWeeks;
-    /** Weekly cycle only; zero for a single-day schedule. */
+    /** Weekly cycle only; zero for the other types. */
     private final int onSiteWeeks;
-    /** Single-day schedule only; null for a weekly cycle. */
+    /** Single-day schedule only; null for the other types. */
     private final DayOfWeek onSiteDay;
 
     /**
@@ -80,6 +87,15 @@ public final class WorkSchedule {
         this.onSiteDay = requireWorkingDay(onSiteDay);
     }
 
+    /** Creates a schedule without a cycle; only for the types that are not hybrid. */
+    private WorkSchedule(ScheduleType type) {
+        this.type = type;
+        this.referenceWeekStart = null;
+        this.remoteWeeks = 0;
+        this.onSiteWeeks = 0;
+        this.onSiteDay = null;
+    }
+
     /**
      * Creates a validated single-day schedule: the given weekday of the reference week is on-site,
      * the other working days of that week and the next three weeks are remote, and the cycle
@@ -93,6 +109,28 @@ public final class WorkSchedule {
      */
     public static WorkSchedule singleDayEveryFourWeeks(LocalDate referenceWeekStart, DayOfWeek onSiteDay) {
         return new WorkSchedule(referenceWeekStart, onSiteDay);
+    }
+
+    /** Returns the schedule in which every day is on-site. */
+    public static WorkSchedule fullyOnSite() {
+        return FULLY_ON_SITE;
+    }
+
+    /** Returns the schedule in which every day is remote. */
+    public static WorkSchedule fullyRemote() {
+        return FULLY_REMOTE;
+    }
+
+    /**
+     * Returns the hybrid cycle of an applied schedule: the schedule itself if it is hybrid, or
+     * null if there is no schedule or it is not hybrid. Whatever only makes sense with a cycle
+     * (work-mode colors, on-site and remote measures, workday events) takes its cycle from here,
+     * so that a schedule that is not hybrid is never treated as one.
+     *
+     * @param schedule the applied schedule, or null when there is none
+     */
+    public static WorkSchedule hybridCycleOf(WorkSchedule schedule) {
+        return schedule != null && schedule.isHybrid() ? schedule : null;
     }
 
     /**
@@ -110,18 +148,24 @@ public final class WorkSchedule {
     /**
      * Classifies a date. In a weekly cycle the date takes the mode of its week; in a single-day
      * schedule it is on-site only on the chosen weekday of a recurrence week, and remote
-     * otherwise, weekends included.
+     * otherwise, weekends included. In a schedule that is not hybrid every date has its mode.
      *
      * @param date any date, before or after the reference
      * @return the work mode of the date
      * @throws NullPointerException if {@code date} is null
      */
     public WorkMode getWorkMode(LocalDate date) {
-        long weeksFromReference = ChronoUnit.WEEKS.between(referenceWeekStart, weekStartOf(date));
+        Objects.requireNonNull(date, "Date must not be null.");
         return switch (type) {
-            case WEEKLY -> weeklyWorkMode(weeksFromReference);
-            case SINGLE_DAY_EVERY_FOUR_WEEKS -> singleDayWorkMode(weeksFromReference, date.getDayOfWeek());
+            case WEEKLY -> weeklyWorkMode(weeksFromReference(date));
+            case SINGLE_DAY_EVERY_FOUR_WEEKS -> singleDayWorkMode(weeksFromReference(date), date.getDayOfWeek());
+            case FULLY_ON_SITE -> WorkMode.ON_SITE;
+            case FULLY_REMOTE -> WorkMode.REMOTE;
         };
+    }
+
+    private long weeksFromReference(LocalDate date) {
+        return ChronoUnit.WEEKS.between(referenceWeekStart, weekStartOf(date));
     }
 
     private WorkMode weeklyWorkMode(long weeksFromReference) {
@@ -143,7 +187,20 @@ public final class WorkSchedule {
         return type;
     }
 
+    /** Whether this schedule is a hybrid cycle, with a reference week. */
+    public boolean isHybrid() {
+        return type.isHybrid();
+    }
+
+    /**
+     * Returns the Sunday of the reference week of a hybrid cycle.
+     *
+     * @throws IllegalStateException if this schedule is not hybrid
+     */
     public LocalDate getReferenceWeekStart() {
+        if (!isHybrid()) {
+            throw new IllegalStateException("A " + type + " schedule has no reference week.");
+        }
         return referenceWeekStart;
     }
 
@@ -198,7 +255,7 @@ public final class WorkSchedule {
                 && remoteWeeks == that.remoteWeeks
                 && onSiteWeeks == that.onSiteWeeks
                 && onSiteDay == that.onSiteDay
-                && referenceWeekStart.equals(that.referenceWeekStart);
+                && Objects.equals(referenceWeekStart, that.referenceWeekStart);
     }
 
     @Override
@@ -216,6 +273,7 @@ public final class WorkSchedule {
             case SINGLE_DAY_EVERY_FOUR_WEEKS -> "WorkSchedule[type=" + type
                     + ", referenceWeekStart=" + referenceWeekStart
                     + ", onSiteDay=" + onSiteDay + "]";
+            case FULLY_ON_SITE, FULLY_REMOTE -> "WorkSchedule[type=" + type + "]";
         };
     }
 

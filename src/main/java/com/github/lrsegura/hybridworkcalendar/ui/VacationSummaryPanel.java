@@ -29,7 +29,8 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 /**
  * The dates and statistics of the simulated vacation, beside the calendar, so that they take none
  * of its height. It shows either a valid result or what is missing or wrong, never both, always
- * from the current {@link PlannerState}.
+ * from the current {@link PlannerState}. The lines about on-site and remote days are left out while
+ * the active schedule is not hybrid (RF-18), which makes them not applicable rather than unknown.
  */
 final class VacationSummaryPanel extends JPanel {
 
@@ -43,6 +44,7 @@ final class VacationSummaryPanel extends JPanel {
     private final JPanel rowsPanel = new JPanel();
     private final Map<Metric, JLabel> captions = new EnumMap<>(Metric.class);
     private final Map<Metric, JLabel> values = new EnumMap<>(Metric.class);
+    private final Map<Metric, JPanel> rows = new EnumMap<>(Metric.class);
 
     private Messages messages;
     private PlannerState state;
@@ -78,6 +80,7 @@ final class VacationSummaryPanel extends JPanel {
             row.setBorder(CalendarStyle.padding(3, 0, 3, 0));
             row.add(caption, BorderLayout.CENTER);
             row.add(value, BorderLayout.LINE_END);
+            rows.put(metric, row);
             rowsPanel.add(row);
         }
 
@@ -112,6 +115,9 @@ final class VacationSummaryPanel extends JPanel {
                 : state.isDraftSaved() ? "planner.state.saved" : "planner.state.draft"));
         Optional<VacationResult> result = state.getDraftOutcome()
                 .filter(VacationResult.class::isInstance).map(VacationResult.class::cast);
+        boolean notHybrid = state.getSchedule() != null && !state.getSchedule().isHybrid();
+        rows.get(Metric.ON_SITE).setVisible(!notHybrid);
+        rows.get(Metric.REMOTE).setVisible(!notHybrid);
         rowsPanel.setVisible(result.isPresent());
         messageArea.setVisible(result.isEmpty());
         result.ifPresentOrElse(this::showResult, this::showProblem);
@@ -128,7 +134,8 @@ final class VacationSummaryPanel extends JPanel {
         show(Metric.CALENDAR_DAYS, Integer.toString(result.calendarDays()));
         show(Metric.DAYS_OFF, Integer.toString(result.continuousDaysOff()));
         show(Metric.HOLIDAYS, Integer.toString(result.weekdayHolidays()));
-        // Without a schedule these are unknown, which is not zero.
+        // Without a schedule these are unknown, which is not zero; the lines are hidden with one
+        // that is not hybrid.
         String unavailable = messages.text("planner.unavailable");
         show(Metric.ON_SITE, result.workModeDays().map(WorkModeDays::onSite).map(String::valueOf).orElse(unavailable));
         show(Metric.REMOTE, result.workModeDays().map(WorkModeDays::remote).map(String::valueOf).orElse(unavailable));
@@ -214,6 +221,10 @@ final class VacationSummaryPanel extends JPanel {
     /** The guidance or problem shown, or an empty text while a result is shown. */
     String getMessageText() {
         return messageArea.getText();
+    }
+
+    boolean isShown(Metric metric) {
+        return rowsPanel.isVisible() && rows.get(metric).isVisible();
     }
 
     /** The value of a line, or an empty text without a valid result. */

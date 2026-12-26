@@ -496,7 +496,7 @@ class AppearancePreferenceTest {
             executor.runAll();
             waitOnEdtUntil(() -> !panel.isBusy() && !panel.isThemeSavePending(), "both saves finish");
             assertAll(
-                    () -> assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
+                    () -> assertEquals("schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
                             + "referenceWeekStart=2026-12-13\ntheme=DARK\nlanguage=ENGLISH\n", readConfig()),
                     () -> assertEquals("Calendar generated and saved.", onEdt(panel::getStatusText)),
                     () -> assertEquals(ThemePreference.DARK, onEdt(panel::getExpectedSavedTheme)));
@@ -533,7 +533,7 @@ class AppearancePreferenceTest {
             executor.runAll();
             waitOnEdtUntil(() -> !panel.isBusy() && !panel.isThemeSavePending(), "both saves finish");
             assertAll(
-                    () -> assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
+                    () -> assertEquals("schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
                             + "referenceWeekStart=\ntheme=DARK\n", readConfig()),
                     () -> assertEquals(Optional.of(ApplicationTheme.DARK), activeTheme(), "Reset does not change the theme"),
                     () -> assertNull(onEdt(panel::getActiveSchedule)));
@@ -549,7 +549,7 @@ class AppearancePreferenceTest {
             executor.runAll();
             waitOnEdtUntil(() -> !panel.isBusy(), "Generate finishes");
             // Generate also migrates the version 1 file to version 2.
-            assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=2\nonSiteWeeks=2\n"
+            assertEquals("schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=2\nonSiteWeeks=2\n"
                     + "referenceWeekStart=2026-12-13\ntheme=LIGHT\n", readConfig());
 
             choose(panel, ApplicationTheme.LIGHT);

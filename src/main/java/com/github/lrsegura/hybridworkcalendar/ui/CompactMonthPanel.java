@@ -122,7 +122,8 @@ final class CompactMonthPanel extends JPanel {
      *
      * @param calendarMonth the month to show; it must be the month of the year of this panel
      * @param today         the current system date, outlined when it belongs to this month
-     * @param schedule      the active schedule, or null when no cycle is active
+     * @param schedule      the active schedule, or null when there is none; only a hybrid one colors
+     *                      the dates
      */
     void showMonth(CalendarMonth calendarMonth, LocalDate today, WorkSchedule schedule) {
         Objects.requireNonNull(calendarMonth, "Month must not be null.");
@@ -136,7 +137,8 @@ final class CompactMonthPanel extends JPanel {
             LocalDate date = dates.get(index);
             CompactDayCell cell = cells.get(index);
             if (calendarMonth.isInMonth(date)) {
-                cell.showDate(date, date.equals(today), workModeOf(date, schedule));
+                cell.showDate(date, date.equals(today), workModeOf(date, WorkSchedule.hybridCycleOf(schedule)),
+                        schedule == null);
             } else {
                 // The adjacent month shows this date in its own panel.
                 cell.showPlaceholder();
@@ -160,12 +162,12 @@ final class CompactMonthPanel extends JPanel {
         return cells.get(Math.toIntExact(ChronoUnit.DAYS.between(calendarMonth.getFirstVisibleDay(), date)));
     }
 
-    private static WorkMode workModeOf(LocalDate date, WorkSchedule schedule) {
+    private static WorkMode workModeOf(LocalDate date, WorkSchedule cycle) {
         // The domain classifies every date, weekends included; weekends simply carry no work color.
-        if (schedule == null || CalendarMonth.isWeekend(date)) {
+        if (cycle == null || CalendarMonth.isWeekend(date)) {
             return null;
         }
-        return schedule.getWorkMode(date);
+        return cycle.getWorkMode(date);
     }
 
     /** Takes the colors, icon and outlines of the installed theme, keeping what is shown. */

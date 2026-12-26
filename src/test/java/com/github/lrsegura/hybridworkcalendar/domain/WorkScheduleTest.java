@@ -3,13 +3,18 @@ package com.github.lrsegura.hybridworkcalendar.domain;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
+import java.util.Arrays;
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -560,6 +565,67 @@ class WorkScheduleTest {
                     () -> WorkSchedule.singleDayEveryFourWeeks(EXAMPLE_REFERENCE, dayOfWeek));
             assertEquals("On-site day must be a working day from Monday to Friday, but was " + dayOfWeek + ".",
                     exception.getMessage());
+        }
+    }
+
+    @Nested
+    @DisplayName("RF-18 schedules that are not hybrid")
+    class NotHybrid {
+
+        private static final WorkSchedule ON_SITE = WorkSchedule.fullyOnSite();
+        private static final WorkSchedule REMOTE = WorkSchedule.fullyRemote();
+
+        @ParameterizedTest(name = "{0} has the only work mode")
+        @ValueSource(strings = {"0001-01-01", "1999-12-31", "2024-02-29", "2026-12-13", "2027-01-16", "9999-12-31"})
+        void everyDate(LocalDate date) {
+            assertAll(
+                    () -> assertEquals(WorkMode.ON_SITE, ON_SITE.getWorkMode(date)),
+                    () -> assertEquals(WorkMode.REMOTE, REMOTE.getWorkMode(date)));
+        }
+
+        @Test
+        @DisplayName("They have a type and nothing else: every other getter and a null date are refused")
+        void guards() {
+            for (WorkSchedule schedule : new WorkSchedule[] {ON_SITE, REMOTE}) {
+                assertAll(
+                        () -> assertThrows(IllegalStateException.class, schedule::getReferenceWeekStart),
+                        () -> assertThrows(IllegalStateException.class, schedule::getRemoteWeeks),
+                        () -> assertThrows(IllegalStateException.class, schedule::getOnSiteWeeks),
+                        () -> assertThrows(IllegalStateException.class, schedule::getOnSiteDay),
+                        () -> assertThrows(IllegalStateException.class, schedule::getReferenceOnSiteDate),
+                        () -> assertThrows(NullPointerException.class, () -> schedule.getWorkMode(null)));
+            }
+            assertAll(
+                    () -> assertEquals(ScheduleType.FULLY_ON_SITE, ON_SITE.getType()),
+                    () -> assertEquals(ScheduleType.FULLY_REMOTE, REMOTE.getType()));
+        }
+
+        @Test
+        @DisplayName("Equality, hash code and text work without a reference")
+        void valueSemantics() {
+            assertAll(
+                    () -> assertEquals(ON_SITE, WorkSchedule.fullyOnSite()),
+                    () -> assertEquals(ON_SITE.hashCode(), WorkSchedule.fullyOnSite().hashCode()),
+                    () -> assertNotEquals(ON_SITE, REMOTE),
+                    () -> assertNotEquals(ON_SITE, THREE_BY_ONE),
+                    () -> assertNotEquals(THREE_BY_ONE, ON_SITE),
+                    () -> assertEquals("WorkSchedule[type=FULLY_REMOTE]", REMOTE.toString()));
+        }
+
+        @Test
+        @DisplayName("Only the first two types are hybrid cycles; the others, and no schedule, give no cycle")
+        void hybrid() {
+            WorkSchedule singleDay = WorkSchedule.singleDayEveryFourWeeks(REFERENCE, DayOfWeek.MONDAY);
+            assertAll(
+                    () -> assertEquals(List.of("WEEKLY", "SINGLE_DAY_EVERY_FOUR_WEEKS", "FULLY_ON_SITE", "FULLY_REMOTE"),
+                            Arrays.stream(ScheduleType.values()).map(Enum::name).toList(), "the names are saved"),
+                    () -> assertTrue(THREE_BY_ONE.isHybrid() && singleDay.isHybrid()),
+                    () -> assertFalse(ON_SITE.isHybrid() || REMOTE.isHybrid()),
+                    () -> assertSame(THREE_BY_ONE, WorkSchedule.hybridCycleOf(THREE_BY_ONE)),
+                    () -> assertSame(singleDay, WorkSchedule.hybridCycleOf(singleDay)),
+                    () -> assertNull(WorkSchedule.hybridCycleOf(ON_SITE)),
+                    () -> assertNull(WorkSchedule.hybridCycleOf(REMOTE)),
+                    () -> assertNull(WorkSchedule.hybridCycleOf(null)));
         }
     }
 }

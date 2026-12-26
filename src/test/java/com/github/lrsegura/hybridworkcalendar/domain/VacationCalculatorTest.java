@@ -197,4 +197,22 @@ class VacationCalculatorTest {
                 () -> assertEquals(Problem.OUTSIDE_SUPPORTED_DATES, problem(LocalDate.of(1, 1, 1), 1, holidays())),
                 () -> assertEquals(LocalDate.of(1, 1, 2), result("0001-01-02", 1, holidays(), null).restStart()));
     }
+
+    @Test
+    @DisplayName("RF-18 without a hybrid cycle the dates are the same, and there are no measures by work mode")
+    void notHybrid() {
+        VacationResult weekly = result("2027-01-11", 10, holidays("2027-01-21"), WEEKLY_3X1);
+        for (WorkSchedule schedule : new WorkSchedule[] {WorkSchedule.fullyOnSite(), WorkSchedule.fullyRemote()}) {
+            VacationResult result = result("2027-01-11", 10, holidays("2027-01-21"), schedule);
+            assertAll(
+                    () -> assertEquals(LocalDate.of(2027, 1, 25), result.end()),
+                    () -> assertEquals(LocalDate.of(2027, 1, 26), result.returnToWork()),
+                    () -> assertEquals(15, result.calendarDays()),
+                    () -> assertEquals(17, result.continuousDaysOff()),
+                    () -> assertEquals(1, result.weekdayHolidays()),
+                    () -> assertEquals(weekly.chargedDates(), result.chargedDates()),
+                    () -> assertEquals(Optional.empty(), result.workModeDays()),
+                    () -> assertEquals(result("2027-01-11", 10, holidays("2027-01-21"), null), result));
+        }
+    }
 }

@@ -130,6 +130,14 @@ public final class CalendarExportRequest {
         return Optional.ofNullable(schedule);
     }
 
+    /**
+     * The hybrid cycle whose work modes the export shows, or empty without an active schedule or
+     * with one that is not hybrid (RF-18): one work mode every day is not content to export.
+     */
+    public Optional<WorkSchedule> getHybridCycle() {
+        return Optional.ofNullable(WorkSchedule.hybridCycleOf(schedule));
+    }
+
     public CalendarOverlay getOverlay() {
         return overlay;
     }
@@ -145,9 +153,9 @@ public final class CalendarExportRequest {
                 && !vacation.restEnd().isBefore(getFirstDate())).isPresent();
     }
 
-    /** False for a completely neutral calendar: no schedule, and no holiday or vacation in the period. */
+    /** False for a completely neutral calendar: no hybrid cycle, and no holiday or vacation in the period. */
     public boolean hasContent() {
-        return schedule != null || showsVacation() || overlay.holidays().getHolidays().stream()
+        return getHybridCycle().isPresent() || showsVacation() || overlay.holidays().getHolidays().stream()
                 .anyMatch(holiday -> !holiday.date().isBefore(getFirstDate()) && !holiday.date().isAfter(getLastDate()));
     }
 

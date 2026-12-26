@@ -58,7 +58,7 @@ class MainPanelPersistenceTest {
     private static final LocalDate WEEK_OF_DECEMBER_13 = LocalDate.of(2026, 12, 13);
     private static final LocalDate WEEK_OF_DECEMBER_6 = LocalDate.of(2026, 12, 6);
     private static final String NO_CYCLE_CONTENT =
-            "schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\ntheme=LIGHT\n";
+            "schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\ntheme=LIGHT\n";
 
     @TempDir
     Path temporaryDirectory;
@@ -176,7 +176,7 @@ class MainPanelPersistenceTest {
         MainPanel first = start();
         generateSingleDay(first, WEEK_OF_DECEMBER_13, DayOfWeek.WEDNESDAY);
 
-        assertEquals("schemaVersion=2\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\nreferenceWeekStart=2026-12-13\n"
+        assertEquals("schemaVersion=3\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\nreferenceWeekStart=2026-12-13\n"
                 + "onSiteDay=WEDNESDAY\ntheme=LIGHT\nlanguage=ENGLISH\n", Files.readString(configFile()));
 
         MainPanel second = start();
@@ -193,12 +193,12 @@ class MainPanelPersistenceTest {
         writeConfig("schemaVersion=1\nremoteWeeks=2\nonSiteWeeks=2\nreferenceWeekStart=2026-12-13\ntheme=DARK\n");
         MainPanel panel = start();
         generateSingleDay(panel, WEEK_OF_DECEMBER_6, DayOfWeek.FRIDAY);
-        assertEquals("schemaVersion=2\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\nreferenceWeekStart=2026-12-06\n"
+        assertEquals("schemaVersion=3\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\nreferenceWeekStart=2026-12-06\n"
                 + "onSiteDay=FRIDAY\ntheme=DARK\n", Files.readString(configFile()));
 
         onEdt(() -> panel.getScheduleTypeComboBox().setSelectedItem(ScheduleType.WEEKLY));
         generate(panel);
-        assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=2\nonSiteWeeks=2\n"
+        assertEquals("schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=2\nonSiteWeeks=2\n"
                 + "referenceWeekStart=2026-12-06\ntheme=DARK\n", Files.readString(configFile()));
     }
 
@@ -286,7 +286,7 @@ class MainPanelPersistenceTest {
         setSpinners(first, 2, 2);
         generate(first);
 
-        assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=2\nonSiteWeeks=2\n"
+        assertEquals("schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=2\nonSiteWeeks=2\n"
                 + "referenceWeekStart=2026-12-13\ntheme=LIGHT\nlanguage=ENGLISH\n", Files.readString(configFile()));
 
         MainPanel second = start();
@@ -317,18 +317,18 @@ class MainPanelPersistenceTest {
         // An explicit Generate may replace the invalid file.
         selectWeek(panel, WEEK_OF_DECEMBER_13);
         generate(panel);
-        assertEquals("schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
+        assertEquals("schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
                 + "referenceWeekStart=2026-12-13\ntheme=LIGHT\n", Files.readString(configFile()));
     }
 
     @Test
     @DisplayName("T28 an unknown schema version is reported and the file is kept")
     void unknownSchemaVersionIsKept() throws IOException {
-        String content = "schemaVersion=3\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=2026-12-13\n";
+        String content = "schemaVersion=4\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=2026-12-13\n";
         writeConfig(content);
         MainPanel panel = start();
         assertAll(
-                () -> assertTrue(onEdt(panel::getStatusText).contains("unknown schemaVersion '3'")),
+                () -> assertTrue(onEdt(panel::getStatusText).contains("unknown schemaVersion '4'")),
                 () -> assertNull(onEdt(panel::getActiveSchedule)),
                 () -> assertEquals(content, Files.readString(configFile())));
     }
