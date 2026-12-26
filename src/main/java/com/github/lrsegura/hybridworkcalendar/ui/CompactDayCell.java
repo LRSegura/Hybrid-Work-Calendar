@@ -1,10 +1,15 @@
 package com.github.lrsegura.hybridworkcalendar.ui;
 
 import java.awt.Color;
+import java.awt.BasicStroke;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.Insets;
+import java.awt.RenderingHints;
+import java.awt.geom.RoundRectangle2D;
 import java.time.LocalDate;
 import java.util.Objects;
 
@@ -15,6 +20,7 @@ import javax.swing.border.Border;
 import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.ui.FlatLineBorder;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay.DayStatus;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
@@ -26,8 +32,10 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
  *
  * <p>The full description of a date (its work mode, or that it is a non-working day or that no
  * cycle is active) is its tooltip and accessible name; the cell itself only shows the number, so
- * the year is not filled with repeated mode labels. Cells are not focusable and react to nothing:
- * the annual view has no day or week selection.
+ * the year is not filled with repeated mode labels. The marks of a holiday, a vacation day or a day
+ * off are small, and named in the description too. Cells are not focusable: in the vacation planner
+ * {@link AnnualCalendarPanel} handles the pointer and the keyboard for all of them, and tells each
+ * which {@link Highlight} to show.
  */
 final class CompactDayCell extends JLabel {
 
@@ -53,7 +61,15 @@ final class CompactDayCell extends JLabel {
     private LocalDate date;
     private boolean today;
     private WorkMode workMode;
+    private DayStatus status = DayStatus.NONE;
+    private Highlight highlight = Highlight.NONE;
     private Messages messages = Messages.english();
+
+    /** How the planner's interaction shows on a cell. */
+    record Highlight(boolean hovered, boolean selected, boolean focused) {
+
+        static final Highlight NONE = new Highlight(false, false, false);
+    }
 
     CompactDayCell() {
         super("", SwingConstants.CENTER);
@@ -85,6 +101,22 @@ final class CompactDayCell extends JLabel {
         applyThemeColors();
     }
 
+    /** Marks the date as a holiday, vacation day or day off, or as none of them. */
+    void showStatus(DayStatus status) {
+        this.status = Objects.requireNonNull(status, "Status must not be null.");
+        if (date != null) {
+            applyDescription();
+        }
+        repaint();
+    }
+
+    void setHighlight(Highlight highlight) {
+        if (!highlight.equals(this.highlight)) {
+            this.highlight = highlight;
+            repaint();
+        }
+    }
+
     /** Shows the description of the date in another language, keeping the date and its work mode. */
     void applyLanguage(Messages messages) {
         this.messages = Objects.requireNonNull(messages, "Messages must not be null.");
@@ -94,7 +126,7 @@ final class CompactDayCell extends JLabel {
     }
 
     private void applyDescription() {
-        String description = DayCell.describe(date, workMode, today, messages.text("cycle.none"), messages);
+        String description = DayCell.describe(date, workMode, today, messages.text("cycle.none"), status, messages);
         setToolTipText(description);
         getAccessibleContext().setAccessibleName(description);
     }
@@ -104,6 +136,8 @@ final class CompactDayCell extends JLabel {
         date = null;
         today = false;
         workMode = null;
+        status = DayStatus.NONE;
+        highlight = Highlight.NONE;
         setText("");
         putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_COMPACT_DAY_NUMBER);
         setToolTipText(null);
@@ -165,6 +199,66 @@ final class CompactDayCell extends JLabel {
         }
     }
 
+    @Override
+    protected void paintComponent(Graphics graphics) {
+        super.paintComponent(graphics);
+        if (date == null) {
+            return;
+        }
+        Graphics2D marks = (Graphics2D) graphics.create();
+        try {
+            // Below the digits and in a corner: beside them there is no room.
+            float inset = CalendarStyle.scale(1f);
+            float height = CalendarStyle.scale(3f);
+            PlanMarks.paintStrip(marks, status.vacation(), inset, getHeight() - inset - height, getWidth() - 2 * inset,
+                    height);
+            if (status.holiday().isPresent()) {
+                float size = CalendarStyle.scale(6f);
+                PlanMarks.paintHoliday(marks, getWidth() - size, 0f, size);
+            }
+        } finally {
+            marks.dispose();
+        }
+    }
+
+    /** The hover, the chosen start and the focus go over the outline of the cell, as in the monthly view. */
+    @Override
+    protected void paintBorder(Graphics graphics) {
+        super.paintBorder(graphics);
+        if (highlight == null || highlight.equals(Highlight.NONE)) {
+            return;
+        }
+        Graphics2D overlay = (Graphics2D) graphics.create();
+        try {
+            overlay.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            overlay.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+            float arc = CalendarStyle.scale((float) CalendarStyle.size(CalendarStyle.COMPACT_CELL_ARC));
+            if (highlight.hovered()) {
+                overlay.setColor(CalendarStyle.color(CalendarStyle.WEEK_HOVER_FILL));
+                overlay.fill(outline(0f, arc));
+            }
+            if (highlight.selected()) {
+                float width = CalendarStyle.scale(2f);
+                overlay.setColor(CalendarStyle.color(CalendarStyle.WEEK_SELECTION_OUTLINE));
+                overlay.setStroke(new BasicStroke(width));
+                overlay.draw(outline(width / 2f, arc));
+            }
+            if (highlight.focused()) {
+                float dash = CalendarStyle.scale(2f);
+                overlay.setColor(CalendarStyle.color(CalendarStyle.WEEK_FOCUS_OUTLINE));
+                overlay.setStroke(new BasicStroke(CalendarStyle.scale(1f), BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER,
+                        10f, new float[] {dash, dash}, 0f));
+                overlay.draw(outline(CalendarStyle.scale(2f) + 0.5f, 0f));
+            }
+        } finally {
+            overlay.dispose();
+        }
+    }
+
+    private RoundRectangle2D outline(float inset, float arc) {
+        return new RoundRectangle2D.Float(inset, inset, getWidth() - 2 * inset, getHeight() - 2 * inset, arc, arc);
+    }
+
     /**
      * As large as the widest bold number, whatever this cell shows, so that every slot of every
      * month has the same size and a placeholder takes as much room as a date.
@@ -189,6 +283,14 @@ final class CompactDayCell extends JLabel {
     /** The date shown, or null for a placeholder. */
     LocalDate getDate() {
         return date;
+    }
+
+    DayStatus getStatus() {
+        return status;
+    }
+
+    Highlight getHighlight() {
+        return highlight;
     }
 
     boolean isPlaceholder() {

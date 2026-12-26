@@ -22,6 +22,9 @@ final class PdfStyle {
     static final Rgb REMOTE = new Rgb(0xDDF2E4);
     static final Rgb ON_SITE = new Rgb(0xFFE7C2);
     static final Rgb NON_WORKING = new Rgb(0xEDF0F3);
+    /** The marks of vacation days and days off, and of holidays (RF-17), as in the Light theme. */
+    static final Rgb VACATION = new Rgb(0x7C3AED);
+    static final Rgb HOLIDAY = new Rgb(0x0F766E);
     static final Rgb CELL_BORDER = new Rgb(0xC9D1DB);
     static final Rgb BLANK = new Rgb(0xFFFFFF);
     static final float BORDER_WIDTH = 0.6f;
@@ -41,6 +44,9 @@ final class PdfStyle {
     static final float MONTH_CELL_GAP = 3;
     static final float MONTH_CELL_PADDING = 7;
 
+    static final float MONTH_STRIP_WIDTH = 3.5f;
+    static final float MONTH_HOLIDAY_SIZE = 7;
+
     // Annual document.
     static final float YEAR_TITLE_SIZE = 20;
     static final float YEAR_DESCRIPTION_SIZE = 9.5f;
@@ -48,6 +54,8 @@ final class PdfStyle {
     static final float YEAR_WEEKDAY_SIZE = 8;
     static final float YEAR_DAY_NUMBER_SIZE = 9.5f;
     static final float YEAR_MODE_MARK_SIZE = 8;
+    static final float YEAR_STRIP_HEIGHT = 2.2f;
+    static final float YEAR_HOLIDAY_SIZE = 4.5f;
     static final float YEAR_CELL_GAP = 1.5f;
     static final float YEAR_CELL_PADDING = 2.5f;
     static final float YEAR_MONTH_HORIZONTAL_GAP = 16;

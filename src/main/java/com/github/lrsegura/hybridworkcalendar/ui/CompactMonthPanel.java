@@ -6,6 +6,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.Month;
 import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -19,6 +20,7 @@ import javax.swing.UIManager;
 
 import com.formdev.flatlaf.FlatClientProperties;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
@@ -142,6 +144,20 @@ final class CompactMonthPanel extends JPanel {
         }
 
         applyTexts();
+    }
+
+    /** Marks the holidays and the vacation on the dates shown. */
+    void showOverlay(CalendarOverlay overlay) {
+        for (CompactDayCell cell : cells) {
+            if (!cell.isPlaceholder()) {
+                cell.showStatus(overlay.statusOf(cell.getDate()));
+            }
+        }
+    }
+
+    /** The cell of a date of the month shown. */
+    CompactDayCell cellOf(LocalDate date) {
+        return cells.get(Math.toIntExact(ChronoUnit.DAYS.between(calendarMonth.getFirstVisibleDay(), date)));
     }
 
     private static WorkMode workModeOf(LocalDate date, WorkSchedule schedule) {

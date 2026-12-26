@@ -23,10 +23,13 @@ import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
  * @param language        the language the file holds; a file without {@code language} holds
  *                        {@link ApplicationLanguage#ENGLISH}. Empty as for the theme
  * @param languageWarning explanation of an invalid {@code language} value; the cycle and theme are not affected
+ * @param planner         the holidays and the saved vacation plan; empty when the file could not be read or has an
+ *                        unknown schema
  */
 public record ConfigLoadResult(Status status, Optional<WorkSchedule> schedule, Optional<LocalizedMessage> warning,
         Optional<ThemePreference> theme, Optional<LocalizedMessage> themeWarning,
-        Optional<ApplicationLanguage> language, Optional<LocalizedMessage> languageWarning) {
+        Optional<ApplicationLanguage> language, Optional<LocalizedMessage> languageWarning,
+        StoredPlanner planner) {
 
     /** What the configuration file contained. */
     public enum Status {
@@ -50,6 +53,7 @@ public record ConfigLoadResult(Status status, Optional<WorkSchedule> schedule, O
         Objects.requireNonNull(themeWarning, "Theme warning must not be null.");
         Objects.requireNonNull(language, "Language must not be null.");
         Objects.requireNonNull(languageWarning, "Language warning must not be null.");
+        Objects.requireNonNull(planner, "Planner must not be null.");
         if (schedule.isPresent() != (status == Status.RESTORED)) {
             throw new IllegalArgumentException("Only a RESTORED result carries a schedule.");
         }
@@ -66,6 +70,21 @@ public record ConfigLoadResult(Status status, Optional<WorkSchedule> schedule, O
                 || language.isPresent() || languageWarning.isPresent())) {
             throw new IllegalArgumentException("An unavailable file holds no preferences.");
         }
+        if (status == Status.UNAVAILABLE && !planner.equals(StoredPlanner.EMPTY)) {
+            throw new IllegalArgumentException("An unavailable file holds no holidays and no plan.");
+        }
+    }
+
+    /** A result without holidays or a saved vacation plan. */
+    public ConfigLoadResult(Status status, Optional<WorkSchedule> schedule, Optional<LocalizedMessage> warning,
+            Optional<ThemePreference> theme, Optional<LocalizedMessage> themeWarning,
+            Optional<ApplicationLanguage> language, Optional<LocalizedMessage> languageWarning) {
+        this(status, schedule, warning, theme, themeWarning, language, languageWarning, StoredPlanner.EMPTY);
+    }
+
+    /** The same result with the holidays and the vacation plan read from the file. */
+    ConfigLoadResult withPlanner(StoredPlanner planner) {
+        return new ConfigLoadResult(status, schedule, warning, theme, themeWarning, language, languageWarning, planner);
     }
 
     /** Returns the theme to start with: the saved one, or {@link ThemePreference#DEFAULT}. */

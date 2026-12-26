@@ -93,7 +93,7 @@ class MainPanelICalendarExportTest {
                     panel::showExportSucceeded, panel::showExportFailed);
             ICalendarExportAction action = new ICalendarExportAction(panel::exportSnapshot, dialogs, exporter::export,
                     executor, guard, panel::showExportSucceeded, panel::showExportFailed);
-            panel.setActiveScheduleListener(guard::refresh);
+            panel.setExportableListener(guard::refresh);
             return new Window(panel, action, pdf);
         });
     }

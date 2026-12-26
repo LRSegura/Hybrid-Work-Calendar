@@ -1,0 +1,223 @@
+package com.github.lrsegura.hybridworkcalendar.ui;
+
+import java.awt.BorderLayout;
+import java.awt.Dimension;
+import java.awt.FontMetrics;
+import java.time.LocalDate;
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.Optional;
+
+import javax.swing.BorderFactory;
+import javax.swing.BoxLayout;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import javax.swing.UIManager;
+import javax.swing.text.DefaultCaret;
+
+import com.formdev.flatlaf.FlatClientProperties;
+import com.github.lrsegura.hybridworkcalendar.domain.VacationOutcome;
+import com.github.lrsegura.hybridworkcalendar.domain.VacationRequest;
+import com.github.lrsegura.hybridworkcalendar.domain.VacationResult;
+import com.github.lrsegura.hybridworkcalendar.domain.VacationResult.WorkModeDays;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
+import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedValue;
+import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
+
+/**
+ * The dates and statistics of the simulated vacation, beside the calendar, so that they take none
+ * of its height. It shows either a valid result or what is missing or wrong, never both, always
+ * from the current {@link PlannerState}.
+ */
+final class VacationSummaryPanel extends JPanel {
+
+    /** The lines of a result, in the order they are shown. */
+    enum Metric {
+        START, END, RETURN, USED, CALENDAR_DAYS, DAYS_OFF, HOLIDAYS, ON_SITE, REMOTE
+    }
+
+    private final JLabel stateLabel = new JLabel();
+    private final JTextArea messageArea = new JTextArea();
+    private final JPanel rowsPanel = new JPanel();
+    private final Map<Metric, JLabel> captions = new EnumMap<>(Metric.class);
+    private final Map<Metric, JLabel> values = new EnumMap<>(Metric.class);
+
+    private Messages messages;
+    private PlannerState state;
+    private boolean messageIsError;
+
+    VacationSummaryPanel(PlannerState state, Messages messages) {
+        super(new BorderLayout());
+        this.state = state;
+        this.messages = messages;
+        setBorder(CalendarStyle.padding(0, 4, 6, 11));
+
+        stateLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HEADING);
+        stateLabel.setBorder(CalendarStyle.padding(0, 0, 6, 0));
+        messageArea.setEditable(false);
+        messageArea.setFocusable(false);
+        messageArea.setOpaque(false);
+        messageArea.setLineWrap(true);
+        messageArea.setWrapStyleWord(true);
+        messageArea.setBorder(BorderFactory.createEmptyBorder());
+        // The default caret would scroll the summary whenever the message changes.
+        ((DefaultCaret) messageArea.getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
+        rowsPanel.setOpaque(false);
+        rowsPanel.setLayout(new BoxLayout(rowsPanel, BoxLayout.PAGE_AXIS));
+        for (Metric metric : Metric.values()) {
+            JLabel caption = new JLabel();
+            caption.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HINT);
+            JLabel value = new JLabel();
+            value.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HEADING);
+            captions.put(metric, caption);
+            values.put(metric, value);
+            JPanel row = new JPanel(new BorderLayout(CalendarStyle.scale(8), 0));
+            row.setOpaque(false);
+            row.setBorder(CalendarStyle.padding(3, 0, 3, 0));
+            row.add(caption, BorderLayout.CENTER);
+            row.add(value, BorderLayout.LINE_END);
+            rowsPanel.add(row);
+        }
+
+        JPanel content = new JPanel(new BorderLayout());
+        content.setOpaque(false);
+        content.add(stateLabel, BorderLayout.NORTH);
+        JPanel body = new JPanel(new BorderLayout());
+        body.setOpaque(false);
+        body.add(messageArea, BorderLayout.NORTH);
+        body.add(rowsPanel, BorderLayout.CENTER);
+        JPanel top = new JPanel(new BorderLayout());
+        top.setOpaque(false);
+        top.add(body, BorderLayout.NORTH);
+        content.add(top, BorderLayout.CENTER);
+
+        JScrollPane scrollPane = new JScrollPane(content, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scrollPane.setBorder(BorderFactory.createEmptyBorder());
+        scrollPane.setOpaque(false);
+        scrollPane.getViewport().setOpaque(false);
+        JPanel section = new JPanel(new BorderLayout());
+        section.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_SECTION);
+        section.add(scrollPane, BorderLayout.CENTER);
+        add(section, BorderLayout.CENTER);
+        refreshTheme();
+        applyLanguage(messages);
+    }
+
+    /** Shows the current state. */
+    void refresh() {
+        stateLabel.setText(messages.text(state.getDraftRequest().isEmpty() ? "planner.state.none"
+                : state.isDraftSaved() ? "planner.state.saved" : "planner.state.draft"));
+        Optional<VacationResult> result = state.getDraftOutcome()
+                .filter(VacationResult.class::isInstance).map(VacationResult.class::cast);
+        rowsPanel.setVisible(result.isPresent());
+        messageArea.setVisible(result.isEmpty());
+        result.ifPresentOrElse(this::showResult, this::showProblem);
+        revalidate();
+        repaint();
+    }
+
+    private void showResult(VacationResult result) {
+        messageArea.setText("");
+        show(Metric.START, messages.compactDate(result.start()));
+        show(Metric.END, messages.compactDate(result.end()));
+        show(Metric.RETURN, messages.compactDate(result.returnToWork()));
+        show(Metric.USED, Integer.toString(result.chargedDates().size()));
+        show(Metric.CALENDAR_DAYS, Integer.toString(result.calendarDays()));
+        show(Metric.DAYS_OFF, Integer.toString(result.continuousDaysOff()));
+        show(Metric.HOLIDAYS, Integer.toString(result.weekdayHolidays()));
+        // Without a schedule these are unknown, which is not zero.
+        String unavailable = messages.text("planner.unavailable");
+        show(Metric.ON_SITE, result.workModeDays().map(WorkModeDays::onSite).map(String::valueOf).orElse(unavailable));
+        show(Metric.REMOTE, result.workModeDays().map(WorkModeDays::remote).map(String::valueOf).orElse(unavailable));
+        String restDates = messages.format("planner.metric.DAYS_OFF.dates", messages.compactDate(result.restStart()),
+                messages.compactDate(result.restEnd()));
+        values.get(Metric.DAYS_OFF).setToolTipText(restDates);
+        values.get(Metric.DAYS_OFF).getAccessibleContext().setAccessibleDescription(restDates);
+    }
+
+    private void show(Metric metric, String value) {
+        values.get(metric).setText(value);
+    }
+
+    private void showProblem() {
+        values.values().forEach(value -> value.setText(""));
+        LocalizedMessage problem = problemOf(state);
+        messageIsError = problem != null;
+        messageArea.setText(messages.render(problem != null ? problem : LocalizedMessage.of("planner.guide.start")));
+        applyMessageColor();
+    }
+
+    /** What is wrong with the simulation, or null if it only lacks a start or is valid. */
+    static LocalizedMessage problemOf(PlannerState state) {
+        if (state.getDraftDays() == null) {
+            return LocalizedMessage.of("planner.invalid.days", VacationRequest.MIN_DAYS, VacationRequest.MAX_DAYS);
+        }
+        return state.getDraftOutcome().map(VacationSummaryPanel::problemOf).orElse(null);
+    }
+
+    /** Why a request has no result, or null if it has one. */
+    static LocalizedMessage problemOf(VacationOutcome outcome) {
+        return outcome instanceof VacationOutcome.Invalid invalid
+                ? LocalizedMessage.of("planner.invalid." + invalid.problem().name(),
+                        LocalizedValue.mediumDateInSentence(invalid.request().start()))
+                : null;
+    }
+
+    void applyLanguage(Messages messages) {
+        this.messages = messages;
+        for (Metric metric : Metric.values()) {
+            String key = "planner.metric." + metric.name();
+            JLabel caption = captions.get(metric);
+            caption.setText(messages.text(key));
+            caption.setToolTipText(messages.text(key + ".tooltip"));
+            caption.setLabelFor(values.get(metric));
+        }
+        refresh();
+    }
+
+    void refreshTheme() {
+        messageArea.setFont(UIManager.getFont("Label.font"));
+        applyMessageColor();
+    }
+
+    private void applyMessageColor() {
+        messageArea.setForeground(CalendarStyle.color(
+                messageIsError ? CalendarStyle.STATUS_ERROR_TEXT : CalendarStyle.STATUS_INFO_TEXT));
+    }
+
+    /** A width that fits every line with a value, so the calendar keeps its width while planning. */
+    @Override
+    public Dimension getPreferredSize() {
+        Dimension size = super.getPreferredSize();
+        int width = 0;
+        for (Metric metric : Metric.values()) {
+            JLabel value = values.get(metric);
+            FontMetrics metrics = value.getFontMetrics(value.getFont());
+            String widest = switch (metric) {
+                case START, END, RETURN -> messages.compactDate(LocalDate.of(2026, 9, 30));
+                case ON_SITE, REMOTE -> messages.text("planner.unavailable");
+                default -> "9999";
+            };
+            width = Math.max(width, captions.get(metric).getPreferredSize().width + metrics.stringWidth(widest));
+        }
+        size.width = width + CalendarStyle.scale(8 + 34 + 15 + 6);
+        return size;
+    }
+
+    String getStateText() {
+        return stateLabel.getText();
+    }
+
+    /** The guidance or problem shown, or an empty text while a result is shown. */
+    String getMessageText() {
+        return messageArea.getText();
+    }
+
+    /** The value of a line, or an empty text without a valid result. */
+    String getValue(Metric metric) {
+        return values.get(metric).getText();
+    }
+}

@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Objects;
 
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay;
+import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay.DayStatus;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 
@@ -15,7 +17,8 @@ import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
  * Sunday first, each with its kind. Only the dates of the month are printed; the slots of the
  * adjacent months are blank, so every date appears once in a printed month and once in a printed
  * year. Saturdays and Sundays are non-working days; every other date takes its work mode from
- * {@link WorkSchedule}, which is asked only about the working days of the month.
+ * {@link WorkSchedule}, which is asked only about the working days of the month, or has none without a schedule. Holidays
+ * and vacation days are told apart from the kind, which they never change.
  */
 final class PrintedMonth {
 
@@ -25,6 +28,8 @@ final class PrintedMonth {
         BLANK,
         /** Saturday or Sunday of the month. */
         NON_WORKING,
+        /** Monday to Friday without an active schedule. */
+        UNSCHEDULED,
         REMOTE,
         ON_SITE
     }
@@ -32,13 +37,19 @@ final class PrintedMonth {
     /**
      * One slot of the grid.
      *
-     * @param date the date, or null for a blank slot
-     * @param kind how the slot is printed
+     * @param date   the date, or null for a blank slot
+     * @param kind   how the slot is printed
+     * @param status the holiday and the vacation on the date
      */
-    record Day(LocalDate date, Kind kind) {
+    record Day(LocalDate date, Kind kind, DayStatus status) {
+
+        Day(LocalDate date, Kind kind) {
+            this(date, kind, DayStatus.NONE);
+        }
 
         Day {
             Objects.requireNonNull(kind, "Kind must not be null.");
+            Objects.requireNonNull(status, "Status must not be null.");
             if ((date == null) != (kind == Kind.BLANK)) {
                 throw new IllegalArgumentException("Only a blank slot has no date: " + date + ", " + kind + ".");
             }
@@ -61,6 +72,15 @@ final class PrintedMonth {
      */
     static PrintedMonth of(YearMonth yearMonth, WorkSchedule schedule) {
         Objects.requireNonNull(schedule, "Schedule must not be null.");
+        return of(yearMonth, schedule, CalendarOverlay.NONE);
+    }
+
+    /**
+     * Classifies the slots of a month with its holidays and vacation.
+     *
+     * @param schedule the active schedule, or null
+     */
+    static PrintedMonth of(YearMonth yearMonth, WorkSchedule schedule, CalendarOverlay overlay) {
         CalendarMonth month = new CalendarMonth(yearMonth);
         List<Day> days = new ArrayList<>(CalendarMonth.CELL_COUNT);
         for (LocalDate date : month.getDates()) {
@@ -68,9 +88,11 @@ final class PrintedMonth {
                 days.add(new Day(null, Kind.BLANK));
             } else if (CalendarMonth.isWeekend(date)) {
                 // The domain classifies weekends too, but they are never printed with a work mode.
-                days.add(new Day(date, Kind.NON_WORKING));
+                days.add(new Day(date, Kind.NON_WORKING, overlay.statusOf(date)));
             } else {
-                days.add(new Day(date, schedule.getWorkMode(date) == WorkMode.ON_SITE ? Kind.ON_SITE : Kind.REMOTE));
+                Kind kind = schedule == null ? Kind.UNSCHEDULED
+                        : schedule.getWorkMode(date) == WorkMode.ON_SITE ? Kind.ON_SITE : Kind.REMOTE;
+                days.add(new Day(date, kind, overlay.statusOf(date)));
             }
         }
         return new PrintedMonth(yearMonth, days);

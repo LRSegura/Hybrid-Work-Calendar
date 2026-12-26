@@ -6,15 +6,17 @@ import java.time.Year;
 import java.time.YearMonth;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 
+import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
 import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedValue;
 import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /**
- * Immutable description of one export: the period (a month or a whole year) and the schedule
- * that was active when the export was requested. It is captured once, on the Event Dispatch
+ * Immutable description of one export: the period (a month or a whole year), the schedule that was
+ * active when the export was requested, if any, and the holidays and vacation shown with it. It is captured once, on the Event Dispatch
  * Thread, before the first dialog opens; later navigation, pending edits, theme changes or a new
  * active schedule do not change it, so the document always shows what was on screen. A PDF export
  * (RF-13) uses it as it is; an iCalendar export (RF-15) wraps it in an
@@ -29,15 +31,20 @@ public final class CalendarExportRequest {
     private final Year year;
     /** The exported month, or null when the whole year is exported. */
     private final Month month;
+    /** The active schedule, or null: holidays and a vacation can be exported without one. */
     private final WorkSchedule schedule;
+    private final CalendarOverlay overlay;
+    private final boolean simulation;
     private final ApplicationLanguage language;
 
     private CalendarExportRequest(ExportScope scope, Year year, Month month, WorkSchedule schedule,
-            ApplicationLanguage language) {
+            CalendarOverlay overlay, boolean simulation, ApplicationLanguage language) {
         this.scope = scope;
         this.year = year;
         this.month = month;
-        this.schedule = Objects.requireNonNull(schedule, "An export needs an active schedule.");
+        this.schedule = schedule;
+        this.overlay = Objects.requireNonNull(overlay, "Overlay must not be null.");
+        this.simulation = simulation && overlay.vacation().isPresent();
         this.language = Objects.requireNonNull(language, "Language must not be null.");
     }
 
@@ -50,8 +57,8 @@ public final class CalendarExportRequest {
      */
     public static CalendarExportRequest forMonth(YearMonth month, WorkSchedule schedule) {
         Objects.requireNonNull(month, "Month must not be null.");
-        return new CalendarExportRequest(ExportScope.MONTH, Year.of(month.getYear()), month.getMonth(), schedule,
-                ApplicationLanguage.DEFAULT);
+        Objects.requireNonNull(schedule, "Schedule must not be null.");
+        return of(ExportScope.MONTH, month, schedule);
     }
 
     /**
@@ -63,7 +70,30 @@ public final class CalendarExportRequest {
      */
     public static CalendarExportRequest forYear(Year year, WorkSchedule schedule) {
         Objects.requireNonNull(year, "Year must not be null.");
-        return new CalendarExportRequest(ExportScope.YEAR, year, null, schedule, ApplicationLanguage.DEFAULT);
+        Objects.requireNonNull(schedule, "Schedule must not be null.");
+        return of(ExportScope.YEAR, year.atMonth(Month.JANUARY), schedule);
+    }
+
+    /**
+     * Requests the export of a month, or of its year, with or without an active schedule. Without
+     * one there is something to export only once {@link #withOverlay} adds it.
+     *
+     * @param cursor   the month, or any month of the year
+     * @param schedule the active schedule, or null
+     */
+    public static CalendarExportRequest of(ExportScope scope, YearMonth cursor, WorkSchedule schedule) {
+        return new CalendarExportRequest(scope, Year.of(cursor.getYear()),
+                scope == ExportScope.MONTH ? cursor.getMonth() : null, schedule, CalendarOverlay.NONE, false,
+                ApplicationLanguage.DEFAULT);
+    }
+
+    /**
+     * The same request with the holidays and the vacation shown (RF-17).
+     *
+     * @param simulation true if the vacation is not the saved plan, which the document then says
+     */
+    public CalendarExportRequest withOverlay(CalendarOverlay overlay, boolean simulation) {
+        return new CalendarExportRequest(scope, year, month, schedule, overlay, simulation, language);
     }
 
     /**
@@ -72,7 +102,7 @@ public final class CalendarExportRequest {
      * are in English.
      */
     public CalendarExportRequest inLanguage(ApplicationLanguage language) {
-        return new CalendarExportRequest(scope, year, month, schedule, language);
+        return new CalendarExportRequest(scope, year, month, schedule, overlay, simulation, language);
     }
 
     public ExportScope getScope() {
@@ -95,8 +125,37 @@ public final class CalendarExportRequest {
         return year.atMonth(month);
     }
 
-    public WorkSchedule getSchedule() {
-        return schedule;
+    /** The schedule that was active, or empty. */
+    public Optional<WorkSchedule> getSchedule() {
+        return Optional.ofNullable(schedule);
+    }
+
+    public CalendarOverlay getOverlay() {
+        return overlay;
+    }
+
+    /** True if the vacation is a simulation and not the saved plan. */
+    public boolean isSimulation() {
+        return simulation;
+    }
+
+    /** True if the vacation, or the weekends and holidays next to it, has a date in the period. */
+    public boolean showsVacation() {
+        return overlay.vacation().filter(vacation -> !vacation.restStart().isAfter(getLastDate())
+                && !vacation.restEnd().isBefore(getFirstDate())).isPresent();
+    }
+
+    /** False for a completely neutral calendar: no schedule, and no holiday or vacation in the period. */
+    public boolean hasContent() {
+        return schedule != null || showsVacation() || overlay.holidays().getHolidays().stream()
+                .anyMatch(holiday -> !holiday.date().isBefore(getFirstDate()) && !holiday.date().isAfter(getLastDate()));
+    }
+
+    private LocalDate getLastDate() {
+        return switch (scope) {
+            case MONTH -> getMonth().atEndOfMonth();
+            case YEAR -> year.atMonth(Month.DECEMBER).atEndOfMonth();
+        };
     }
 
     /** The language of the document. */
@@ -183,13 +242,14 @@ public final class CalendarExportRequest {
         if (!(other instanceof CalendarExportRequest that)) {
             return false;
         }
-        return scope == that.scope && year.equals(that.year) && month == that.month && schedule.equals(that.schedule)
+        return scope == that.scope && year.equals(that.year) && month == that.month
+                && Objects.equals(schedule, that.schedule) && overlay.equals(that.overlay) && simulation == that.simulation
                 && language == that.language;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(scope, year, month, schedule, language);
+        return Objects.hash(scope, year, month, schedule, overlay, simulation, language);
     }
 
     @Override

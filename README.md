@@ -25,13 +25,15 @@ Hybrid Work Calendar shows a large monthly calendar in which every working day i
 The application then classifies any past or future date. An **annual view** shows the twelve
 months of a year at a glance with the same colors, and opens any of them in the monthly calendar.
 The month or year shown can be **exported to PDF**, as a one-page A4 document ready to print or
-share, or **exported to iCalendar** to import into another calendar. **Help → About** tells which
+share, or **exported to iCalendar** to import into another calendar. A **vacation planner** shows,
+in the same calendars, when a vacation would end, which on-site days it avoids and which dates are
+best (in the current source, not yet in a release). **Help → About** tells which
 version is running. The interface is available in **English** and **Spanish**. It runs entirely
-offline and keeps only the last applied schedule, the chosen theme and the chosen language in a
-small local file.
+offline and keeps only the last applied schedule, the chosen theme and language, and the holidays
+and vacation plan you save in a small local file.
 
-It is not an appointment, attendance or HR tool: there are no holidays, vacations, exceptions,
-accounts or synchronization.
+It is not an appointment, attendance or HR tool: there are no vacation balances or approvals,
+downloaded holidays, exceptions to the cycle, accounts or synchronization.
 
 ## Download and install
 
@@ -574,6 +576,50 @@ fonts or scaling, the months scroll vertically (and fewer fit side by side if ne
 the year shown and the scroll position are not saved: the application always starts in the monthly
 view of the current month.
 
+### Vacation planner
+
+*New in the current source (`0.3.0-SNAPSHOT`); version 0.2.0 does not have it.*
+
+**Vacation Planner**, at the start of the navigation bar, plans one vacation in the same monthly and
+annual calendars. **Work Schedule** goes back to choosing the work cycle; switching loses nothing.
+
+1. Enter the **Vacation days** to spend: working days, from 1 to 366. Anything else is explained and
+   stays as you typed it, without a result, until you correct it.
+2. Click the first day of the vacation in the monthly or the annual calendar, or move with the
+   arrow keys and press Enter or Space. It must be a working day: Monday to Friday and not a
+   registered holiday.
+3. The result is shown at once: a solid violet strip marks each vacation day, and a hollow one the
+   weekends and holidays around and between them. The panel on the right shows:
+   - **Vacation starts**, **Vacation ends** (the last vacation day) and **Return to work**;
+   - **Vacation days used** and **Calendar days** from the first to the last one;
+   - **Continuous days off**, which also counts the weekends and holidays right before and after;
+   - **Weekday holidays** during the vacation;
+   - **On-site days avoided** and **Remote days covered** by the active cycle (`Unavailable`
+     without one).
+4. **Save plan** keeps it. Until then it is an **Unsaved simulation**: try as many as you like.
+
+For example, 10 days from Monday, January 11, 2027 end on Friday, January 22, with 16 continuous
+days off. With a holiday on Thursday, January 21, they end on Monday, January 25, with 17.
+
+There is one saved plan. It is shown in Work Schedule too, and restored at the next start. Saving
+another replaces it, after asking. **Options** has **Clear simulation**, **Restore saved plan** and
+**Delete saved plan...**. **Reset** and **Generate** keep the holidays and the plan.
+
+**Holidays.** **Manage holidays...** holds the list of public holidays, which you enter by hand: the
+application does not know or download the holidays of any country. Each is one date, with an optional
+name, and does not repeat the next year. Nothing changes until **Apply**. Holidays have a teal
+diamond in both calendars; one on a weekend changes no calculation. If a holiday falls on the start
+of your plan, the plan is kept but not shown until you choose another start or remove the holiday.
+
+**Best dates.** **Find best dates...** tries every working day between two dates, at most 366 days
+apart, as the start of a vacation with the days you entered, and lists the ten best by on-site days
+avoided, continuous days off or weekday holidays; ties are decided by the other two and then by the
+earliest start. The vacation may end after the range. **Use this start** shows the selected one as a
+simulation, without saving it.
+
+**Exports.** Both exports take the vacation shown: the saved plan in Work Schedule, the simulation in
+the planner. Exporting a simulation does not save it.
+
 ### Export to PDF
 
 **File → Export to PDF...** (or `Ctrl+E`; with the keyboard, Alt+F then E) saves what the calendar
@@ -596,8 +642,11 @@ theme. It names the period, describes the active schedule and its reference (for
 text, and the labels and letters keep it readable when printed in black and white. Neighboring
 months' days are left blank, and today is not marked.
 
+- Holidays and the vacation shown (see [Vacation planner](#vacation-planner)) are marked too, with a
+  legend and a line with the dates of the whole vacation. The names of the holidays are not printed.
 - Export is available once a schedule is active: after **Generate**, or at start with a saved
-  schedule. Without one, the menu item is disabled. It always exports the **active** schedule:
+  schedule. Without one, it is available only when the period shown has a holiday or part of the
+  vacation. It always exports the **active** schedule:
   changes not yet applied with **Generate** are never exported.
 - The save dialog suggests `hybrid-work-calendar-2027-01.pdf` for January 2027 or
   `hybrid-work-calendar-2027.pdf` for 2027. A name without an extension gets `.pdf`; a name with
@@ -632,8 +681,11 @@ A small dialog asks what to export:
   `Year — 2027`. The monthly view selects the month first; the annual view selects the year first,
   and its month is the one the arrows are on (the annual view of 2028 reached from June 2027
   offers June 2028), not the part of the year scrolled into view.
-- **Include workdays**: **On-site days only** (the default), **Remote days only**, or **On-site and
-  remote days**.
+- **Include**: the **Work schedule**, the **Vacation days** and the **Public holidays** (see
+  [Vacation planner](#vacation-planner)), in any combination of those available. Work Schedule
+  starts with the first alone, and Vacation Planner with the other two.
+- **Include workdays**, for the work schedule: **On-site days only** (the default), **Remote days
+  only**, or **On-site and remote days**.
 
 Each workday, Monday to Friday, becomes its own all-day event named `On-site Work` or
 `Remote Work` (in Spanish, `Trabajo presencial` or `Trabajo remoto`, depending on the language
@@ -642,7 +694,10 @@ neighboring months' days are never included. For example, with a 3×1 cycle that
 Sunday, January 3, 2027, January 2027 has 5 on-site days (January 4 to 8) and 16 remote days. The
 events do not repeat by themselves: export a longer period, or export again, when you need more.
 
-- Export is available once a schedule is active, like the PDF export, and always uses the
+- A vacation day or a holiday that you include replaces the workday of its date, as `Vacation` or
+  `Public holiday: <its name>`. If you include only the work schedule, the file has every workday of
+  the cycle, vacation or not. Holidays on a weekend are included too.
+- Export is available once a schedule is active, or a vacation or holiday can be exported, and always uses the
   **active** schedule: changes not yet applied with **Generate** are never exported. Only one
   export, PDF or iCalendar, runs at a time.
 - If the choice has no matching workday, for example a month inside a long remote block with
@@ -818,8 +873,8 @@ The next on-site days are Jan 27 and Feb 24, 2027, and the previous one was Nov 
 
 ## Configuration file
 
-The last applied schedule, the chosen theme and the chosen language are stored locally in a Java
-properties file:
+The last applied schedule, the chosen theme and language, the holidays and the saved vacation plan
+are stored locally in a Java properties file:
 
 | System | Location |
 | --- | --- |
@@ -864,6 +919,11 @@ theme=DARK
   and gets the property on its next save.
 - `language` is `ENGLISH` or `SPANISH`, exactly as written here. Like `theme`, it is optional: a
   file without it uses English and is not rewritten for that reason.
+- `holiday.<date>` (current source) is one registered holiday, such as `holiday.2027-01-21=Example`; its
+  value is its name, or nothing.
+- `vacation.start` and `vacation.days` (current source) are the saved vacation plan, such as
+  `vacation.start=2027-01-11` and `vacation.days=10`: both, or neither. Its dates are calculated each
+  time, and simulations are never saved.
 - On first start, the directory and the file are created with `schemaVersion=2`,
   `scheduleType=WEEKLY`, `remoteWeeks=3`, `onSiteWeeks=1`, an empty `referenceWeekStart`,
   `theme=LIGHT` and `language=ENGLISH`. **Reset** writes the same cycle values and keeps the saved
@@ -879,7 +939,8 @@ files: if you go back to it after saving with a newer version, it reports an unk
 **Generate** or **Reset** there. Going back is not supported: if you may need 0.1.0 again, keep a
 copy of the file before upgrading and restore it instead.
 
-The file is written by **Generate**, **Reset**, a theme change and a language change, immediately, and never when the
+The file is written by **Generate**, **Reset**, **Save plan**, **Delete saved plan...**, **Apply** in
+**Manage holidays**, a theme change and a language change, immediately, and never when the
 application closes. **Generate** and **Reset** save before the new state is shown. Every save reads
 the current file and changes only its own entries: **Generate** and **Reset** keep the theme, and
 a theme or language change keeps the cycle exactly as the file holds it, even if it is invalid. Each write goes
@@ -909,6 +970,14 @@ scroll position are never saved.
 - A theme or language change never replaces a file it cannot keep as it is (unreadable, malformed or with an
   unknown `schemaVersion`): the theme stays active for the session and the message explains why
   it was not saved. **Generate** and **Reset** replace such a file, with the Light theme.
+- An invalid `holiday.<date>` entry, or an invalid or incomplete vacation plan, is reported when the
+  application starts and not used; the cycle, the preferences and the other holidays are restored,
+  and the file is not modified. Save a plan (it asks before replacing the
+  entries), or delete it, to repair it; correct an invalid holiday
+  entry by hand. Holidays and plans are never saved over a file that cannot be read or has an
+  unknown `schemaVersion`. **Generate** and **Reset** can replace it, but then lose the holidays and
+  the plan it held: make a copy first.
+- Versions before 0.3.0 do not have the planner; keep a copy of the file before going back to one.
 - If the file cannot be created on first start, a warning is shown and the calendar opens
   without a cycle; **Generate** and **Reset** try again.
 - If saving a cycle fails (for example, the directory is read-only), an error is shown and the
@@ -941,7 +1010,8 @@ packaging/linux/
 
 src/main/java/com/github/lrsegura/hybridworkcalendar/
 ├── Main.java    Entry point; loads configuration off the EDT, then installs the theme and opens the window on the EDT
-├── domain/      Schedule types, date classification and month dates, without Swing or file I/O
+├── domain/      Schedule types, date classification, month dates, holidays, and vacation calculation
+│                and search, without Swing or file I/O
 ├── config/      The configuration file (ApplicationConfigStore) and the saved theme
 │                (ThemePreference), without Swing
 ├── export/      The PDF document of a month or a year (PdfCalendarExporter, with Apache PDFBox),
@@ -951,8 +1021,8 @@ src/main/java/com/github/lrsegura/hybridworkcalendar/
 │                messages shown again in another language, with the JDK only
 ├── info/        Build information (ApplicationInfo), runtime facts and bundled libraries for
 │                Help → About, without Swing
-└── ui/          Swing window, monthly calendar grid, annual overview, controls, the PDF and
-                 iCalendar export actions and dialogs, the About dialog, and the FlatLaf appearance
+└── ui/          Swing window, monthly calendar grid, annual overview, controls, the
+                 vacation planner, the PDF and iCalendar export actions and dialogs, the About dialog, and the FlatLaf appearance
 
 src/main/resources/META-INF/
 ├── NOTICE       Licenses of this project and of every bundled library

@@ -78,7 +78,7 @@ final class WrapLayout extends FlowLayout {
     }
 
     /** Width of the container, or of its closest ancestor that already has one. */
-    private static int availableWidth(Container target) {
+    static int availableWidth(Container target) {
         for (Container container = target; container != null; container = container.getParent()) {
             if (container.getWidth() > 0) {
                 return container.getWidth();

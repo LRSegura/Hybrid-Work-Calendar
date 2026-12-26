@@ -1,6 +1,5 @@
 package com.github.lrsegura.hybridworkcalendar.export;
 
-import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 import java.io.IOException;
@@ -17,16 +16,16 @@ import java.util.UUID;
 
 /**
  * Creates the iCalendar 2.0 file (RFC 5545) of an {@link ICalendarExportRequest} (RF-15): one
- * calendar with one all-day event per exported workday, in date order.
+ * calendar with one all-day event per exported workday, vacation day or holiday, in date order.
  *
- * <p>Each event has a new random identifier, the moment of the export in UTC, the workday as its
- * start date and the next day as its exclusive end, {@code On-site Work} or {@code Remote Work} as
- * its summary, and is transparent, so it does not mark the user busy. The events are independent:
+ * <p>Each event has a new random identifier, the moment of the export in UTC, its date as the
+ * start and the next day as its exclusive end, a summary such as {@code On-site Work}, {@code Remote
+ * Work}, {@code Vacation} or {@code Public holiday: }and the name the user gave it, and is transparent, so it does not mark the user busy. The events are independent:
  * no recurrence rule, time zone, alarm, attendee, organizer or location. The file is UTF-8 without
  * a byte order mark, with CRLF line breaks.
  *
  * <p>It works only with the request and its clock: it reads no window, theme or configuration, so
- * it can run on a background thread, and it holds no personal data.
+ * it can run on a background thread, and it holds no personal data but those names.
  */
 public final class ICalendarExporter {
 
@@ -50,32 +49,30 @@ public final class ICalendarExporter {
     /**
      * Writes the file to a stream, which is flushed and left open.
      *
-     * @throws IllegalArgumentException if the request has no workday, since a calendar must hold
+     * @throws IllegalArgumentException if the request has no event, since a calendar must hold
      *                                  at least one event; nothing is written then
      * @throws IOException              if the stream cannot be written
      */
     public void writeTo(ICalendarExportRequest request, OutputStream output) throws IOException {
         Objects.requireNonNull(request, "Request must not be null.");
         Objects.requireNonNull(output, "Output must not be null.");
-        requireWorkdays(request);
+        requireEvents(request);
         // One moment for the whole file: every event has the same time stamp.
         String timestamp = TIMESTAMP.format(clock.instant().truncatedTo(ChronoUnit.SECONDS));
         // The summaries are in the language of the export; the product identifier never changes.
         Messages messages = request.getPeriod().getMessages();
-        String onSiteSummary = messages.text("ics.summary.ON_SITE");
-        String remoteSummary = messages.text("ics.summary.REMOTE");
         ICalendarContentWriter writer = new ICalendarContentWriter(output);
         writer.line("BEGIN:VCALENDAR");
         writer.property("VERSION", "2.0");
         writer.property("PRODID", PRODUCT_IDENTIFIER);
-        for (ICalendarExportRequest.Workday workday : request.getWorkdays()) {
+        for (ICalendarExportRequest.Event event : request.getEvents()) {
             writer.line("BEGIN:VEVENT");
             writer.property("UID", UUID.randomUUID().toString());
             writer.property("DTSTAMP", timestamp);
-            writer.property("DTSTART;VALUE=DATE", date(workday.date()));
+            writer.property("DTSTART;VALUE=DATE", date(event.date()));
             // The end of an all-day event is exclusive: the next day, also after a Friday or December 31.
-            writer.property("DTEND;VALUE=DATE", date(workday.date().plusDays(1)));
-            writer.textProperty("SUMMARY", workday.mode() == WorkMode.ON_SITE ? onSiteSummary : remoteSummary);
+            writer.property("DTEND;VALUE=DATE", date(event.date().plusDays(1)));
+            writer.textProperty("SUMMARY", summary(event, messages));
             writer.property("TRANSP", "TRANSPARENT");
             writer.line("END:VEVENT");
         }
@@ -89,20 +86,25 @@ public final class ICalendarExporter {
      * @param destination     the iCalendar file to write, in an existing folder
      * @param replaceExisting true if the user agreed to replace an existing file
      * @return the published file, and whether its temporary file was left behind
-     * @throws IllegalArgumentException if the request has no workday; no file is created then
+     * @throws IllegalArgumentException if the request has no event; no file is created then
      * @throws IOException              if the file cannot be written; nothing is published, and an
      *                                  existing file is left unchanged
      */
     public ExportFiles.Publication export(ICalendarExportRequest request, Path destination, boolean replaceExisting)
             throws IOException {
         Objects.requireNonNull(request, "Request must not be null.");
-        requireWorkdays(request);
+        requireEvents(request);
         return ExportFiles.write(destination, replaceExisting, output -> writeTo(request, output));
     }
 
-    private static void requireWorkdays(ICalendarExportRequest request) {
-        if (request.getWorkdays().isEmpty()) {
-            throw new IllegalArgumentException("No matching workdays in " + request.getPeriodTitle()
+    private static String summary(ICalendarExportRequest.Event event, Messages messages) {
+        return event.name().isEmpty() ? messages.text("ics.summary." + event.kind().name())
+                : messages.format("ics.summary.HOLIDAY.named", event.name());
+    }
+
+    private static void requireEvents(ICalendarExportRequest request) {
+        if (request.getEvents().isEmpty()) {
+            throw new IllegalArgumentException("No matching days in " + request.getPeriodTitle()
                     + "; an iCalendar file needs at least one event.");
         }
     }

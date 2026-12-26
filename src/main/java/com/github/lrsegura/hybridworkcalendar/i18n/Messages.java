@@ -58,6 +58,7 @@ public final class Messages {
             "format.month", 2,
             "format.date.long", 4,
             "format.date.medium", 5,
+            "format.date.compact", 4,
             "format.weekRange.sameMonth", 6,
             "format.weekRange.otherMonth", 6,
             "format.weekRange.otherYear", 6);
@@ -330,6 +331,12 @@ public final class Messages {
     public String mediumDateInSentence(LocalDate date) {
         return format("format.date.medium", dayName(date.getDayOfWeek()), Integer.toString(date.getDayOfMonth()),
                 monthName(date.getMonth()), shortMonthName(date.getMonth()), year(date.getYear()));
+    }
+
+    /** A date on its own in little room: {@code Wed, Jan 27, 2027}, {@code Mié, 27 ene 2027}. */
+    public String compactDate(LocalDate date) {
+        return format("format.date.compact", shortDayName(date.getDayOfWeek()), Integer.toString(date.getDayOfMonth()),
+                shortMonthName(date.getMonth()), year(date.getYear()));
     }
 
     /**

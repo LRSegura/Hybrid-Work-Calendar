@@ -1,0 +1,48 @@
+package com.github.lrsegura.hybridworkcalendar.domain;
+
+import java.time.LocalDate;
+import java.util.Objects;
+
+/**
+ * A public holiday registered by hand: one concrete date, which never repeats by itself, and an
+ * optional name in the user's own words.
+ *
+ * @param date the date, in the years {@linkplain PlannerDates 0001 to 9999}; weekends are allowed
+ * @param name the name without surrounding whitespace, or an empty text for none
+ */
+public record Holiday(LocalDate date, String name) {
+
+    /** Longest name, in Unicode code points. */
+    public static final int MAX_NAME_LENGTH = 120;
+
+    /**
+     * Creates a holiday, trimming its name.
+     *
+     * @throws NullPointerException     if an argument is null
+     * @throws IllegalArgumentException if the date is not supported or the name is not valid
+     */
+    public Holiday {
+        PlannerDates.requireSupported(date, "Holiday date");
+        name = Objects.requireNonNull(name, "Holiday name must not be null.").strip();
+        if (!isValidName(name)) {
+            // The name itself is the user's: it is left out, since messages may reach a log.
+            throw new IllegalArgumentException("Holiday name must have at most " + MAX_NAME_LENGTH
+                    + " characters and no line breaks or control characters.");
+        }
+    }
+
+    /** Tells whether a name is short enough and on one line, once trimmed. An empty name is valid. */
+    public static boolean isValidName(String name) {
+        String trimmed = name.strip();
+        return trimmed.codePointCount(0, trimmed.length()) <= MAX_NAME_LENGTH
+                && trimmed.codePoints().noneMatch(Holiday::isForbidden);
+    }
+
+    private static boolean isForbidden(int codePoint) {
+        return switch (Character.getType(codePoint)) {
+            // An unpaired surrogate cannot be written to a UTF-8 file.
+            case Character.CONTROL, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR, Character.SURROGATE -> true;
+            default -> false;
+        };
+    }
+}

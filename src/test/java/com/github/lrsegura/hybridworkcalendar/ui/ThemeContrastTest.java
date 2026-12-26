@@ -78,6 +78,8 @@ class ThemeContrastTest {
                 }
                 check(failures, CalendarStyle.TODAY_OUTLINE, background, where, INDICATOR);
                 check(failures, CalendarStyle.WEEK_SELECTION_OUTLINE, background, where, INDICATOR);
+                check(failures, CalendarStyle.VACATION_MARK, background, where, INDICATOR);
+                check(failures, CalendarStyle.HOLIDAY_MARK, background, where, INDICATOR);
             }
         }
         // The week outline and the focus outline are also drawn in the gaps between the cells.
@@ -87,6 +89,8 @@ class ThemeContrastTest {
         check(failures, CalendarStyle.DAY_NAME_TEXT, calendarBackground, "calendar background", TEXT);
         check(failures, CalendarStyle.WEEKEND_DAY_NAME_TEXT, calendarBackground, "calendar background", TEXT);
         // The legend sits on the window background.
+        check(failures, CalendarStyle.VACATION_MARK, calendarBackground, "legend", INDICATOR);
+        check(failures, CalendarStyle.HOLIDAY_MARK, calendarBackground, "legend", INDICATOR);
         check(failures, CalendarStyle.SECONDARY_TEXT, calendarBackground, "legend", TEXT);
         assertTrue(failures.isEmpty(), theme + ": " + String.join("; ", failures));
     }

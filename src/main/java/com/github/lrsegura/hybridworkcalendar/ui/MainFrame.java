@@ -146,7 +146,7 @@ public final class MainFrame extends JFrame {
                 content::showExportSucceeded, content::showExportFailed);
         exportAction.applyLanguage(messages);
         iCalendarExportAction.applyLanguage(messages);
-        content.setActiveScheduleListener(exportGuard::refresh);
+        content.setExportableListener(exportGuard::refresh);
         menuBar = new MainMenuBar(exportAction, iCalendarExportAction, this::showAbout,
                 theme -> chooseTheme(theme, content, (chosen, refresh) -> Appearance.changeTheme(chosen, () -> {
                     // A new look and feel brings new defaults, in the JVM's locale until told otherwise.

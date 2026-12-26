@@ -8,13 +8,16 @@ import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import javax.swing.AbstractAction;
 import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -23,6 +26,7 @@ import javax.swing.KeyStroke;
 
 import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.util.UIScale;
+import com.github.lrsegura.hybridworkcalendar.export.EventCategory;
 import com.github.lrsegura.hybridworkcalendar.export.ExportScope;
 import com.github.lrsegura.hybridworkcalendar.export.ICalendarExportRequest;
 import com.github.lrsegura.hybridworkcalendar.export.WorkdayFilter;
@@ -30,7 +34,8 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /**
  * Content of the Export to iCalendar dialog (RF-15): the period (the cursor's month or its year)
- * and the workdays to include, each a group of standard radio buttons, the suggested file name,
+ * and the workdays to include, each a group of standard radio buttons, check boxes for what to
+ * include (the work schedule, the vacation days and the holidays, RF-17), the suggested file name,
  * and Export... and Cancel. Escape cancels. It is a panel so that it can be tested without a
  * display; {@link ICalendarExportDialogs} shows it in a modal dialog.
  *
@@ -51,6 +56,7 @@ final class ICalendarOptionsPanel extends JPanel {
     private final ICalendarExportAction.Snapshot snapshot;
     private final Messages messages;
     private final Map<ExportScope, JRadioButton> periodButtons = new EnumMap<>(ExportScope.class);
+    private final Map<EventCategory, JCheckBox> categoryButtons = new EnumMap<>(EventCategory.class);
     private final Map<WorkdayFilter, JRadioButton> filterButtons = new EnumMap<>(WorkdayFilter.class);
     private final JLabel fileNameLabel = new JLabel();
     private final JButton exportButton = new JButton();
@@ -90,6 +96,31 @@ final class ICalendarOptionsPanel extends JPanel {
             periods.add(button);
         }
         form.add(periods, groupCell(row++));
+
+        String contentHeading = messages.text("ics.options.content");
+        form.add(heading(contentHeading), headingCell(row++, UIScale.scale(10)));
+        JPanel contents = group(contentHeading);
+        for (EventCategory category : EventCategory.values()) {
+            boolean simulated = category == EventCategory.VACATION && snapshot.plan().simulation();
+            String key = "ics.category." + category.name();
+            JCheckBox button = new JCheckBox(messages.text(simulated ? key + ".simulation" : key));
+            button.setMnemonic(messages.mnemonic(key + ".mnemonic"));
+            button.getAccessibleContext().setAccessibleDescription(contentHeading);
+            button.setEnabled(snapshot.isAvailable(category));
+            if (!button.isEnabled()) {
+                button.setToolTipText(messages.text(key + ".unavailable"));
+            }
+            button.addItemListener(event -> updateEnabled());
+            categoryButtons.put(category, button);
+            contents.add(button);
+        }
+        form.add(contents, groupCell(row++));
+        if (snapshot.plan().hasVacation() || snapshot.plan().hasHolidays()) {
+            JLabel precedence = new JLabel(messages.text("ics.options.precedence"));
+            precedence.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HINT);
+            precedence.setBorder(CalendarStyle.padding(4, 16, 0, 0));
+            form.add(precedence, groupCell(row++));
+        }
 
         form.add(heading(workdaysHeading), headingCell(row++, UIScale.scale(10)));
         JPanel filters = group(workdaysHeading);
@@ -138,12 +169,32 @@ final class ICalendarOptionsPanel extends JPanel {
 
         periodButtons.get(initial.scope()).setSelected(true);
         filterButtons.get(initial.filter()).setSelected(true);
+        initial.categories().forEach(category -> categoryButtons.get(category).setSelected(snapshot.isAvailable(category)));
+        updateEnabled();
         showFileName();
     }
 
-    /** The options selected now. */
+    /** The filter is about workdays only, and an export includes something. */
+    private void updateEnabled() {
+        filterButtons.values().forEach(button ->
+                button.setEnabled(categoryButtons.get(EventCategory.WORK_SCHEDULE).isSelected()));
+        exportButton.setEnabled(!selectedCategories().isEmpty());
+    }
+
+    private Set<EventCategory> selectedCategories() {
+        Set<EventCategory> selected = EnumSet.noneOf(EventCategory.class);
+        categoryButtons.forEach((category, button) -> {
+            if (button.isSelected()) {
+                selected.add(category);
+            }
+        });
+        return selected;
+    }
+
+    /** The options selected now; at least one category is, whenever Export... can be pressed. */
     ICalendarExportAction.Options getSelectedOptions() {
-        return new ICalendarExportAction.Options(selected(periodButtons), selected(filterButtons));
+        return new ICalendarExportAction.Options(selected(periodButtons), selected(filterButtons),
+                selectedCategories());
     }
 
     /** What has the focus when the dialog opens: the selected period. */
@@ -153,6 +204,10 @@ final class ICalendarOptionsPanel extends JPanel {
 
     JRadioButton getPeriodButton(ExportScope scope) {
         return periodButtons.get(scope);
+    }
+
+    JCheckBox getCategoryButton(EventCategory category) {
+        return categoryButtons.get(category);
     }
 
     JRadioButton getFilterButton(WorkdayFilter filter) {

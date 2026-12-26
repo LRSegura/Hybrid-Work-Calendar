@@ -1,0 +1,48 @@
+package com.github.lrsegura.hybridworkcalendar.domain;
+
+import java.time.LocalDate;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * What the planner adds on top of a calendar: the registered holidays and one valid vacation, if
+ * any. It is kept apart from the work modes, which it never changes, and is immutable, so an
+ * export can capture it.
+ */
+public record CalendarOverlay(HolidayCalendar holidays, Optional<VacationResult> vacation) {
+
+    /** Neither holidays nor a vacation. */
+    public static final CalendarOverlay NONE = new CalendarOverlay(HolidayCalendar.empty(), Optional.empty());
+
+    /** How a date takes part in the vacation. */
+    public enum VacationDay {
+        /** The date is not one of the days off. */
+        NONE,
+        /** A vacation day is spent on it. */
+        CHARGED,
+        /** A weekend or holiday within or next to the vacation: a day off that spends nothing. */
+        DAY_OFF
+    }
+
+    /** What the overlay says about one date. */
+    public record DayStatus(Optional<Holiday> holiday, VacationDay vacation) {
+
+        public static final DayStatus NONE = new DayStatus(Optional.empty(), VacationDay.NONE);
+
+        public DayStatus {
+            Objects.requireNonNull(holiday, "Holiday must not be null.");
+            Objects.requireNonNull(vacation, "Vacation day must not be null.");
+        }
+    }
+
+    public CalendarOverlay {
+        Objects.requireNonNull(holidays, "Holidays must not be null.");
+        Objects.requireNonNull(vacation, "Vacation must not be null.");
+    }
+
+    public DayStatus statusOf(LocalDate date) {
+        VacationDay day = vacation.map(result -> result.isCharged(date) ? VacationDay.CHARGED
+                : result.isDayOff(date) ? VacationDay.DAY_OFF : VacationDay.NONE).orElse(VacationDay.NONE);
+        return new DayStatus(holidays.find(date), day);
+    }
+}

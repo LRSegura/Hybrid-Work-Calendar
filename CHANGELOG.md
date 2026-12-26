@@ -9,6 +9,27 @@ with its files; see "Releasing a new version" in the README.
 
 ## [Unreleased]
 
+### Added
+
+- **Vacation Planner**, chosen with **Work Schedule** / **Vacation Planner** in the navigation bar:
+  click a working day in the monthly or annual calendar, or choose it with the arrow keys and
+  Enter, and enter the number of vacation days to see at once when the vacation ends, when you
+  return to work, the calendar days and continuous days off, the weekday holidays, and the on-site
+  days avoided and remote days covered by the active cycle. Weekends and holidays spend no
+  vacation days. It also works without a cycle, and never changes one.
+- **Manage holidays...** registers public holidays by hand, with an optional name. They are marked in
+  both calendars and taken into account by the planner.
+- **Save plan** keeps one vacation plan, shown again at the next start in both modes. Until then it is
+  a simulation that is never saved; the plan can be replaced, restored or deleted.
+- **Find best dates...** compares every possible start in a range of up to 366 days and lists the best
+  ten by on-site days avoided, continuous days off or weekday holidays.
+- PDF documents show the vacation and the holidays of the period, and iCalendar files can include
+  **Vacation days** and **Public holidays**, alone or with the work schedule, where they replace the
+  workday of their date. Both exports are now also available without an active cycle when there is a
+  vacation or a holiday to export.
+- The configuration file can hold the holidays (`holiday.<date>`) and the saved plan
+  (`vacation.start` and `vacation.days`). Existing files keep working and are not rewritten.
+
 ## [0.2.0] - 2026-12-24
 
 Second public release: a second schedule type, an annual view, PDF and iCalendar export, a fuller
