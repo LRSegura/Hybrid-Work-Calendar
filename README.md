@@ -27,7 +27,7 @@ months of a year at a glance with the same colors, and opens any of them in the 
 The month or year shown can be **exported to PDF**, as a one-page A4 document ready to print or
 share, or **exported to iCalendar** to import into another calendar. A **vacation planner** shows,
 in the same calendars, when a vacation would end, which on-site days it avoids and which dates are
-best (new in 0.3.0, not yet published). **Help → About** tells which
+best (new in 0.3.0). **Help → About** tells which
 version is running. The interface is available in **English** and **Spanish**. It runs entirely
 offline and keeps only the last applied schedule, the chosen theme and language, and the holidays
 and vacation plan you save in a small local file.
@@ -37,13 +37,13 @@ downloaded holidays, exceptions to the cycle, accounts or synchronization.
 
 ## Download and install
 
-The latest public release is [0.2.0](https://github.com/LRSegura/Hybrid-Work-Calendar/releases/tag/v0.2.0), published on 2026-12-24; earlier releases stay on the [Releases page](https://github.com/LRSegura/Hybrid-Work-Calendar/releases). The source now sets version `0.3.0`, the candidate for the next release; it is not published until the maintainer tags it (see [Build and test](#build-and-test) to build it), and its planned files have the same names with 0.3.0 (`hybrid-work-calendar_0.3.0_amd64.deb`, `hybrid-work-calendar_0.3.0_linux_amd64.tar.gz`, `hybrid-work-calendar-0.3.0.jar` and `SHA256SUMS`). The 0.2.0 release provides these files:
+The latest public release is [0.3.0](https://github.com/LRSegura/Hybrid-Work-Calendar/releases/tag/v0.3.0), published on 2026-12-26; earlier releases stay on the [Releases page](https://github.com/LRSegura/Hybrid-Work-Calendar/releases). The source on `main` is the next development version, `0.4.0-SNAPSHOT`, which is not a release (see [Build and test](#build-and-test) to build it). The 0.3.0 release provides these files:
 
 | File | For |
 | --- | --- |
-| `hybrid-work-calendar_0.2.0_amd64.deb` | Ubuntu, Debian and other Debian-based distributions. Includes its own Java runtime. |
-| `hybrid-work-calendar_0.2.0_linux_amd64.tar.gz` | Compatible x86-64 Linux distributions, without installation. Includes its own Java runtime; system libraries and a graphical desktop are still required. |
-| `hybrid-work-calendar-0.2.0.jar` | A graphical desktop with Java 25 or newer (Linux verified; Windows and macOS untested). |
+| `hybrid-work-calendar_0.3.0_amd64.deb` | Ubuntu, Debian and other Debian-based distributions. Includes its own Java runtime. |
+| `hybrid-work-calendar_0.3.0_linux_amd64.tar.gz` | Compatible x86-64 Linux distributions, without installation. Includes its own Java runtime; system libraries and a graphical desktop are still required. |
+| `hybrid-work-calendar-0.3.0.jar` | A graphical desktop with Java 25 or newer (Linux verified; Windows and macOS untested). |
 | `SHA256SUMS` | SHA-256 checksums of the three files above. |
 
 The [changelog](CHANGELOG.md) lists the changes of every version.
@@ -64,7 +64,7 @@ with the line of that file in `SHA256SUMS`.
 ### Debian package
 
 ```bash
-sudo apt install ./hybrid-work-calendar_0.2.0_amd64.deb
+sudo apt install ./hybrid-work-calendar_0.3.0_amd64.deb
 ```
 
 Then start **Hybrid Work Calendar** from the application menu. Java does not need to be installed.
@@ -75,7 +75,7 @@ never change your settings; see [Installation](#installation) and
 ### Portable Linux archive
 
 ```bash
-tar -xzf hybrid-work-calendar_0.2.0_linux_amd64.tar.gz
+tar -xzf hybrid-work-calendar_0.3.0_linux_amd64.tar.gz
 "./Hybrid Work Calendar/bin/Hybrid Work Calendar"
 ```
 
@@ -89,7 +89,7 @@ entry. To remove it, delete the folder; your settings stay in `~/.hybrid-work-ca
 With Java 25 or newer installed (check with `java -version`):
 
 ```bash
-java -jar hybrid-work-calendar-0.2.0.jar
+java -jar hybrid-work-calendar-0.3.0.jar
 ```
 
 ## Requirements
@@ -120,9 +120,9 @@ mvn clean verify
 ```
 
 This compiles the code, runs all automated tests and builds
-`target/hybrid-work-calendar-0.3.0.jar`, a self-contained executable JAR that includes
+`target/hybrid-work-calendar-0.4.0-SNAPSHOT.jar`, a self-contained executable JAR that includes
 FlatLaf, PDFBox and their licenses (the Maven Shade plugin also leaves the JAR without dependencies as
-`target/original-hybrid-work-calendar-0.3.0.jar`). Once Maven has downloaded the
+`target/original-hybrid-work-calendar-0.4.0-SNAPSHOT.jar`). Once Maven has downloaded the
 dependencies, later builds also work offline (`mvn -o clean verify`). The build fails early with a
 clear message if it is not run on JDK 25 or newer. Tests run headless (`java.awt.headless=true`), never open windows,
 and never touch your real configuration: every file test uses a temporary directory.
@@ -141,7 +141,7 @@ The [CI workflow](#continuous-integration) runs exactly the same build,
 After building:
 
 ```bash
-java -jar target/hybrid-work-calendar-0.3.0.jar
+java -jar target/hybrid-work-calendar-0.4.0-SNAPSHOT.jar
 ```
 
 or, from the compiled classes, with the dependencies from the local Maven repository:
@@ -164,7 +164,7 @@ FlatLaf follows the scale factor of the desktop. To force one, for example on Li
 do not report it, start the application with `-Dflatlaf.uiScale`:
 
 ```bash
-java -Dflatlaf.uiScale=1.5 -jar target/hybrid-work-calendar-0.3.0.jar
+java -Dflatlaf.uiScale=1.5 -jar target/hybrid-work-calendar-0.4.0-SNAPSHOT.jar
 ```
 
 Window sizes grow with the scale factor (the initial size is 1000×760 and the minimum 1000×560 plus
@@ -233,8 +233,8 @@ packaging/linux/build-deb.sh
 ```
 
 The result is `target/jpackage/deb/hybrid-work-calendar_<version>_<architecture>.deb`, for example
-`hybrid-work-calendar_0.3.0_amd64.deb` (`hybrid-work-calendar_0.3.0~SNAPSHOT_amd64.deb` for a
-development version). Other files of the process stay in
+`hybrid-work-calendar_0.4.0~SNAPSHOT_amd64.deb` for the current development version
+(`hybrid-work-calendar_0.3.0_amd64.deb` for the stable 0.3.0). Other files of the process stay in
 `target/jpackage/`: `input/` holds only the executable JAR given to `jpackage` (never the whole
 `target/` folder, which also holds classes, test reports and the JAR without dependencies), and
 `resources/` the desktop entry template. Everything is under `target/`, which Git ignores.
@@ -250,8 +250,8 @@ development version). Other files of the process stay in
 | Website | https://github.com/LRSegura/Hybrid-Work-Calendar |
 | Installed size | about 140 MB, almost all of it the Java runtime |
 
-The package version comes from the Maven project version. A qualifier becomes `~`: `0.3.0-SNAPSHOT`
-gives `0.3.0~SNAPSHOT`, and a stable `0.3.0` stays `0.3.0`. Debian sorts `~` before anything else,
+The package version comes from the Maven project version. A qualifier becomes `~`: `0.4.0-SNAPSHOT`
+gives `0.4.0~SNAPSHOT`, and a stable `0.4.0` stays `0.4.0`. Debian sorts `~` before anything else,
 so a development build is always older than the stable release of the same version and is replaced
 by it on upgrade.
 
@@ -267,7 +267,7 @@ services or reflection are not always detected, and stability comes first.
 ### Installation
 
 ```bash
-sudo apt install ./target/jpackage/deb/hybrid-work-calendar_0.3.0_amd64.deb
+sudo apt install ./target/jpackage/deb/hybrid-work-calendar_0.4.0~SNAPSHOT_amd64.deb
 ```
 
 `apt` also installs the few system libraries the runtime needs (X11, ALSA and `xdg-utils`). The
@@ -384,19 +384,19 @@ GitHub. Release tags are not protected by it; they are created only by hand (see
 
 Hybrid Work Calendar follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`. While
 the major version is 0, the minor version grows with new features and the patch version with
-fixes. The first release, `0.1.0`, was published on 2026-12-14, and the latest, `0.2.0`, on
-2026-12-24.
+fixes. The first release, `0.1.0`, was published on 2026-12-14, and the latest, `0.3.0`, on
+2026-12-26.
 
 The version in `pom.xml` is the only source of the application version:
 
-- Between releases it is a development version, `<next version>-SNAPSHOT` (`0.3.0-SNAPSHOT` during
-  the 0.3.0 cycle). Development builds, including the Debian packages built locally
-  (`0.3.0~SNAPSHOT`), carry it.
-- A release is the commit that sets the plain version (`<version>0.3.0</version>`) and is tagged
-  `v` plus that version (`v0.3.0`). Pre-release versions such as `0.3.0-rc.1` are not used.
-- The source now sets `0.3.0`, the release candidate; it becomes the release only when the
-  maintainer tags it and the release workflow publishes it. Published versions and their tags
-  (`v0.1.0`, `v0.2.0`) are never changed or tagged again.
+- Between releases it is a development version, `<next version>-SNAPSHOT` (`0.4.0-SNAPSHOT` during
+  the 0.4.0 cycle). Development builds, including the Debian packages built locally
+  (`0.4.0~SNAPSHOT`), carry it.
+- A release is the commit that sets the plain version (`<version>0.4.0</version>`) and is tagged
+  `v` plus that version (`v0.4.0`). Pre-release versions such as `0.4.0-rc.1` are not used.
+- The source now sets `0.4.0-SNAPSHOT`, the development version that follows the 0.3.0 release. It
+  has no planned features or release date. Published versions and their tags (`v0.1.0`, `v0.2.0`,
+  `v0.3.0`) are never changed or tagged again.
 
 The build never changes the version and never creates tags: every version change is a reviewed
 commit, and every tag is created by hand.
@@ -438,7 +438,7 @@ A dry run builds and checks the release files without publishing anything:
 
 - **On GitHub**: **Actions → Release → Run workflow**, on any branch. The files are kept as a
   workflow artifact (`release-<version>`, 14 days) together with the release notes. Enter a tag such
-  as `v0.3.0` to also run the tag and version checks exactly as a real release would; they fail, as
+  as `v0.4.0` to also run the tag and version checks exactly as a real release would; they fail, as
   they should, while `pom.xml` holds a SNAPSHOT. Leave it empty to build the version in `pom.xml`
   without them, which works for a development version too and never publishes. Pull requests to `main` that change the packaging,
   `pom.xml`, `CHANGELOG.md` or the release workflow get a dry run automatically.
@@ -447,16 +447,17 @@ A dry run builds and checks the release files without publishing anything:
   ```bash
   packaging/release/build-release-assets.sh                  # files in dist/
   packaging/release/release-notes.sh "$(packaging/release/project-version.sh)" dist
-  packaging/release/validate-release-version.sh v0.3.0 "$(packaging/release/project-version.sh)"
+  packaging/release/validate-release-version.sh v0.4.0 "$(packaging/release/project-version.sh)"
   ```
 
   The first command runs both packaging scripts, so it takes about as long as both, and replaces
   only the release files in `dist/` (ignored by Git; any folder outside `target/` can be given
   instead). The last one only checks; it fails, as it should, while the version is a SNAPSHOT, and
-  passes only for a stable version with its dated changelog entry, such as `0.3.0`.
+  passes only for a stable version with its dated changelog entry, such as `0.4.0` once its release
+  commit sets it.
 
 The release notes take the changes from `CHANGELOG.md`. For a development (SNAPSHOT) version they
-come from the entry of the version it leads to (`0.3.0` for `0.3.0-SNAPSHOT`) or, if it has none,
+come from the entry of the version it leads to (`0.4.0` for `0.4.0-SNAPSHOT`) or, if it has none,
 from **Unreleased**. When neither lists any change, as right after a release, a development build
 still gets its notes, with *No changes documented yet. This is a development build.* instead of the
 changes. A stable version never falls back like that: without changes in its own entry, the notes,
@@ -468,27 +469,27 @@ temporary changelogs, without touching `CHANGELOG.md`.
 Only a maintainer releases, by hand, in this order:
 
 1. On a new branch, set the release version in `pom.xml`, for example
-   `<version>0.3.0</version>`. In `CHANGELOG.md`, move the changes from **Unreleased** to a new
-   entry `## [0.3.0] - YYYY-MM-DD` with the date of the release, and add the link for it at the
+   `<version>0.4.0</version>`. In `CHANGELOG.md`, move the changes from **Unreleased** to a new
+   entry `## [0.4.0] - YYYY-MM-DD` with the date of the release, and add the link for it at the
    end of the file.
 2. Open a pull request to `main`. When CI and the automatic release dry run pass, optionally run a
-   dry run with the tag (`v0.3.0`), then merge the pull request.
+   dry run with the tag (`v0.4.0`), then merge the pull request.
 3. Tag the merge commit on `main` and push the tag:
 
    ```bash
    git switch main
    git pull
-   git tag -a v0.3.0 -m "Hybrid Work Calendar 0.3.0"
-   git push origin v0.3.0
+   git tag -a v0.4.0 -m "Hybrid Work Calendar 0.4.0"
+   git push origin v0.4.0
    ```
 
 4. Follow the run in **Actions → Release**. When it succeeds, the release is on the Releases page;
    download its files and check them with `SHA256SUMS`.
 5. Start the next development version: on a new branch, set `pom.xml` to the next SNAPSHOT (for
-   example `0.4.0-SNAPSHOT` after 0.3.0), keep an empty **Unreleased** section in `CHANGELOG.md`, update its comparison link to the latest published tag, and update development-version examples in the documentation. Merge through a pull request.
+   example `0.5.0-SNAPSHOT` after 0.4.0), keep an empty **Unreleased** section in `CHANGELOG.md`, update its comparison link to the latest published tag, and update development-version examples in the documentation. Merge through a pull request.
 
 If the release workflow rejects the tag (wrong version, SNAPSHOT, missing changelog entry), nothing
-was published: delete the tag (`git push --delete origin v0.3.0` and `git tag -d v0.3.0`), fix the
+was published: delete the tag (`git push --delete origin v0.4.0` and `git tag -d v0.4.0`), fix the
 cause through a pull request, and tag again. If it failed after creating the draft release, delete
 the draft on the Releases page before tagging again. A published release is never replaced; fix
 it with a new patch version.
@@ -578,7 +579,7 @@ view of the current month.
 
 ### Vacation planner
 
-*New in version 0.3.0, not yet published; version 0.2.0 does not have it.*
+*New in version 0.3.0; earlier versions do not have it.*
 
 **Vacation Planner**, at the start of the navigation bar, plans one vacation in the same monthly and
 annual calendars. **Work Schedule** goes back to choosing the work cycle; switching loses nothing.
@@ -732,15 +733,15 @@ It is available at any time, with or without a schedule, in both views and while
 being exported, and it changes nothing: closing it returns to the calendar exactly as it was.
 
 - It shows the icon, the name, the **version** of the running build, such as `Version
-  0.3.0`, with `Development build` underneath for a development version (one ending in
-  `-SNAPSHOT`; a stable version such as `0.3.0` has no such line), and the description, author,
+  0.4.0-SNAPSHOT` for a build of the current source, with `Development build` underneath for a development version (one ending in
+  `-SNAPSHOT`; a released version such as `0.3.0` has no such line), and the description, author,
   copyright and license (`MIT License`).
 - **GitHub** opens the project page and **Report an issue** its issue list in your default
   browser. Nothing is opened until you click; if no browser can be opened from the application,
   the address is shown, so that you can select it and open it yourself.
 - **System information**, collapsed at first, lists the application version, the Java version,
   the operating system, the architecture and the FlatLaf version. **Copy information** copies them
-  as text for an issue report, for example:
+  as text for an issue report, for example from the 0.3.0 release:
 
   ```text
   Hybrid Work Calendar
@@ -761,7 +762,7 @@ being exported, and it changes nothing: closing it returns to the calendar exact
   connection: everything it shows is part of the application.
 
 The version shown is the one in `pom.xml`, which Maven writes into the application when it builds
-it (see [Versioning](#versioning)); the Debian package's own version (such as `0.3.0~SNAPSHOT` for a
+it (see [Versioning](#versioning)); the Debian package's own version (such as `0.4.0~SNAPSHOT` for a
 development build) is not used. A copy started from source files that Maven has not built shows `Version Unknown`.
 
 ### Themes
