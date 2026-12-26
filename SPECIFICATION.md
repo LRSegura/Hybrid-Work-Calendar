@@ -1,6 +1,6 @@
 # Hybrid Work Calendar — Functional and Technical Specification
 
-- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). Development continues as `0.3.0-SNAPSHOT` (section 11.24) with the vacation planner (RF-17, section 11.25), implemented and not yet released.
+- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). The vacation planner (RF-17, section 11.25) is implemented, and version 0.3.0 is being prepared for release (section 11.26): the source sets `0.3.0`, while the remaining manual checks and the publication are pending.
 - **Application type:** desktop, Java Swing.
 - **Objective:** visualize a hybrid work calendar based on a configurable cycle of on-site and remote weeks, or on one on-site day every four weeks (RF-11).
 - **Persistence:** local properties file; no database.
@@ -328,7 +328,7 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 
 - The application icon (the existing PNGs, drawn at 64 pixels from the nearest larger size, with the larger sizes kept for displays Java scales itself), the name, `Version <version>` with the exact Maven project version of the running build, and `Development build` for a version ending in `-SNAPSHOT` only (never for a stable or unknown version).
 - `A desktop application for planning and visualizing hybrid work schedules.`, `Developed by Luis Rafael Segura`, `Copyright © 2026 Luis Rafael Segura` (the year and owner of the copyright notice in `LICENSE`, not the current year), and `MIT License`.
-- The version is never the latest release on GitHub, the Java version, or the Debian package version (`0.3.0~SNAPSHOT`).
+- The version is never the latest release on GitHub, the Java version, or the Debian package version (such as `0.3.0~SNAPSHOT` for a development build).
 
 **Links.**
 
@@ -342,7 +342,7 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 
   ```text
   Hybrid Work Calendar
-  Application version: 0.3.0-SNAPSHOT
+  Application version: 0.3.0
   Java version: 25.0.1
   Operating system: Linux 6.8.0
   Architecture: amd64
@@ -1400,7 +1400,7 @@ Acceptance criteria for RF-16 (post-MVP, included in the published version 0.2.0
 - [x] Both bundles are in the executable JAR, unfiltered; the packaged runtime shows Spanish standard Swing texts.
 - [ ] Manual graphical verification (section 9.4) in a desktop session, in both languages.
 
-Acceptance criteria for RF-17 (post-MVP, in development for 0.3.0; see 11.25):
+Acceptance criteria for RF-17 (post-MVP, included in the 0.3.0 release candidate; see 11.25 and 11.26):
 
 - [x] Holidays are registered, changed, and removed by hand, saved only by `Apply`, and restored at startup.
 - [x] A start chosen in either calendar and a number of days give the dates and measures of the worked examples at once, without writing.
@@ -1409,7 +1409,8 @@ Acceptance criteria for RF-17 (post-MVP, in development for 0.3.0; see 11.25):
 - [x] Both exports include the vacation and holidays shown, from a snapshot; the work schedule alone gives the file of RF-15.
 - [x] The search is bounded and deterministic, and changes only the simulation.
 - [x] Both languages and themes, keyboard selection, and the minimum window size are covered by automated tests.
-- [ ] Manual graphical verification (section 9.4) and a manual import of an exported file, in a desktop session.
+- [x] Follow-up manual checklist of the planner in a desktop session, confirmed by the maintainer (scope in section 11.26).
+- [ ] The rest of the manual verification of section 9.4, including a manual import of an exported file into a calendar application.
 
 ## 11. Incremental development plan
 
@@ -1903,9 +1904,32 @@ At that time, the feature scope of version 0.3.0 was not defined. The maintainer
 - [x] PDF and iCalendar exports.
 - [x] Search for the best dates.
 - [x] Automated tests and documentation.
-- [ ] Manual graphical verification and calendar import (section 9.4).
+- [x] Follow-up manual checklist of the planner, confirmed by the maintainer (scope in section 11.26).
+- [ ] Remaining manual verification of section 9.4, including the calendar import.
 
 **Out of scope:** see RF-17.
+
+### 11.26. Release 0.3.0 preparation
+
+**Objective:** turn the completed 0.3.0 development (the vacation planner, RF-17, section 11.25) into a stable release candidate on `release/0.3.0`, without changing the application, its dependencies, the configuration schema, the workflows, or the release scripts. The maintainer reviews, merges, tags, and publishes it.
+
+**Decisions:**
+
+- POM version `0.3.0`, still the single source of the version; its description already names the planner and both exports. The filtered `application-info.properties` therefore gives About `0.3.0` without `Development build`, and the Debian package version is `0.3.0`.
+- `CHANGELOG.md`: the `Unreleased` changes move to `## [0.3.0] - 2026-12-26` (the proposed release date, to be corrected before tagging if publication moves), with a summary and an explicit compatibility note: the planner's entries are optional, the schema version does not change, files of earlier versions load unchanged, and going back to a version without the planner is not supported. `Unreleased` stays empty and compares `v0.3.0` with `HEAD`.
+- README and `AGENTS.md`: build, run, packaging, and About examples use `0.3.0`; download instructions keep 0.2.0 as the current public release and name the planned 0.3.0 files without describing them as published; SNAPSHOT examples remain where they explain version qualifiers.
+- The public download references and `0.4.0-SNAPSHOT` belong to a separate change after publication.
+
+**Tasks:**
+
+- [x] POM version, `CHANGELOG.md` entry and links, README, `AGENTS.md`, and this specification.
+- [x] Local validation with JDK 25: `mvn clean verify` (1,436 tests, no failures, errors, or skips), release notes regression checks (10 of 10), version validation for `v0.3.0`, release files built and verified, their checksums, and the release notes generated from the dated 0.3.0 entry.
+- [x] Follow-up manual checklist of the planner, completed by the maintainer in a desktop session: invalid and corrected vacation days, replacing an unreadable saved plan, status messages across modes, the search results in both languages, the legend, and a recheck of the planner, its saves, and both exports.
+- [ ] CI and the release dry run on the pull request, and a manual dry run of `release/0.3.0` with the tag input `v0.3.0`.
+- [ ] Manual verification of the release candidate in a desktop session: the upgrade from the 0.2.0 Debian package with the settings kept, both modes and both exports in the packaged builds, About showing `0.3.0`, the import of an exported file into a calendar application, and the other pending checks of section 9.4.
+- [ ] Tag `v0.3.0` and publication by the maintainer, then the post-publication documentation and `0.4.0-SNAPSHOT` in a separate change.
+
+**Out of scope:** new features, dependency upgrades, schema changes, workflow or script changes, and the next development version.
 
 ## 12. Possible future enhancements (not committed)
 

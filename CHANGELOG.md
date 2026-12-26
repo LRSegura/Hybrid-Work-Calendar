@@ -9,6 +9,11 @@ with its files; see "Releasing a new version" in the README.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
+Third public release: a vacation planner in the same calendars, with public holidays registered by
+hand, one saved plan, a search for the best dates, and vacations and holidays in both exports.
+
 ### Added
 
 - **Vacation Planner**, chosen with **Work Schedule** / **Vacation Planner** in the navigation bar:
@@ -16,19 +21,28 @@ with its files; see "Releasing a new version" in the README.
   Enter, and enter the number of vacation days to see at once when the vacation ends, when you
   return to work, the calendar days and continuous days off, the weekday holidays, and the on-site
   days avoided and remote days covered by the active cycle. Weekends and holidays spend no
-  vacation days. It also works without a cycle, and never changes one.
+  vacation days. A number of days that is not valid stays as typed, with an explanation and without
+  a result, until it is corrected. The planner also works without a cycle, and never changes one.
 - **Manage holidays...** registers public holidays by hand, with an optional name. They are marked in
   both calendars and taken into account by the planner.
 - **Save plan** keeps one vacation plan, shown again at the next start in both modes. Until then it is
-  a simulation that is never saved; the plan can be replaced, restored or deleted.
+  a simulation that is never saved; the plan can be replaced, restored or deleted, and replacing or
+  deleting it asks first.
 - **Find best dates...** compares every possible start in a range of up to 366 days and lists the best
   ten by on-site days avoided, continuous days off or weekday holidays.
 - PDF documents show the vacation and the holidays of the period, and iCalendar files can include
   **Vacation days** and **Public holidays**, alone or with the work schedule, where they replace the
-  workday of their date. Both exports are now also available without an active cycle when there is a
-  vacation or a holiday to export.
+  workday of their date.
+
+### Changed
+
+- Both exports are now also available without an active cycle when there is a vacation or a holiday
+  to export.
 - The configuration file can hold the holidays (`holiday.<date>`) and the saved plan
-  (`vacation.start` and `vacation.days`). Existing files keep working and are not rewritten.
+  (`vacation.start` and `vacation.days`). They are optional entries, without a new schema version:
+  files of earlier versions keep working and are not rewritten at startup. Going back to a version
+  without the planner (0.2.0 or earlier) is not supported, so keep a copy of
+  `~/.hybrid-work-calendar/config.properties` before upgrading if you may need to go back.
 
 ## [0.2.0] - 2026-12-24
 
@@ -133,6 +147,7 @@ First public release.
   checks of the release notes script.
 - Dependabot, which opens weekly pull requests that update the GitHub Actions of the workflows.
 
-[Unreleased]: https://github.com/LRSegura/Hybrid-Work-Calendar/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/LRSegura/Hybrid-Work-Calendar/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/LRSegura/Hybrid-Work-Calendar/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/LRSegura/Hybrid-Work-Calendar/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/LRSegura/Hybrid-Work-Calendar/releases/tag/v0.1.0
