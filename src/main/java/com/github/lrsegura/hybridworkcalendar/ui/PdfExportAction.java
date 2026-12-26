@@ -23,10 +23,10 @@ import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
 import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
 /**
- * File → Export to PDF...: saves the month or year being viewed, with the active schedule, as a
- * PDF document (RF-13).
+ * File → Export to PDF...: saves the month or year being viewed, with the active schedule, the
+ * holidays and the vacation shown, as a PDF document (RF-13, RF-17).
  *
- * <p>The action is enabled only while a schedule is active and no export of either format is under
+ * <p>The action is enabled only while the period shown has any of them and no export of either format is under
  * way (the {@link ExportGuard} it shares with the iCalendar export); it checks both again when it
  * runs, whatever started it. It captures the {@link CalendarExportRequest} on
  * the Event Dispatch Thread before the save dialog opens, so what happens while the dialog is open
@@ -83,10 +83,10 @@ final class PdfExportAction extends AbstractAction {
     }
 
     /**
-     * Creates the action, disabled until {@link #refreshEnabled()} finds an active schedule.
+     * Creates the action, disabled until {@link #refreshEnabled()} finds something to export.
      *
      * @param requests  what to export now: the period shown and the active schedule, or empty
-     *                  without an active schedule
+     *                  for a completely neutral calendar
      * @param executor  runs file operations one at a time, off the Event Dispatch Thread
      * @param guard     the export under way, shared with the other export actions
      * @param onSuccess receives a message that tells which document was saved where, and, if
@@ -120,8 +120,8 @@ final class PdfExportAction extends AbstractAction {
     }
 
     /**
-     * Enables the action when a schedule is active and no export is under way. It is called when
-     * the active schedule changes and when an export of either format starts or ends.
+     * Enables the action when there is something to export and no export is under way. It is called
+     * when what the calendar shows changes and when an export of either format starts or ends.
      */
     void refreshEnabled() {
         setEnabled(!guard.isBusy() && requests.get().isPresent());
@@ -144,7 +144,7 @@ final class PdfExportAction extends AbstractAction {
         }
         Optional<CalendarExportRequest> captured = requests.get();
         if (captured.isEmpty()) {
-            // A stale menu item or shortcut: nothing to export without an active schedule.
+            // A stale menu item or shortcut: nothing to export now.
             refreshEnabled();
             return;
         }

@@ -8,6 +8,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.Year;
 import java.time.YearMonth;
+import java.util.Optional;
 import java.util.Locale;
 
 import org.junit.jupiter.api.DisplayName;
@@ -28,7 +29,7 @@ class CalendarExportRequestTest {
                 () -> assertEquals(ExportScope.MONTH, request.getScope()),
                 () -> assertEquals(YearMonth.of(2027, 1), request.getMonth()),
                 () -> assertEquals(Year.of(2027), request.getYear()),
-                () -> assertEquals(WEEKLY_3X1, request.getSchedule()),
+                () -> assertEquals(Optional.of(WEEKLY_3X1), request.getSchedule()),
                 () -> assertEquals("January 2027", request.getPeriodTitle()),
                 () -> assertEquals("hybrid-work-calendar-2027-01.pdf", request.getDefaultFileName()));
     }

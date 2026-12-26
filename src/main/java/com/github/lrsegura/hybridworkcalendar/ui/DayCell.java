@@ -2,6 +2,9 @@ package com.github.lrsegura.hybridworkcalendar.ui;
 
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.time.LocalDate;
 import java.util.List;
@@ -15,6 +18,8 @@ import javax.swing.border.Border;
 import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.ui.FlatLineBorder;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay.DayStatus;
+import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay.VacationDay;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
@@ -24,7 +29,8 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
  *
  * <p>The cell stays enabled on weekends: it only looks non-working, so that row hover and
  * selection receive mouse events from every day of the week. The work mode is shown both as a
- * background color and as text, so it does not depend on color alone.
+ * background color and as text, so it does not depend on color alone. A holiday and a vacation day
+ * are marked and named too, next to the day number, and leave the work mode as it is.
  */
 final class DayCell extends JPanel {
 
@@ -36,6 +42,11 @@ final class DayCell extends JPanel {
 
     private final JLabel dayLabel = new JLabel();
     private final JLabel modeLabel = new JLabel();
+    /** Names the holiday or vacation day, at the end of the row of the day number. */
+    private final JLabel planLabel = new JLabel();
+    /** The diamond of a holiday, before its name, or alone where the name has no room. */
+    private final JLabel holidayLabel = new JLabel();
+    private final JPanel header = new DayHeader();
     // Both borders have the same insets, so marking today never shifts the cell content. They hold
     // theme colors, so they are created again when the theme changes.
     private Border regularBorder;
@@ -45,6 +56,7 @@ final class DayCell extends JPanel {
     private boolean inVisibleMonth;
     private boolean today;
     private WorkMode workMode;
+    private DayStatus status = DayStatus.NONE;
     private Messages messages = Messages.english();
 
     DayCell() {
@@ -55,7 +67,12 @@ final class DayCell extends JPanel {
         dayLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_DAY_NUMBER);
         modeLabel.setHorizontalAlignment(JLabel.LEADING);
         modeLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_WORK_MODE);
-        add(dayLabel, BorderLayout.NORTH);
+        planLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_WORK_MODE);
+        header.setOpaque(false);
+        header.add(dayLabel);
+        header.add(holidayLabel);
+        header.add(planLabel);
+        add(header, BorderLayout.NORTH);
         add(modeLabel, BorderLayout.SOUTH);
     }
 
@@ -84,6 +101,14 @@ final class DayCell extends JPanel {
         applyTexts();
     }
 
+    /** Marks the date as a holiday, vacation day or day off, or as none of them. */
+    void showStatus(DayStatus status) {
+        this.status = Objects.requireNonNull(status, "Status must not be null.");
+        applyThemeColors();
+        applyTexts();
+        repaint();
+    }
+
     /** Shows the texts of the cell in another language, keeping its date and work mode. */
     void applyLanguage(Messages messages) {
         this.messages = Objects.requireNonNull(messages, "Messages must not be null.");
@@ -94,7 +119,9 @@ final class DayCell extends JPanel {
 
     private void applyTexts() {
         modeLabel.setText(workMode == null ? " " : modeName(workMode, messages));
-        String description = describe(date, workMode, today, null, messages);
+        planLabel.setText(status.holiday().isPresent() ? messages.text("day.mark.holiday")
+                : status.vacation() == VacationDay.CHARGED ? messages.text("day.mark.vacation") : "");
+        String description = describe(date, workMode, today, null, status, messages);
         setToolTipText(description);
         getAccessibleContext().setAccessibleName(description);
     }
@@ -126,8 +153,26 @@ final class DayCell extends JPanel {
         dayLabel.setForeground(CalendarStyle.color(textColorKey()));
         modeLabel.setForeground(CalendarStyle.color(
                 inVisibleMonth ? CalendarStyle.MODE_TEXT : CalendarStyle.ADJACENT_MONTH_MODE_TEXT));
+        planLabel.setForeground(modeLabel.getForeground());
+        holidayLabel.setIcon(status.holiday().isPresent() ? new PlanMarks.HolidayIcon(10) : null);
         setBackground(backgroundColor());
         setBorder(today ? todayBorder : regularBorder);
+    }
+
+    @Override
+    protected void paintComponent(Graphics graphics) {
+        super.paintComponent(graphics);
+        if (status != null && status.vacation() != VacationDay.NONE) {
+            Graphics2D strip = (Graphics2D) graphics.create();
+            try {
+                // Between the outline and the texts, which start after the padding.
+                float inset = CalendarStyle.scale(4f);
+                PlanMarks.paintStrip(strip, status.vacation(), CalendarStyle.scale(3f), inset, CalendarStyle.scale(4f),
+                        getHeight() - 2 * inset);
+            } finally {
+                strip.dispose();
+            }
+        }
     }
 
     /**
@@ -182,6 +227,18 @@ final class DayCell extends JPanel {
         return CalendarMonth.isWeekend(date);
     }
 
+    DayStatus getStatus() {
+        return status;
+    }
+
+    JLabel getHolidayLabel() {
+        return holidayLabel;
+    }
+
+    JLabel getPlanLabel() {
+        return planLabel;
+    }
+
     JLabel getDayLabel() {
         return dayLabel;
     }
@@ -192,7 +249,7 @@ final class DayCell extends JPanel {
 
     /** Returns this cell and its child components, which all take part in row interaction. */
     List<JComponent> getInteractiveComponents() {
-        return List.of(this, dayLabel, modeLabel);
+        return List.of(this, header, dayLabel, holidayLabel, planLabel, modeLabel);
     }
 
     private Color backgroundColor() {
@@ -219,9 +276,11 @@ final class DayCell extends JPanel {
      * @param workMode     its work mode, or null for a non-working day or when no cycle is active
      * @param today        whether the date is the current system date
      * @param noCycleLabel what a working day without a work mode is called, or null to name nothing
+     * @param status       the holiday, vacation day or day off on the date
      * @param messages     the language of the description
      */
-    static String describe(LocalDate date, WorkMode workMode, boolean today, String noCycleLabel, Messages messages) {
+    static String describe(LocalDate date, WorkMode workMode, boolean today, String noCycleLabel, DayStatus status,
+            Messages messages) {
         String description = messages.longDate(date);
         if (CalendarMonth.isWeekend(date)) {
             description = messages.format("day.nonWorking", description);
@@ -230,6 +289,54 @@ final class DayCell extends JPanel {
         } else if (noCycleLabel != null) {
             description = messages.format("day.withMode", description, noCycleLabel);
         }
+        if (status.holiday().isPresent()) {
+            String name = status.holiday().get().name();
+            description = name.isEmpty() ? messages.format("day.holiday", description)
+                    : messages.format("day.holiday.named", description, name);
+        }
+        description = switch (status.vacation()) {
+            case NONE -> description;
+            case CHARGED -> messages.format("day.vacation", description);
+            case DAY_OFF -> messages.format("day.dayOff", description);
+        };
         return today ? messages.format("day.today", description) : description;
+    }
+
+    /**
+     * The day number at the start, and the holiday mark and the word of the plan at the end. In a
+     * narrow cell the word is left out: the marks stay, and the tooltip says it.
+     */
+    private final class DayHeader extends JPanel {
+
+        DayHeader() {
+            super(null);
+        }
+
+        @Override
+        public void doLayout() {
+            Dimension day = dayLabel.getPreferredSize();
+            Dimension mark = holidayLabel.getPreferredSize();
+            Dimension word = planLabel.getPreferredSize();
+            int gap = CalendarStyle.scale(3);
+            dayLabel.setBounds(0, 0, Math.min(day.width, getWidth()), getHeight());
+            int markWidth = mark.width == 0 ? 0 : mark.width + gap;
+            boolean wordFits = day.width + markWidth + word.width <= getWidth();
+            int wordWidth = wordFits ? word.width : 0;
+            planLabel.setBounds(getWidth() - wordWidth, 0, wordWidth, getHeight());
+            holidayLabel.setBounds(getWidth() - (wordFits ? word.width + markWidth : mark.width), 0, mark.width, getHeight());
+        }
+
+        /** Without the word, which must not make the cells, all of one width, any wider. */
+        @Override
+        public Dimension getPreferredSize() {
+            Dimension day = dayLabel.getPreferredSize();
+            return new Dimension(day.width + holidayLabel.getPreferredSize().width,
+                    Math.max(day.height, planLabel.getPreferredSize().height));
+        }
+
+        @Override
+        public Dimension getMinimumSize() {
+            return getPreferredSize();
+        }
     }
 }

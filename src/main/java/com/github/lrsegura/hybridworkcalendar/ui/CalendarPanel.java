@@ -17,6 +17,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -48,6 +49,11 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
  * the arrow keys and selected with Enter or Space. Selection survives month navigation; the
  * hover is cleared whenever another month is shown.
  *
+ * <p>In the vacation planner (RF-17) the unit is the date instead: only working days react to the
+ * pointer, every arrow key moves the focus by days, and a click, Enter or Space reports the date,
+ * whatever it is, to the listener, which decides whether a vacation can start there. The selected
+ * week is kept but not drawn meanwhile.
+ *
  * <p>Work modes come from the active {@link WorkSchedule}; the panel only decides that weekends
  * are shown without a work color.
  */
@@ -64,6 +70,8 @@ public final class CalendarPanel extends JPanel {
     private static final String ACTION_PREVIOUS_WEEK = "focusPreviousWeek";
     private static final String ACTION_NEXT_WEEK = "focusNextWeek";
     private static final String ACTION_SELECT_WEEK = "selectFocusedWeek";
+    private static final String ACTION_PREVIOUS_DAY = "focusPreviousDay";
+    private static final String ACTION_NEXT_DAY = "focusNextDay";
 
     private final List<DayCell> cells = new ArrayList<>(CalendarMonth.CELL_COUNT);
     private final List<JLabel> dayNameLabels = new ArrayList<>(CalendarMonth.DAYS_PER_WEEK);
@@ -76,6 +84,11 @@ public final class CalendarPanel extends JPanel {
     private LocalDate hoveredWeekStart;
     private LocalDate focusedWeekStart;
     private Consumer<LocalDate> weekSelectionListener = weekStart -> {
+    };
+    private CalendarPlan plan = CalendarPlan.NONE;
+    private LocalDate hoveredDate;
+    private LocalDate focusedDate;
+    private Consumer<LocalDate> dateListener = date -> {
     };
     private Messages messages = Messages.english();
 
@@ -122,8 +135,53 @@ public final class CalendarPanel extends JPanel {
             String fullName = messages.standaloneDayName(dayOfWeek);
             label.setToolTipText(isWeekend(dayOfWeek) ? messages.format("calendar.weekday.weekend", fullName) : fullName);
         }
-        gridPanel.getAccessibleContext().setAccessibleName(messages.text("calendar.weeks.accessibleName"));
-        gridPanel.getAccessibleContext().setAccessibleDescription(messages.text("calendar.weeks.accessibleDescription"));
+        applyGridTexts();
+    }
+
+    private void applyGridTexts() {
+        if (plan.selectable()) {
+            gridPanel.getAccessibleContext().setAccessibleName(messages.text("calendar.days.accessibleName"));
+            // The focused date first: it is what changes while the arrow keys move the focus.
+            String instructions = messages.text("calendar.days.accessibleDescription");
+            DayCell focused = cellOf(focusedDate);
+            gridPanel.getAccessibleContext().setAccessibleDescription(focused == null ? instructions
+                    : focused.getToolTipText() + ". " + instructions);
+        } else {
+            gridPanel.getAccessibleContext().setAccessibleName(messages.text("calendar.weeks.accessibleName"));
+            gridPanel.getAccessibleContext().setAccessibleDescription(messages.text("calendar.weeks.accessibleDescription"));
+        }
+    }
+
+    /**
+     * Marks the holidays and the vacation, and chooses between week and date interaction. The
+     * month, the cycle and the selected week are kept.
+     */
+    void setPlan(CalendarPlan plan) {
+        boolean modeChanged = plan.selectable() != this.plan.selectable();
+        this.plan = Objects.requireNonNull(plan, "Plan must not be null.");
+        if (visibleMonth == null) {
+            return;
+        }
+        if (modeChanged) {
+            hoveredWeekStart = null;
+            hoveredDate = null;
+            focusedDate = initialFocusedDate();
+        }
+        refreshCells();
+        applyGridTexts();
+    }
+
+    /** Sets the listener told which date the user chooses in the vacation planner. */
+    void setDateListener(Consumer<LocalDate> listener) {
+        dateListener = Objects.requireNonNull(listener, "Listener must not be null.");
+    }
+
+    /** The vacation start if it is in the grid, else today, else the first day of the month. */
+    private LocalDate initialFocusedDate() {
+        if (plan.selectedStart() != null && visibleMonth.contains(plan.selectedStart())) {
+            return plan.selectedStart();
+        }
+        return visibleMonth.isInMonth(today) ? today : visibleMonth.getYearMonth().atDay(1);
     }
 
     /**
@@ -137,7 +195,10 @@ public final class CalendarPanel extends JPanel {
         this.today = Objects.requireNonNull(today, "Today must not be null.");
         hoveredWeekStart = null;
         focusedWeekStart = isVisible(selectedWeekStart) ? selectedWeekStart : month.getWeekStart(0);
+        hoveredDate = null;
+        focusedDate = initialFocusedDate();
         refreshCells();
+        applyGridTexts();
     }
 
     /**
@@ -177,6 +238,7 @@ public final class CalendarPanel extends JPanel {
         for (int index = 0; index < CalendarMonth.CELL_COUNT; index++) {
             LocalDate date = dates.get(index);
             cells.get(index).showDate(date, visibleMonth.isInMonth(date), date.equals(today), workModeOf(date));
+            cells.get(index).showStatus(plan.overlay().statusOf(date));
         }
         revalidate();
         repaint();
@@ -240,6 +302,39 @@ public final class CalendarPanel extends JPanel {
 
     List<JLabel> getDayNameLabels() {
         return List.copyOf(dayNameLabels);
+    }
+
+    LocalDate getHoveredDate() {
+        return hoveredDate;
+    }
+
+    LocalDate getFocusedDate() {
+        return focusedDate;
+    }
+
+    CalendarPlan getPlan() {
+        return plan;
+    }
+
+    private DayCell cellOf(LocalDate date) {
+        return date == null || visibleMonth == null || !visibleMonth.contains(date) ? null
+                : cells.get(Math.toIntExact(ChronoUnit.DAYS.between(visibleMonth.getFirstVisibleDay(), date)));
+    }
+
+    /** Moves the keyboard focus by days within the visible grid, in the vacation planner. */
+    void moveDateFocus(int days) {
+        if (focusedDate != null && visibleMonth.contains(focusedDate.plusDays(days))) {
+            focusedDate = focusedDate.plusDays(days);
+            applyGridTexts();
+            gridPanel.repaint();
+        }
+    }
+
+    /** Reports the date that has the keyboard focus, in the vacation planner. */
+    void chooseFocusedDate() {
+        if (focusedDate != null) {
+            dateListener.accept(focusedDate);
+        }
     }
 
     /** Moves the keyboard focus to another row of the visible grid, without leaving it. */
@@ -324,6 +419,8 @@ public final class CalendarPanel extends JPanel {
 
     private void installKeyboardActions() {
         InputMap inputMap = gridPanel.getInputMap(JComponent.WHEN_FOCUSED);
+        inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_LEFT, 0), ACTION_PREVIOUS_DAY);
+        inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_RIGHT, 0), ACTION_NEXT_DAY);
         inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_UP, 0), ACTION_PREVIOUS_WEEK);
         inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_DOWN, 0), ACTION_NEXT_WEEK);
         inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), ACTION_SELECT_WEEK);
@@ -333,21 +430,108 @@ public final class CalendarPanel extends JPanel {
         actionMap.put(ACTION_PREVIOUS_WEEK, new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent event) {
-                moveFocus(-1);
+                if (plan.selectable()) {
+                    moveDateFocus(-CalendarMonth.DAYS_PER_WEEK);
+                } else {
+                    moveFocus(-1);
+                }
             }
         });
+        actionMap.put(ACTION_PREVIOUS_DAY, new DayStep(-1));
+        actionMap.put(ACTION_NEXT_DAY, new DayStep(1));
         actionMap.put(ACTION_NEXT_WEEK, new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent event) {
-                moveFocus(1);
+                if (plan.selectable()) {
+                    moveDateFocus(CalendarMonth.DAYS_PER_WEEK);
+                } else {
+                    moveFocus(1);
+                }
             }
         });
         actionMap.put(ACTION_SELECT_WEEK, new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent event) {
-                selectFocusedWeek();
+                if (plan.selectable()) {
+                    chooseFocusedDate();
+                } else {
+                    selectFocusedWeek();
+                }
             }
         });
+    }
+
+    /** Left and Right: a day in the vacation planner, nothing while weeks are selected. */
+    private final class DayStep extends AbstractAction {
+
+        private final int days;
+
+        DayStep(int days) {
+            this.days = days;
+        }
+
+        @Override
+        public boolean isEnabled() {
+            return plan.selectable();
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent event) {
+            moveDateFocus(days);
+        }
+    }
+
+    /** Returns the date under a point of the grid, its share of the gaps included, or null outside. */
+    private LocalDate dateAt(Point gridPoint) {
+        LocalDate weekStart = gridPanel.contains(gridPoint) ? weekStartAt(gridPoint) : null;
+        if (weekStart == null) {
+            return null;
+        }
+        for (int column = CalendarMonth.DAYS_PER_WEEK - 1; column > 0; column--) {
+            if (gridPoint.x >= cells.get(column).getX() - CalendarStyle.scale(CELL_GAP) / 2) {
+                return weekStart.plusDays(column);
+            }
+        }
+        return weekStart;
+    }
+
+    private void setHoveredDate(LocalDate date) {
+        LocalDate hovered = date != null && plan.canStartOn(date) ? date : null;
+        if (!Objects.equals(hovered, hoveredDate)) {
+            hoveredDate = hovered;
+            gridPanel.repaint();
+        }
+    }
+
+    private void paintDateDecorations(Graphics2D graphics, float arc) {
+        if (cellOf(hoveredDate) != null) {
+            graphics.setColor(CalendarStyle.color(CalendarStyle.WEEK_HOVER_FILL));
+            graphics.fill(roundRect(dateBounds(hoveredDate), 0f, arc));
+        }
+        if (cellOf(plan.selectedStart()) != null) {
+            float strokeWidth = CalendarStyle.scale(SELECTION_BORDER_WIDTH);
+            graphics.setColor(CalendarStyle.color(CalendarStyle.WEEK_SELECTION_OUTLINE));
+            graphics.setStroke(new BasicStroke(strokeWidth));
+            graphics.draw(roundRect(dateBounds(plan.selectedStart()), strokeWidth / 2f, arc - strokeWidth / 2f));
+        }
+        if (gridPanel.isFocusOwner() && cellOf(focusedDate) != null) {
+            paintFocus(graphics, dateBounds(focusedDate));
+        }
+    }
+
+    private Rectangle dateBounds(LocalDate date) {
+        Rectangle bounds = cellOf(date).getBounds();
+        int halfGap = CalendarStyle.scale(CELL_GAP) / 2;
+        bounds.grow(halfGap, halfGap);
+        return bounds;
+    }
+
+    private static void paintFocus(Graphics2D graphics, Rectangle bounds) {
+        float dash = CalendarStyle.scale(3f);
+        graphics.setColor(CalendarStyle.color(CalendarStyle.WEEK_FOCUS_OUTLINE));
+        graphics.setStroke(new BasicStroke(CalendarStyle.scale(1f), BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER,
+                10f, new float[] {dash, dash}, 0f));
+        graphics.draw(roundRect(bounds, CalendarStyle.scale(FOCUS_INSET) + 0.5f, 0f));
     }
 
     /** Returns the week under a point of the grid, or null when no month is laid out. */
@@ -378,6 +562,10 @@ public final class CalendarPanel extends JPanel {
         graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         graphics.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
         float arc = CalendarStyle.scale((float) CalendarStyle.size(CalendarStyle.WEEK_ARC));
+        if (plan.selectable()) {
+            paintDateDecorations(graphics, arc);
+            return;
+        }
         if (isVisible(hoveredWeekStart) && !hoveredWeekStart.equals(selectedWeekStart)) {
             graphics.setColor(CalendarStyle.color(CalendarStyle.WEEK_HOVER_FILL));
             graphics.fill(roundRect(rowBounds(hoveredWeekStart), 0f, arc));
@@ -393,12 +581,7 @@ public final class CalendarPanel extends JPanel {
             graphics.draw(roundRect(bounds, strokeWidth / 2f, arc - strokeWidth / 2f));
         }
         if (gridPanel.isFocusOwner() && isVisible(focusedWeekStart)) {
-            Rectangle bounds = rowBounds(focusedWeekStart);
-            float dash = CalendarStyle.scale(3f);
-            graphics.setColor(CalendarStyle.color(CalendarStyle.WEEK_FOCUS_OUTLINE));
-            graphics.setStroke(new BasicStroke(CalendarStyle.scale(1f), BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER,
-                    10f, new float[] {dash, dash}, 0f));
-            graphics.draw(roundRect(bounds, CalendarStyle.scale(FOCUS_INSET) + 0.5f, 0f));
+            paintFocus(graphics, rowBounds(focusedWeekStart));
         }
     }
 
@@ -441,12 +624,20 @@ public final class CalendarPanel extends JPanel {
 
         @Override
         public void mouseEntered(MouseEvent event) {
-            setHoveredWeekStart(weekStartAt(toGrid(event)));
+            hover(event);
         }
 
         @Override
         public void mouseMoved(MouseEvent event) {
-            setHoveredWeekStart(weekStartAt(toGrid(event)));
+            hover(event);
+        }
+
+        private void hover(MouseEvent event) {
+            if (plan.selectable()) {
+                setHoveredDate(dateAt(toGrid(event)));
+            } else {
+                setHoveredWeekStart(weekStartAt(toGrid(event)));
+            }
         }
 
         @Override
@@ -455,12 +646,24 @@ public final class CalendarPanel extends JPanel {
             // only leaving the grid itself clears the hover.
             if (!gridPanel.contains(toGrid(event))) {
                 setHoveredWeekStart(null);
+                setHoveredDate(null);
             }
         }
 
         @Override
         public void mousePressed(MouseEvent event) {
             if (!SwingUtilities.isLeftMouseButton(event)) {
+                return;
+            }
+            if (plan.selectable()) {
+                LocalDate date = dateAt(toGrid(event));
+                if (date != null) {
+                    gridPanel.requestFocusInWindow();
+                    focusedDate = date;
+                    applyGridTexts();
+                    gridPanel.repaint();
+                    dateListener.accept(date);
+                }
                 return;
             }
             LocalDate weekStart = weekStartAt(toGrid(event));

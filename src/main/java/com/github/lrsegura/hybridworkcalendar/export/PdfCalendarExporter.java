@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Path;
 import java.time.Month;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -50,9 +51,8 @@ public final class PdfCalendarExporter {
                         new PDType1Font(Standard14Fonts.FontName.HELVETICA),
                         new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD), request.getMessages());
                 switch (request.getScope()) {
-                    case MONTH -> pages.drawMonth(PrintedMonth.of(request.getMonth(), request.getSchedule()),
-                            request.getPeriodTitle(), request.getSchedule());
-                    case YEAR -> pages.drawYear(printedYear(request), request.getPeriodTitle(), request.getSchedule());
+                    case MONTH -> pages.drawMonth(printed(request.getMonth(), request), request);
+                    case YEAR -> pages.drawYear(printedYear(request), request);
                 }
             }
             document.save(output);
@@ -77,8 +77,12 @@ public final class PdfCalendarExporter {
     private static List<PrintedMonth> printedYear(CalendarExportRequest request) {
         List<PrintedMonth> months = new ArrayList<>(Month.values().length);
         for (Month month : Month.values()) {
-            months.add(PrintedMonth.of(request.getYear().atMonth(month), request.getSchedule()));
+            months.add(printed(request.getYear().atMonth(month), request));
         }
         return months;
+    }
+
+    private static PrintedMonth printed(YearMonth month, CalendarExportRequest request) {
+        return PrintedMonth.of(month, request.getSchedule().orElse(null), request.getOverlay());
     }
 }

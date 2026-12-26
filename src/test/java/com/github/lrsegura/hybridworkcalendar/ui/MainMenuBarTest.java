@@ -103,7 +103,7 @@ class MainMenuBarTest {
             iCalendarExportAction = new ICalendarExportAction(panel::exportSnapshot, iCalendarDialogs,
                     (request, destination, replace) -> new ExportFiles.Publication(destination, Optional.empty()), ioExecutor,
                     exportGuard, message -> { }, message -> { });
-            panel.setActiveScheduleListener(exportGuard::refresh);
+            panel.setExportableListener(exportGuard::refresh);
             return action;
         });
         menuBar = onEdt(() -> new MainMenuBar(exportAction, iCalendarExportAction, () -> {

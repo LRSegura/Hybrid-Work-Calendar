@@ -32,6 +32,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import com.formdev.flatlaf.util.UIScale;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
+import com.github.lrsegura.hybridworkcalendar.export.EventCategory;
 import com.github.lrsegura.hybridworkcalendar.export.ExportScope;
 import com.github.lrsegura.hybridworkcalendar.export.WorkdayFilter;
 
@@ -142,7 +143,8 @@ class ICalendarOptionsPanelTest {
         onEdt(() -> {
             JRadioButton both = panel.getFilterButton(WorkdayFilter.ON_SITE_AND_REMOTE);
             List<AbstractButton> expected = List.of(panel.getPeriodButton(ExportScope.MONTH), panel.getPeriodButton(ExportScope.YEAR),
-                    panel.getFilterButton(WorkdayFilter.ON_SITE_ONLY), panel.getFilterButton(WorkdayFilter.REMOTE_ONLY), both,
+                    panel.getCategoryButton(EventCategory.WORK_SCHEDULE), panel.getCategoryButton(EventCategory.VACATION),
+                    panel.getCategoryButton(EventCategory.HOLIDAYS), panel.getFilterButton(WorkdayFilter.ON_SITE_ONLY), panel.getFilterButton(WorkdayFilter.REMOTE_ONLY), both,
                     panel.getExportButton(), panel.getCancelButton());
             assertAll(
                     () -> assertEquals(KeyEvent.VK_M, panel.getPeriodButton(ExportScope.MONTH).getMnemonic()),
@@ -153,7 +155,11 @@ class ICalendarOptionsPanelTest {
                     () -> assertEquals("On-site ".length(), both.getDisplayedMnemonicIndex(), "the a of \"and\""),
                     () -> assertEquals(KeyEvent.VK_E, panel.getExportButton().getMnemonic()),
                     () -> assertEquals(expected, buttonsInOrder(panel)),
-                    () -> assertTrue(expected.stream().allMatch(button -> button.isFocusable() && button.isEnabled())),
+                    () -> assertTrue(expected.stream().allMatch(AbstractButton::isFocusable)),
+                    // This snapshot has no vacation and no holidays to include.
+                    () -> assertEquals(List.of(panel.getCategoryButton(EventCategory.VACATION),
+                            panel.getCategoryButton(EventCategory.HOLIDAYS)),
+                            expected.stream().filter(button -> !button.isEnabled()).toList()),
                     () -> assertEquals(ICalendarOptionsPanel.PERIOD_HEADING,
                             panel.getPeriodButton(ExportScope.YEAR).getAccessibleContext().getAccessibleDescription()),
                     () -> assertEquals(ICalendarOptionsPanel.WORKDAYS_HEADING,

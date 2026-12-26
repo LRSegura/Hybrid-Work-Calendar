@@ -48,6 +48,19 @@ final class PdfCanvas {
         stream.stroke();
     }
 
+    /** Fills the diamond that touches the middle of each side of a box. */
+    void fillDiamond(Box box, Rgb color) throws IOException {
+        stream.setNonStrokingColor(color.red(), color.green(), color.blue());
+        float middleX = box.x() + box.width() / 2;
+        float middleY = pageHeight - (box.y() + box.height() / 2);
+        stream.moveTo(middleX, pageHeight - box.y());
+        stream.lineTo(box.right(), middleY);
+        stream.lineTo(middleX, pageHeight - box.bottom());
+        stream.lineTo(box.x(), middleY);
+        stream.closePath();
+        stream.fill();
+    }
+
     /**
      * Writes one line of text.
      *

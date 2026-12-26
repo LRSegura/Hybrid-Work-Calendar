@@ -145,7 +145,7 @@ class LanguageSwitchTest {
             iCalendarAction = onEdt(() -> new ICalendarExportAction(panel::exportSnapshot, iCalendarDialogs,
                     new ICalendarExporter()::export, exportExecutor, guard, panel::showExportSucceeded,
                     panel::showExportFailed));
-            panel.setActiveScheduleListener(guard::refresh);
+            panel.setExportableListener(guard::refresh);
             menuBar = onEdt(() -> new MainMenuBar(pdfAction, iCalendarAction, () -> {
             }, theme -> {
             }, this::choose, () -> shown));
@@ -399,7 +399,8 @@ class LanguageSwitchTest {
                         () -> assertEquals("Enero", january.getHeadingButton().getText()),
                         () -> assertEquals(List.of("Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sá"),
                                 january.getDayNameLabels().stream().map(javax.swing.JLabel::getText).toList()),
-                        () -> assertEquals(List.of("Remoto", "Presencial", "Días no laborables", "Hoy", "Semana seleccionada"),
+                        () -> assertEquals(List.of("Remoto", "Presencial", "Días no laborables", "Hoy", "Semana seleccionada",
+                                "Día de vacaciones", "Descanso", "Feriado"),
                                 panel.getLegendEntries().stream().map(javax.swing.JLabel::getText).toList()),
                         () -> assertEquals("Ciclo semanal", rendered(panel.getScheduleTypeComboBox(), ScheduleType.WEEKLY)),
                         () -> assertEquals("Elige un día", rendered(panel.getOnSiteDayComboBox(), null)),

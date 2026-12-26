@@ -99,7 +99,7 @@ class MainPanelExportTest {
         PdfExportAction action = onEdt(() -> {
             PdfExportAction created = new PdfExportAction(panel::exportRequest, dialogs, exporter::export, executor,
                     panel::showExportSucceeded, panel::showExportFailed);
-            panel.setActiveScheduleListener(created::refreshEnabled);
+            panel.setExportableListener(created::refreshEnabled);
             return created;
         });
         return new Window(panel, action);
@@ -169,7 +169,7 @@ class MainPanelExportTest {
             panel.getOnSiteDayComboBox().setSelectedItem(DayOfWeek.FRIDAY);
         });
         selectWeek(panel, WEEK_OF_DECEMBER_6);
-        assertEquals(SAVED, request(panel).getSchedule());
+        assertEquals(SAVED, request(panel).getSchedule().orElseThrow());
     }
 
     @Test
@@ -186,11 +186,11 @@ class MainPanelExportTest {
         selectWeek(panel, WEEK_OF_DECEMBER_6);
         onEdt(() -> panel.getGenerateButton().doClick(0));
         assertTrue(onEdt(panel::isBusy));
-        assertEquals(SAVED, request(panel).getSchedule(), "not applied before it is saved");
+        assertEquals(SAVED, request(panel).getSchedule().orElseThrow(), "not applied before it is saved");
 
         manualExecutor.runNext();
         waitOnEdtUntil(() -> !panel.isBusy(), "the save finishes");
-        assertEquals(new WorkSchedule(WEEK_OF_DECEMBER_6, 2, 2), request(panel).getSchedule());
+        assertEquals(new WorkSchedule(WEEK_OF_DECEMBER_6, 2, 2), request(panel).getSchedule().orElseThrow());
     }
 
     @Test
@@ -206,7 +206,7 @@ class MainPanelExportTest {
         waitUntilIdle(window);
         assertAll(
                 () -> assertTrue(onEdt(window.action()::isEnabled)),
-                () -> assertEquals(SAVED, request(panel).getSchedule()));
+                () -> assertEquals(SAVED, request(panel).getSchedule().orElseThrow()));
     }
 
     @Test

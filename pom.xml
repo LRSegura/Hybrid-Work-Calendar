@@ -12,8 +12,8 @@
   <description>
     Java Swing desktop application for visualizing recurring hybrid work schedules
     (remote and on-site weeks, or one on-site day every four weeks) on monthly and annual
-    calendars in English or Spanish, with export of the month or year shown to PDF and of its
-    workdays to iCalendar.
+    calendars in English or Spanish, with a vacation planner and export of the month or year
+    shown to PDF and iCalendar.
   </description>
   <url>https://github.com/LRSegura/Hybrid-Work-Calendar</url>
   <inceptionYear>2026</inceptionYear>

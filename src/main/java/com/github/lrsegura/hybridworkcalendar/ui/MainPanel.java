@@ -18,6 +18,7 @@ import java.time.LocalDate;
 import java.time.Month;
 import java.time.Year;
 import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,7 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
 import javax.swing.DefaultListCellRenderer;
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
@@ -56,12 +58,16 @@ import com.formdev.flatlaf.util.UIScale;
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult;
 import com.github.lrsegura.hybridworkcalendar.config.SavedPreferences;
+import com.github.lrsegura.hybridworkcalendar.config.StoredPlanner;
 import com.github.lrsegura.hybridworkcalendar.config.ThemePreference;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay;
 import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
+import com.github.lrsegura.hybridworkcalendar.domain.VacationRequest;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.export.CalendarExportRequest;
+import com.github.lrsegura.hybridworkcalendar.export.ExportScope;
 import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
 import com.github.lrsegura.hybridworkcalendar.i18n.FileProblems;
 import com.github.lrsegura.hybridworkcalendar.i18n.Localizable;
@@ -72,7 +78,8 @@ import com.github.lrsegura.hybridworkcalendar.ui.ChevronIcon.Direction;
 
 /**
  * Content of the main window: the cycle settings, the month toolbar, the calendar and the legend.
- * It coordinates four separate kinds of state:
+ * It coordinates four separate kinds of state of the work schedule, and hands the vacation planner
+ * (RF-17), chosen with the planning mode selector, to {@link VacationPlanner}, which keeps its own:
  *
  * <ul>
  *     <li>pending: the schedule type, the spinner values, the on-site day and the selected week,
@@ -132,6 +139,8 @@ final class MainPanel extends JPanel {
     private final CardLayout calendarCards = new CardLayout();
     /** The central area: the monthly calendar or the annual overview, one at a time. */
     private final JPanel calendarViews = new JPanel(calendarCards);
+    private final JToggleButton scheduleModeButton = new JToggleButton();
+    private final JToggleButton plannerModeButton = new JToggleButton();
     private final JToggleButton monthlyViewButton = new JToggleButton();
     private final JToggleButton annualViewButton = new JToggleButton();
     /** The language of every text shown; a language change replaces it. */
@@ -160,6 +169,9 @@ final class MainPanel extends JPanel {
     private JLabel onSiteWeeksCaption;
     private JLabel onSiteDayCaption;
     private JComponent viewSelector;
+    private JComponent modeSelector;
+    /** The cycle settings, which the settings of the planner replace while planning. */
+    private JPanel scheduleSection;
 
     // Fields shown for one schedule type only, and the caption that names the selected week.
     private JPanel remoteWeeksField;
@@ -169,7 +181,6 @@ final class MainPanel extends JPanel {
 
     // Sizes measured from the theme fonts and controls; they are measured again after a theme change.
     private JPanel selectedWeekField;
-    private JPanel selectedWeekFieldFrame;
     private JPanel[] toolbarSides;
 
     /**
@@ -179,12 +190,15 @@ final class MainPanel extends JPanel {
     private CalendarMonth visibleMonth;
     /** The calendar shown in the central area. */
     private CalendarView view = CalendarView.MONTHLY;
+    /** What the calendars are used for; the application always starts with the work schedule. */
+    private PlanningMode mode = PlanningMode.WORK_SCHEDULE;
+    private final VacationPlanner planner;
     /** Pending reference chosen in the calendar; it does not change the active cycle by itself. */
     private LocalDate selectedWeekStart;
     /** Cycle applied by the last successful Generate or restored at startup, or null. */
     private WorkSchedule activeSchedule;
-    /** Told whenever the active cycle is applied or removed, such as the export actions. */
-    private Runnable activeScheduleListener = () -> {
+    /** Told whenever what can be exported may have changed: the cycle, the plan or the period shown. */
+    private Runnable exportableListener = () -> {
     };
     /** True while Generate or Reset is saving; no other one may start meanwhile. */
     private boolean busy;
@@ -248,20 +262,34 @@ final class MainPanel extends JPanel {
         this.configStore = Objects.requireNonNull(configStore, "Configuration store must not be null.");
         this.ioExecutor = Objects.requireNonNull(ioExecutor, "Executor must not be null.");
 
+        planner = new VacationPlanner(new PlannerState(loaded.planner()), configStore,
+                createNumberSpinner(VacationRequest.DEFAULT_DAYS, VacationRequest.MIN_DAYS, VacationRequest.MAX_DAYS),
+                new PlannerHost(), new SwingPlannerDialogs(this), messages);
+
         JPanel headerPanel = new JPanel(new BorderLayout(0, CalendarStyle.scale(SECTION_GAP)));
         headerPanel.setBorder(CalendarStyle.padding(SECTION_GAP, OUTER_PADDING, SECTION_GAP, OUTER_PADDING));
-        headerPanel.add(createConfigurationPanel(), BorderLayout.NORTH);
+        scheduleSection = createConfigurationPanel();
+        planner.getSection().setVisible(false);
+        planner.getSummary().setVisible(false);
+        // Only one of the two is visible, and the layout gives an invisible one no room.
+        JPanel settingsArea = new JPanel(new BorderLayout());
+        settingsArea.add(scheduleSection, BorderLayout.NORTH);
+        settingsArea.add(planner.getSection(), BorderLayout.SOUTH);
+        headerPanel.add(settingsArea, BorderLayout.NORTH);
         headerPanel.add(createNavigationPanel(), BorderLayout.CENTER);
         add(headerPanel, BorderLayout.NORTH);
         calendarViews.add(calendarPanel, CalendarView.MONTHLY.name());
         calendarViews.add(annualPanel, CalendarView.ANNUAL.name());
         add(calendarViews, BorderLayout.CENTER);
+        add(planner.getSummary(), BorderLayout.LINE_END);
         add(createFooterPanel(), BorderLayout.SOUTH);
         applyTexts();
         updateMeasuredSizes();
 
         calendarPanel.setWeekSelectionListener(this::onWeekSelected);
         annualPanel.setMonthOpenedListener(this::openMonth);
+        calendarPanel.setDateListener(planner::chooseDate);
+        annualPanel.setDateListener(planner::chooseDate);
         remoteWeeksSpinner.addChangeListener(event -> onPendingControlChanged());
         onSiteWeeksSpinner.addChangeListener(event -> onPendingControlChanged());
         scheduleTypeComboBox.addActionListener(event -> {
@@ -277,6 +305,8 @@ final class MainPanel extends JPanel {
         showMonth(currentMonth());
         updateLabels();
         applyLoadResult(loaded);
+        showPlan();
+        reportPlannerWarnings(loaded.planner());
         expectedSavedTheme = loaded.theme().orElse(null);
         expectedSavedLanguage = loaded.language().orElse(null);
     }
@@ -295,6 +325,7 @@ final class MainPanel extends JPanel {
         applyTexts();
         calendarPanel.applyLanguage(messages);
         annualPanel.applyLanguage(messages);
+        planner.applyLanguage(messages);
         updateNavigationLabels();
         showScheduleTypeControls();
         updateLabels();
@@ -373,6 +404,15 @@ final class MainPanel extends JPanel {
             button.setToolTipText(messages.text(key + ".tooltip"));
             button.getAccessibleContext().setAccessibleName(messages.text(key + ".accessibleName"));
         }
+        for (PlanningMode chosen : PlanningMode.values()) {
+            JToggleButton button = modeButton(chosen);
+            String key = "planning." + chosen.name();
+            button.setText(messages.text(key + ".button"));
+            button.setMnemonic(messages.mnemonic(key + ".mnemonic"));
+            button.setToolTipText(messages.text(key + ".tooltip"));
+            button.getAccessibleContext().setAccessibleName(messages.text(key));
+        }
+        modeSelector.getAccessibleContext().setAccessibleName(messages.text("planning.selector.accessibleName"));
         viewSelector.getAccessibleContext().setAccessibleName(messages.text("view.selector.accessibleName"));
         statusArea.getAccessibleContext().setAccessibleName(messages.text("status.accessibleName"));
         for (Map.Entry<LegendItem, JLabel> entry : legendEntries.entrySet()) {
@@ -402,6 +442,7 @@ final class MainPanel extends JPanel {
         for (Map.Entry<LegendItem, JLabel> entry : legendEntries.entrySet()) {
             entry.getValue().setIcon(entry.getKey().swatch());
         }
+        planner.refreshTheme();
         updateLabels();
         updateMeasuredSizes();
         calendarPanel.refreshTheme();
@@ -557,12 +598,13 @@ final class MainPanel extends JPanel {
      */
     private void activate(WorkSchedule schedule) {
         activeSchedule = schedule;
+        scheduleChanged();
         calendarPanel.setWorkSchedule(activeSchedule);
         if (view == CalendarView.ANNUAL) {
             showAnnualYear();
         }
         updateLabels();
-        activeScheduleListener.run();
+        exportableListener.run();
     }
 
     private void reset() {
@@ -577,6 +619,7 @@ final class MainPanel extends JPanel {
 
     private void resetInMemory() {
         activeSchedule = null;
+        scheduleChanged();
         selectedWeekStart = null;
         calendarPanel.setWorkSchedule(null);
         calendarPanel.setSelectedWeekStart(null);
@@ -590,7 +633,147 @@ final class MainPanel extends JPanel {
         showMonth(currentMonth());
         updateLabels();
         clearStatus();
-        activeScheduleListener.run();
+        exportableListener.run();
+    }
+
+    // ---- Vacation planner ------------------------------------------------------------------
+
+    /** The active cycle was applied or removed: the vacations keep their dates, not their statistics. */
+    private void scheduleChanged() {
+        planner.getState().setSchedule(activeSchedule);
+        planner.refresh();
+        showPlan();
+    }
+
+    /**
+     * Shows the settings of a planning mode and lets the calendars select weeks or dates. The view,
+     * the cursor, the pending cycle settings and the simulation are kept, and nothing is saved.
+     */
+    private void showMode(PlanningMode shown) {
+        modeButton(shown).setSelected(true);
+        if (shown == mode) {
+            return;
+        }
+        mode = shown;
+        boolean planning = shown == PlanningMode.VACATION_PLANNER;
+        // One status line, in whichever section is visible.
+        (planning ? planner.getSection() : scheduleSection).add(statusArea, BorderLayout.SOUTH);
+        scheduleSection.setVisible(!planning);
+        planner.getSection().setVisible(planning);
+        planner.getSummary().setVisible(planning);
+        if (planning) {
+            // A hint about the pending cycle would be about controls that are hidden now.
+            if (pendingHintShown) {
+                clearStatus();
+            }
+            planner.enter();
+        } else {
+            showPlan();
+            if (statusMessage == null) {
+                showPendingHint();
+            }
+        }
+        exportableListener.run();
+        revalidate();
+        repaint();
+    }
+
+    private JToggleButton modeButton(PlanningMode of) {
+        return of == PlanningMode.WORK_SCHEDULE ? scheduleModeButton : plannerModeButton;
+    }
+
+    /** Marks the holidays and the vacation of the mode in the visible view; the annual one takes them when shown. */
+    private void showPlan() {
+        CalendarPlan plan = planner.getState().calendarPlan(mode);
+        calendarPanel.setPlan(plan);
+        if (view == CalendarView.ANNUAL) {
+            annualPanel.setPlan(plan);
+        }
+        boolean planning = mode == PlanningMode.VACATION_PLANNER;
+        boolean vacation = planning || plan.overlay().vacation().isPresent();
+        legendEntries.get(LegendItem.VACATION_DAY).setVisible(vacation);
+        legendEntries.get(LegendItem.DAY_OFF).setVisible(vacation);
+        legendEntries.get(LegendItem.HOLIDAY).setVisible(planning || !plan.overlay().holidays().isEmpty());
+        updateSelectedWeekLegend();
+    }
+
+    /** The selected week is drawn only in the monthly calendar and while weeks are selected. */
+    private void updateSelectedWeekLegend() {
+        legendEntries.get(LegendItem.SELECTED_WEEK).setVisible(
+                view == CalendarView.MONTHLY && mode == PlanningMode.WORK_SCHEDULE);
+    }
+
+    /** Adds what is wrong with the holidays or the saved plan in the file to the startup message. */
+    private void reportPlannerWarnings(StoredPlanner stored) {
+        for (LocalizedMessage warning : new LocalizedMessage[] {stored.holidayWarning().orElse(null),
+                stored.vacationWarning().orElse(null), planner.savedPlanProblem()}) {
+            if (warning != null) {
+                showError(statusMessage == null ? warning
+                        : LocalizedMessage.of("status.twoSentences", statusMessage, warning));
+            }
+        }
+    }
+
+    /** Connects the planner to the file executor, the status line and the calendars. */
+    private final class PlannerHost implements VacationPlanner.Host {
+
+        @Override
+        public void runInBackground(VacationPlanner.FileOperation operation, Runnable onSuccess,
+                Consumer<IOException> onFailure) {
+            MainPanel.this.runInBackground(false, () -> {
+                operation.run();
+                return null;
+            }, done -> onSuccess.run(), onFailure);
+        }
+
+        @Override
+        public void showInfo(Localizable message) {
+            MainPanel.this.showInfo(message);
+        }
+
+        @Override
+        public void showError(Localizable message) {
+            MainPanel.this.showError(message);
+        }
+
+        @Override
+        public void clearStatus(Localizable shown) {
+            if (statusMessage == shown) {
+                MainPanel.this.clearStatus();
+            }
+        }
+
+        @Override
+        public void plannerChanged() {
+            showPlan();
+            exportableListener.run();
+        }
+
+        @Override
+        public LocalDate firstShownDate() {
+            YearMonth cursor = visibleMonth.getYearMonth();
+            return view == CalendarView.MONTHLY ? cursor.atDay(1) : cursor.withMonth(1).atDay(1);
+        }
+
+        @Override
+        public LocalDate lastShownDate() {
+            YearMonth cursor = visibleMonth.getYearMonth();
+            return view == CalendarView.MONTHLY ? cursor.atEndOfMonth() : cursor.withMonth(12).atEndOfMonth();
+        }
+
+        @Override
+        public void showDate(LocalDate date) {
+            showMonth(new CalendarMonth(YearMonth.from(date)));
+            if (view == CalendarView.ANNUAL) {
+                annualPanel.scrollToMonth(date.getMonth());
+            }
+        }
+
+        @Override
+        public LocalDate proposedDate() {
+            LocalDate today = LocalDate.now(clock);
+            return visibleMonth.isInMonth(today) ? today : visibleMonth.getYearMonth().atDay(1);
+        }
     }
 
     // ---- PDF and iCalendar export ----------------------------------------------------------
@@ -600,19 +783,25 @@ final class MainPanel extends JPanel {
      * the year of the navigation cursor in the annual view, whatever part of it is scrolled into
      * view, with the active cycle. Pending settings and the selected week are never part of it.
      *
-     * @return the request, or empty when no cycle is active
+     * @return the request, or empty when the period has no cycle, holiday or vacation
      */
     Optional<CalendarExportRequest> exportRequest() {
-        if (activeSchedule == null) {
-            return Optional.empty();
-        }
-        YearMonth cursor = visibleMonth.getYearMonth();
-        CalendarExportRequest request = switch (view) {
-            case MONTHLY -> CalendarExportRequest.forMonth(cursor, activeSchedule);
-            case ANNUAL -> CalendarExportRequest.forYear(Year.of(cursor.getYear()), activeSchedule);
-        };
-        // The document is in the language shown when the export begins.
-        return Optional.of(request.inLanguage(messages.getLanguage()));
+        ICalendarExportAction.Plan plan = exportedPlan();
+        CalendarExportRequest request = CalendarExportRequest
+                .of(view == CalendarView.MONTHLY ? ExportScope.MONTH : ExportScope.YEAR, visibleMonth.getYearMonth(),
+                        activeSchedule)
+                .withOverlay(plan.overlay(), plan.simulation())
+                // The document is in the language shown when the export begins.
+                .inLanguage(messages.getLanguage());
+        return Optional.of(request).filter(CalendarExportRequest::hasContent);
+    }
+
+    /** The holidays and the valid vacation shown: the simulation in the planner, the saved plan otherwise. */
+    private ICalendarExportAction.Plan exportedPlan() {
+        boolean planning = mode == PlanningMode.VACATION_PLANNER;
+        CalendarOverlay overlay = planner.getState().overlay(mode);
+        return new ICalendarExportAction.Plan(overlay,
+                planning && overlay.vacation().isPresent() && !planner.getState().isDraftSaved(), planning);
     }
 
     /**
@@ -620,22 +809,24 @@ final class MainPanel extends JPanel {
      * the monthly view, whose year the annual view shows, whatever part of it is scrolled into
      * view) and the view. Pending settings and the selected week are never part of it.
      *
-     * @return the snapshot, or empty when no cycle is active
+     * @return the snapshot, or empty when there is no cycle, holiday or vacation
      */
     Optional<ICalendarExportAction.Snapshot> exportSnapshot() {
-        if (activeSchedule == null) {
+        ICalendarExportAction.Plan plan = exportedPlan();
+        if (activeSchedule == null && !plan.hasVacation() && !plan.hasHolidays()) {
             return Optional.empty();
         }
         return Optional.of(new ICalendarExportAction.Snapshot(activeSchedule, visibleMonth.getYearMonth(), view,
-                messages.getLanguage()));
+                messages.getLanguage(), plan));
     }
 
     /**
-     * Sets what to tell whenever a cycle is applied or removed: a successful Generate or Reset, or
-     * the cycle restored at startup, which is applied before the listener can be set.
+     * Sets what to tell whenever what can be exported may have changed: a cycle, holidays or a
+     * vacation applied or removed, or another period, view or mode shown. What is restored at
+     * startup is applied before the listener can be set.
      */
-    void setActiveScheduleListener(Runnable listener) {
-        activeScheduleListener = Objects.requireNonNull(listener, "Listener must not be null.");
+    void setExportableListener(Runnable listener) {
+        exportableListener = Objects.requireNonNull(listener, "Listener must not be null.");
     }
 
     /** Shows on the status line that a document was exported, in the language shown. */
@@ -657,7 +848,7 @@ final class MainPanel extends JPanel {
     /** A pending control was changed: by the user, or by a restore or reset (no hint then). */
     private void onPendingControlChanged() {
         updateLabels();
-        if (!settingControls) {
+        if (!settingControls && mode == PlanningMode.WORK_SCHEDULE) {
             showPendingHint();
         }
     }
@@ -768,19 +959,18 @@ final class MainPanel extends JPanel {
         if (focusWasHidden) {
             (shown == CalendarView.MONTHLY ? monthlyViewButton : annualViewButton).requestFocusInWindow();
         }
-        // The annual view does not draw the selected week, so its legend entry is shown only with
-        // the monthly calendar.
-        legendEntries.get(LegendItem.SELECTED_WEEK).setVisible(shown == CalendarView.MONTHLY);
+        updateSelectedWeekLegend();
         updateNavigationLabels();
         showScheduleTypeControls();
         updateLabels();
         // A guidance message, or none, follows the view; any other message is kept.
-        if (pendingHintShown || statusMessage == null) {
+        if (mode == PlanningMode.WORK_SCHEDULE && (pendingHintShown || statusMessage == null)) {
             showPendingHint();
         }
     }
 
     private void showAnnualYear() {
+        annualPanel.setPlan(planner.getState().calendarPlan(mode));
         annualPanel.showYear(Year.of(visibleMonth.getYearMonth().getYear()), LocalDate.now(clock), activeSchedule);
     }
 
@@ -791,6 +981,7 @@ final class MainPanel extends JPanel {
                 : messages.year(visibleMonth.getYearMonth().getYear()));
         String previous = messages.text(monthly ? "navigation.previousMonth" : "navigation.previousYear");
         String next = messages.text(monthly ? "navigation.nextMonth" : "navigation.nextYear");
+        exportableListener.run();
         previousMonthButton.setToolTipText(previous);
         previousMonthButton.getAccessibleContext().setAccessibleName(previous);
         nextMonthButton.setToolTipText(next);
@@ -1081,7 +1272,7 @@ final class MainPanel extends JPanel {
         onSiteWeeksCaption = fieldCaption();
         onSiteWeeksCaption.setLabelFor(onSiteWeeksSpinner);
 
-        JComponent selectedWeekField = createSelectedWeekField();
+        JComponent selectedWeekFieldFrame = createSelectedWeekField();
         selectedWeekCaption = fieldCaption();
         selectedWeekCaption.setLabelFor(selectedWeekLabel);
 
@@ -1097,7 +1288,7 @@ final class MainPanel extends JPanel {
         fieldsPanel.add(remoteWeeksField);
         fieldsPanel.add(onSiteWeeksField);
         fieldsPanel.add(onSiteDayField);
-        fieldsPanel.add(labeledField(selectedWeekCaption, selectedWeekField));
+        fieldsPanel.add(labeledField(selectedWeekCaption, selectedWeekFieldFrame));
 
         JPanel controlsPanel = new JPanel(new BorderLayout(CalendarStyle.scale(FIELD_GAP), 0));
         controlsPanel.setOpaque(false);
@@ -1124,10 +1315,39 @@ final class MainPanel extends JPanel {
         selectedWeekField.setFocusable(false);
         selectedWeekField.add(selectedWeekLabel, BorderLayout.CENTER);
 
-        selectedWeekFieldFrame = new JPanel(new BorderLayout());
-        selectedWeekFieldFrame.setOpaque(false);
-        selectedWeekFieldFrame.add(selectedWeekField, BorderLayout.CENTER);
-        return selectedWeekFieldFrame;
+        return framedReadOnlyField(selectedWeekField);
+    }
+
+    /** Gives a read-only field the parent that {@link ReadOnlyFieldSizer} leaves room in. */
+    static JPanel framedReadOnlyField(JPanel field) {
+        JPanel frame = new JPanel(new BorderLayout());
+        frame.setOpaque(false);
+        frame.add(field, BorderLayout.CENTER);
+        return frame;
+    }
+
+    /** Sizes a framed read-only field from the theme fonts and controls, for the widest of its texts. */
+    @FunctionalInterface
+    interface ReadOnlyFieldSizer {
+
+        void size(JPanel field, JLabel label, String... texts);
+    }
+
+    private void sizeReadOnlyField(JPanel field, JLabel label, String... texts) {
+        FontMetrics metrics = label.getFontMetrics(label.getFont());
+        int valueWidth = 0;
+        for (String text : texts) {
+            valueWidth = Math.max(valueWidth, metrics.stringWidth(text));
+        }
+        int width = valueWidth + field.getInsets().left + field.getInsets().right + CalendarStyle.scale(8);
+        // FlatLaf reserves room for the focus ring around spinners and buttons. The field has no
+        // focus ring, so it leaves the same room empty around itself to line up with them, and it
+        // is as tall as the spinners.
+        int focusWidth = UIScale.scale(UIManager.getInt("Component.focusWidth"));
+        int height = remoteWeeksSpinner.getPreferredSize().height - 2 * focusWidth;
+        field.setPreferredSize(new Dimension(width, height));
+        ((JComponent) field.getParent()).setBorder(
+                BorderFactory.createEmptyBorder(focusWidth, focusWidth, focusWidth, focusWidth));
     }
 
     /**
@@ -1137,20 +1357,13 @@ final class MainPanel extends JPanel {
     private void updateMeasuredSizes() {
         // Measure a year of ranges, including one across two years, to find the widest, so the
         // field does not change width when another week is selected.
-        FontMetrics valueMetrics = selectedWeekLabel.getFontMetrics(selectedWeekLabel.getFont());
-        int valueWidth = valueMetrics.stringWidth(messages.text("settings.selectedWeek.none"));
+        List<String> weekTexts = new ArrayList<>();
+        weekTexts.add(messages.text("settings.selectedWeek.none"));
         for (LocalDate weekStart = LocalDate.of(2025, 12, 28); weekStart.getYear() < 2027; weekStart = weekStart.plusWeeks(1)) {
-            valueWidth = Math.max(valueWidth, valueMetrics.stringWidth(messages.weekRange(weekStart)));
+            weekTexts.add(messages.weekRange(weekStart));
         }
-        int width = valueWidth + selectedWeekField.getInsets().left + selectedWeekField.getInsets().right
-                + CalendarStyle.scale(8);
-        // FlatLaf reserves room for the focus ring around spinners and buttons. The field has no
-        // focus ring, so it leaves the same room empty around itself to line up with them, and it
-        // is as tall as the spinners.
-        int focusWidth = UIScale.scale(UIManager.getInt("Component.focusWidth"));
-        int height = remoteWeeksSpinner.getPreferredSize().height - 2 * focusWidth;
-        selectedWeekField.setPreferredSize(new Dimension(width, height));
-        selectedWeekFieldFrame.setBorder(BorderFactory.createEmptyBorder(focusWidth, focusWidth, focusWidth, focusWidth));
+        sizeReadOnlyField(selectedWeekField, selectedWeekLabel, weekTexts.toArray(String[]::new));
+        planner.updateMeasuredSizes(this::sizeReadOnlyField);
 
         // As wide as the longest month name, so the arrows do not move between months.
         FontMetrics monthMetrics = monthLabel.getFontMetrics(monthLabel.getFont());
@@ -1214,8 +1427,9 @@ final class MainPanel extends JPanel {
     // ---- Construction: month toolbar -------------------------------------------------------
 
     /**
-     * Builds the navigation toolbar: the view selector on the left, the month (or the year, in the
-     * annual view) between its arrows in the center and Today on the right. Both sides are as wide
+     * Builds the navigation toolbar: the planning mode selector on the left, the month (or the year,
+     * in the annual view) between its arrows in the center, and the view selector and Today on the
+     * right, which fits both selectors at the minimum window width. Both sides are as wide
      * as the wider one, so the title stays centered. The tooltips and accessible names of the
      * arrows and Today follow the view (see {@link #updateNavigationLabels()}).
      */
@@ -1240,9 +1454,10 @@ final class MainPanel extends JPanel {
 
         JPanel leading = new JPanel(new BorderLayout());
         leading.setOpaque(false);
-        leading.add(createViewSelector(), BorderLayout.WEST);
-        JPanel trailing = new JPanel(new BorderLayout());
+        leading.add(createModeSelector(), BorderLayout.WEST);
+        JPanel trailing = new JPanel(new BorderLayout(CalendarStyle.scale(16), 0));
         trailing.setOpaque(false);
+        trailing.add(createViewSelector(), BorderLayout.CENTER);
         trailing.add(todayButton, BorderLayout.EAST);
         toolbarSides = new JPanel[] {leading, trailing};
 
@@ -1285,6 +1500,27 @@ final class MainPanel extends JPanel {
         return selector;
     }
 
+    /** Work Schedule / Vacation Planner: like the view selector, and independent of it. */
+    private JComponent createModeSelector() {
+        ButtonGroup group = new ButtonGroup();
+        JPanel selector = new JPanel();
+        selector.setOpaque(false);
+        selector.setLayout(new BoxLayout(selector, BoxLayout.X_AXIS));
+        for (PlanningMode chosen : PlanningMode.values()) {
+            JToggleButton button = modeButton(chosen);
+            button.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_VIEW_TOGGLE);
+            button.addActionListener(event -> showMode(chosen));
+            group.add(button);
+            if (selector.getComponentCount() > 0) {
+                selector.add(Box.createHorizontalStrut(CalendarStyle.scale(4)));
+            }
+            selector.add(button);
+        }
+        scheduleModeButton.setSelected(true);
+        modeSelector = selector;
+        return selector;
+    }
+
     /** Month arrows in the button text color of the installed theme. */
     private void installChevronIcons() {
         Color arrowColor = UIManager.getColor("Button.foreground");
@@ -1313,8 +1549,11 @@ final class MainPanel extends JPanel {
     // ---- Construction: shared helpers ------------------------------------------------------
 
     private static JSpinner createWeeksSpinner(int initialValue) {
-        JSpinner spinner = new JSpinner(
-                new SpinnerNumberModel(initialValue, WorkSchedule.MIN_WEEKS, WorkSchedule.MAX_WEEKS, 1)) {
+        return createNumberSpinner(initialValue, WorkSchedule.MIN_WEEKS, WorkSchedule.MAX_WEEKS);
+    }
+
+    private static JSpinner createNumberSpinner(int initialValue, int minimum, int maximum) {
+        JSpinner spinner = new JSpinner(new SpinnerNumberModel(initialValue, minimum, maximum, 1)) {
             // FlatLaf has no minimum height for spinners, so their height follows the system font.
             // Like the buttons (minimumHeight in the theme), they are at least as tall as the
             // common control height, plus the room FlatLaf keeps for the focus ring, so that they
@@ -1359,7 +1598,7 @@ final class MainPanel extends JPanel {
     }
 
     /** A caption above its control, with room on the right for the next field. */
-    private static JPanel labeledField(JLabel caption, JComponent control) {
+    static JPanel labeledField(JLabel caption, JComponent control) {
         JPanel field = new JPanel(new BorderLayout(0, CalendarStyle.scale(CAPTION_GAP)));
         field.setOpaque(false);
         field.setBorder(CalendarStyle.padding(0, 0, 0, FIELD_GAP));
@@ -1380,7 +1619,7 @@ final class MainPanel extends JPanel {
         return area;
     }
 
-    private static JLabel legendEntry(SwatchIcon swatch) {
+    private static JLabel legendEntry(Icon swatch) {
         JLabel entry = new JLabel("", swatch, SwingConstants.LEADING);
         entry.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_LEGEND);
         entry.setIconTextGap(8);
@@ -1455,6 +1694,18 @@ final class MainPanel extends JPanel {
 
     CalendarView getView() {
         return view;
+    }
+
+    PlanningMode getMode() {
+        return mode;
+    }
+
+    JToggleButton getModeButton(PlanningMode of) {
+        return modeButton(of);
+    }
+
+    VacationPlanner getPlanner() {
+        return planner;
     }
 
     AnnualCalendarPanel getAnnualCalendarPanel() {
@@ -1633,7 +1884,10 @@ final class MainPanel extends JPanel {
         ON_SITE("mode.ON_SITE"),
         NON_WORKING_DAYS("legend.nonWorkingDays"),
         TODAY("legend.today"),
-        SELECTED_WEEK("legend.selectedWeek");
+        SELECTED_WEEK("legend.selectedWeek"),
+        VACATION_DAY("legend.vacationDay"),
+        DAY_OFF("legend.dayOff"),
+        HOLIDAY("legend.holiday");
 
         /** The message key of its text. */
         private final String key;
@@ -1643,7 +1897,7 @@ final class MainPanel extends JPanel {
         }
 
         /** A sample of the calendar style, in the colors of the installed theme. */
-        SwatchIcon swatch() {
+        Icon swatch() {
             Color cellBorder = CalendarStyle.color(CalendarStyle.CELL_BORDER);
             Color workingDay = CalendarStyle.color(CalendarStyle.WORKING_DAY_BACKGROUND);
             return switch (this) {
@@ -1654,6 +1908,9 @@ final class MainPanel extends JPanel {
                 case TODAY -> new SwatchIcon(workingDay, CalendarStyle.color(CalendarStyle.TODAY_OUTLINE), 2f);
                 case SELECTED_WEEK -> new SwatchIcon(
                         workingDay, CalendarStyle.color(CalendarStyle.WEEK_SELECTION_OUTLINE), 2.5f);
+                case VACATION_DAY -> new PlanMarks.StripIcon(CalendarOverlay.VacationDay.CHARGED);
+                case DAY_OFF -> new PlanMarks.StripIcon(CalendarOverlay.VacationDay.DAY_OFF);
+                case HOLIDAY -> new PlanMarks.HolidayIcon(14);
             };
         }
     }

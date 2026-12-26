@@ -1,6 +1,6 @@
 # Hybrid Work Calendar — Functional and Technical Specification
 
-- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). Development continues as `0.3.0-SNAPSHOT` (section 11.24), whose feature scope is not defined yet.
+- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). Development continues as `0.3.0-SNAPSHOT` (section 11.24) with the vacation planner (RF-17, section 11.25), implemented and not yet released.
 - **Application type:** desktop, Java Swing.
 - **Objective:** visualize a hybrid work calendar based on a configurable cycle of on-site and remote weeks, or on one on-site day every four weeks (RF-11).
 - **Persistence:** local properties file; no database.
@@ -30,6 +30,7 @@ After the 0.1.0 release, the user requested a second schedule type (RF-11): a si
 - As of RF-15, export the on-site days, remote days, or both of a month or year of the active schedule as an iCalendar (`.ics`) file that other calendar applications can import.
 - As of RF-14, identify the running build in `Help → About`: name, exact Maven version, author, copyright, license, project and issue links, copyable system information, and the third-party licenses.
 - As of RF-16, show the whole interface and both exports in English or Spanish, switched at runtime from `View → Language` and restored at startup.
+- As of RF-17, plan one vacation in the same calendars: register public holidays by hand, choose a start and a number of vacation days, see when it ends, what it covers and when work resumes, save the plan, export it, and search for the best dates.
 - Restore the last applied cycle when the application restarts (and, as of RF-10, the last saved theme).
 - Calculate the work mode for any date before or after the reference.
 - Visually distinguish remote and on-site weeks using colors and a legend.
@@ -41,7 +42,7 @@ After the 0.1.0 release, the user requested a second schedule type (RF-11): a si
 - Databases, configuration history, and preference synchronization.
 - Users, authentication, backend, REST APIs, cloud services, or synchronization.
 - Integration with Google Calendar, Outlook, or other calendars.
-- Vacations, holidays, leave, absences, exceptional changes, or different patterns for historical periods.
+- Vacations, holidays, leave, absences, exceptional changes, or different patterns for historical periods. (The user subsequently requested a vacation planner with manually registered holidays, see RF-17 and 11.25; leave management, balances, exceptions to the cycle, and historical patterns remain out of scope.)
 - Export to PDF, CSV, or ICS, annual view, notifications, and advanced theme customization. (The user subsequently requested an annual view, see RF-12 and 11.18, PDF export of the month or year shown, see RF-13 and 11.19, and iCalendar export of a month or year, see RF-15 and 11.21; CSV export, printing, and the other items remain out of scope.)
 - Native installers and package publication for each operating system. (The user subsequently requested a Debian package for Linux, see 11.13, and automated release publication on GitHub Releases, see 11.14. Windows and macOS installers remain out of scope.)
 
@@ -187,7 +188,8 @@ Schema versions:
 - Write to a temporary file in the same directory and replace the file using `Files.move` with `ATOMIC_MOVE` and `REPLACE_EXISTING` when supported by the system; provide a fallback using `REPLACE_EXISTING` and clean up temporary files. Do not truncate the valid file directly. Report write errors.
 - Load the last cycle, theme, and language on startup and display the current month; do not yet persist the visited month, window size or position, or other preferences.
 - Isolate file operations in `ApplicationConfigStore`, solely responsible for writing the file, with an injectable path for testing. Each save reads the current file and modifies only its own entries so that no operation overwrites another with a stale copy. Do not perform file I/O inside the domain or calendar painting code. Perform I/O off the EDT and coordinate the result on the EDT; avoid simultaneous save/reset operations.
-- Do not store personal data or synchronize configuration with third parties. Document the path, format, and recovery behavior in the README.
+- As of RF-17, the file may also hold the registered holidays and one saved vacation plan, as optional entries that do not change the schema version (see RF-17).
+- Do not store other personal data or synchronize configuration with third parties. Document the path, format, and recovery behavior in the README.
 
 ### RF-09. Application themes
 
@@ -269,6 +271,8 @@ In Annual, the title shows only the year (for example `2027`) and the arrows and
 - Nothing about the annual view is persisted: the view, cursor, and scroll position are session-only. The file format (`schemaVersion=2`, version 1 compatibility), path, and saving rules are unchanged (RF-08).
 
 ### RF-13. PDF export
+
+> RF-17 extends this export with the vacation and holidays shown, and makes it available without an active schedule when there is one of them to export. The rest of this section applies unchanged.
 
 Requirement added after the 0.1.0 release at the user's explicit request. It supersedes the exclusion of PDF export from the MVP (section 2.2) and authorizes Apache PDFBox for it (section 7.1). It does not add printing, CSV, or any other export; iCalendar export was requested later as RF-15.
 
@@ -358,6 +362,8 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 - Expanded sections are session-only and never saved; the configuration file is not read or written.
 
 ### RF-15. iCalendar export
+
+> RF-17 extends this export with the vacation and holidays shown, and makes it available without an active schedule when there is one of them to export. The rest of this section applies unchanged.
 
 Requirement added after the 0.1.0 release at the user's explicit request. It supersedes the exclusion of ICS export (section 2.2). It is a static snapshot to import by hand, not a subscription, synchronization, or integration with any calendar service; it needs no account or network access and adds no dependency.
 
@@ -475,6 +481,100 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 - `Generate` and `Reset` keep the saved language and theme, and keep an invalid stored language as written; a theme save keeps the language and a language save keeps the theme. An empty or unknown value is not a saved language, before or after a cycle save, so choosing `English`, already shown, saves it and repairs the entry; a missing entry is the saved English of older files.
 - A failed language save keeps the language for the session and reports `The language was applied, but your language preference could not be saved (<reason>). Choose the language again in View > Language to retry.`; a later success reports `Your language preference was saved.` Saves are tracked like the theme's: rapid switches leave the last choice in the file, a completion that has been superseded is not reported as the latest, a successful save does not replace an unrelated message, and a successful cycle save does not count a language whose own save failed as saved.
 
+### RF-17. Vacation planner
+
+Requirement added after the 0.2.0 release at the user's explicit request. It supersedes, for the planner only, the exclusion of holidays, vacations, and the selection of individual days, and the rule that an export needs an active schedule. It changes no rule of the work cycle: `WorkSchedule` never sees a holiday or a vacation, and a date can be both nominally on-site and a vacation day.
+
+**Terms.**
+
+| Term | Meaning |
+| --- | --- |
+| Working day | Monday to Friday, except a registered holiday. |
+| Vacation day | A working day spent by the vacation. |
+| Vacation | From its start to the last vacation day, both included, with the weekends and holidays between them. |
+| Continuous days off | The vacation extended over the non-working days right before and after it. |
+| Return to work | The first working day after the vacation. |
+| Simulation | The start and number of days being tried, in memory only. |
+| Saved plan | At most one start and number of days, saved explicitly. |
+
+**Planning modes.** `Work Schedule | Vacation Planner` (Spanish: `Calendario laboral | Vacaciones`) at the start of the navigation bar chooses what the calendars are for, independently of `Monthly | Annual`. The application always starts in Work Schedule; the mode is not saved. Each mode shows its own settings; the cursor, `Today`, and the view are shared, and switching keeps the pending settings of both modes, invalid text included.
+
+| | Work Schedule | Vacation Planner |
+| --- | --- | --- |
+| Monthly | Selects whole weeks, as in RF-04 | Selects a working day, also of an adjacent month (the month shown stays) |
+| Annual | Overview, as in RF-12 | Selects a working day of the year; blank slots do nothing; month headings still open the month |
+| Vacation shown | The saved plan | The simulation |
+| Settings | Schedule type, counts or day, `Reset`, `Generate` | `Vacation days`, start (read-only), `Find best dates...`, `Manage holidays...`, `Options`, `Save plan` |
+
+- Weekends and holidays cannot start a vacation: choosing one keeps the start and explains why on the status line.
+- Keyboard: in both views the arrows move the focused date by a day or a week, and Enter or Space chooses it. The twelve months of Annual are one Tab stop for dates, besides the month headings.
+
+**Holidays.** Registered by hand in `Manage holidays...`: a date of the years 0001 to 9999, unique, and an optional name of up to 120 Unicode characters on one line, trimmed and never translated. Each is one date that never repeats; none is downloaded, computed, or moved to a weekday. A weekend holiday is marked and changes no calculation. The dialog edits a copy: `Apply` saves the whole list in the background and only then changes the calendars and results; a failed save keeps the dialog open with its edits; `Cancel` and Escape discard them. `Apply` saves the list, not a date or name still in the fields and not added to it.
+
+**Calculation** (`VacationCalculator`). From the start, which must be a working day, each working day spends one vacation day until the count (1 to 366, 20 by default) is spent; the other days are skipped. A start is never moved. A result that would leave the years 0001 to 9999 is refused.
+
+| Measure | Definition |
+| --- | --- |
+| Vacation days used | The vacation days, equal to the count. |
+| Calendar days | From the start to the last vacation day, both included. |
+| Continuous days off | See above; includes the adjacent weekends and holidays. |
+| Weekday holidays | Registered holidays from Monday to Friday within the vacation. |
+| On-site days avoided, remote days covered | Vacation days by their mode in the active schedule, so never a holiday or weekend; they add up to the count. Without a schedule, `Unavailable`, not zero. |
+
+Worked examples, with illustrative holidays:
+
+| Start | Days | Holidays | Last vacation day | Return | Calendar days | Continuous days off |
+| --- | ---: | --- | --- | --- | ---: | ---: |
+| Mon 2027-01-11 | 10 | None | Fri 2027-01-22 | Mon 2027-01-25 | 12 | 16 |
+| Mon 2027-01-11 | 10 | Thu 2027-01-21 | Mon 2027-01-25 | Tue 2027-01-26 | 15 | 17 |
+| Mon 2027-01-11 | 10 | Sun 2027-01-17 | Fri 2027-01-22 | Mon 2027-01-25 | 12 | 16 |
+| Fri 2027-01-15 | 1 | None | Fri 2027-01-15 | Mon 2027-01-18 | 1 | 3 |
+| Wed 2026-12-30 | 3 | Fri 2027-01-01 | Mon 2027-01-04 | Tue 2027-01-05 | 6 | 6 |
+
+With a 3×1 cycle whose first on-site week starts on 2027-01-17, the second example avoids 4 on-site days and covers 6 remote days.
+
+**Simulation and saved plan.**
+
+- Choosing a start or changing the count recalculates at once and writes nothing. A count that is not a whole number from 1 to 366 shows no result, only its explanation, and disables `Save plan` and `Find best dates...`.
+- The first visit to the planner starts from the saved plan, or from no start and 20 days. The summary says `No vacation selected`, `Unsaved simulation`, or `Saved plan`.
+- `Save plan` saves the start and the count; replacing another plan asks first. A simulation changed during the save stays an unsaved simulation. A failed save keeps the previous plan and the simulation.
+- `Options` holds `Clear simulation` (removes the start, keeps the count and the plan), `Restore saved plan`, and `Delete saved plan...`, which asks first and keeps a simulation other than the deleted plan.
+- `Reset` and `Generate` keep the holidays, the plan, and the simulation; only the on-site and remote measures change.
+- If a holiday falls on the start of the plan or the simulation, the request is kept, its result and marks are removed, and the reason is shown; removing the holiday makes it valid again.
+
+**Marks.** Work-mode colors and labels stay. A filled violet strip marks a vacation day, a hollow one a day off that spends none (the weekends and holidays of the continuous days off), and a teal diamond a holiday, with the words `Vacation` and `Holiday` in the monthly cells wide enough for them, the holiday and its name in the tooltip and accessible name, and legend entries while they are relevant.
+
+**Best dates.** `Find best dates...` tries every working day of an inclusive range (at most 366 days; the month or year shown is suggested) as the start of the number of vacation days entered; the vacation may end after the range. Up to ten starts are listed, from best to worst by:
+
+| Look for | Then |
+| --- | --- |
+| On-site days avoided (default with an active schedule, unavailable without one) | Continuous days off, weekday holidays, earliest start |
+| Continuous days off (default without a schedule) | On-site days avoided, weekday holidays, earliest start |
+| Weekday holidays | Continuous days off, on-site days avoided, earliest start |
+
+`Use this start` makes the selected result the simulation and goes to its month in the view shown; it saves nothing. The search uses the calculation of the manual planner, and is run again if the cycle or the holidays changed before a result is used.
+
+**Exports.** Both capture, with the rest of their snapshot and before the first dialog, the holidays and the vacation shown: the saved plan in Work Schedule, the simulation in the planner, said to be unsaved, and none when it is not valid. Exporting saves nothing.
+
+- PDF (RF-13) prints the period with the marks and their legend, and one line with the whole plan when it touches the period. Without a schedule it is available when the period has a holiday or a day of the vacation, and says `No active work cycle`. Holiday names are not printed, because the standard fonts cannot write every name.
+- iCalendar (RF-15) adds `Include`: `Work schedule` (with its three filters), `Vacation days`, and `Public holidays`, each available only with something to export. Work Schedule selects the first alone when there is a cycle; the planner, or Work Schedule without a cycle, selects the other two where available. An included vacation day or holiday replaces the workday of its date; one that is not included leaves it, so the work schedule alone is the file of RF-15. Summaries are `Vacation` / `Vacaciones` and `Public holiday` / `Día feriado`, followed by `: <name>`. Weekend holidays are included; other days off are not. A choice without events creates no file.
+
+**Persistence.** Optional entries in the RF-08 file, in either schema version:
+
+```properties
+holiday.2027-01-21=Illustrative holiday
+holiday.2027-02-15=
+vacation.start=2027-01-11
+vacation.days=10
+```
+
+- One `holiday.<ISO date>` per holiday, with its name or nothing; both `vacation` entries or none. Results, simulations, and search options are never saved. A file without them is valid and is not rewritten.
+- Each entry is validated by itself. Invalid holidays are left out and an invalid plan is not used; both are reported on the status line, kept in the file, and discard neither the valid holidays nor the cycle, theme, or language. The warnings name entries of the user's file, so they are never logged.
+- A holiday save changes only the holiday entries, and a plan save or deletion only the two `vacation` entries; the schema version and all others, invalid ones included, are kept. Neither rewrites an unreadable, malformed, or unknown-schema file. `Generate`, `Reset`, theme, and language saves keep the planner's entries, except that a `Generate` or `Reset` that replaces such a file cannot keep what it could not read.
+- All saves run on the single file executor. Versions before 0.3.0 have no planner; going back to one is not supported.
+
+**Out of scope:** vacation balances or entitlement, several plans, history, approvals, half-days, other working weeks, recurring, regional, or downloaded holidays, reminders, and synchronization.
+
 ## 5. Business rules and algorithm
 
 ### 5.1. Principles
@@ -482,7 +582,7 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 1. Each week starts on Sunday and ends on Saturday. The five days from Monday through Friday are working days.
 2. The reference is the Sunday of the selected row, the first week of the on-site block.
 3. The cycle repeats without interruption backward and forward in time; its duration is the sum of both blocks.
-4. It is not affected by holidays, month or year transitions, or leap years.
+4. It is not affected by holidays, vacations (RF-17), month or year transitions, or leap years.
 5. Do not generate or store a history of dates. The domain can classify any day by its week, but the UI does not paint work-mode colors on weekends.
 
 Changing from 3×1 to 2×2, or between schedule types, replaces the global pattern; no configuration history is retained and actual historical changes are not reproduced.
@@ -727,7 +827,11 @@ hybrid-work-calendar/
     │           │   ├── ScheduleType.java
     │           │   ├── WorkMode.java
     │           │   ├── WorkSchedule.java
-    │           │   └── CalendarMonth.java
+    │           │   ├── CalendarMonth.java
+    │           │   ├── {Holiday,HolidayCalendar,PlannerDates}.java     (RF-17, with the files below)
+    │           │   ├── {VacationRequest,VacationCalculator,VacationOutcome,VacationResult}.java
+    │           │   ├── {VacationSearch,VacationObjective}.java
+    │           │   └── CalendarOverlay.java
     │           ├── i18n/
     │           │   ├── ApplicationLanguage.java
     │           │   ├── Messages.java
@@ -752,6 +856,7 @@ hybrid-work-calendar/
     │           │   ├── CalendarExportRequest.java
     │           │   ├── ExportScope.java
     │           │   ├── WorkdayFilter.java
+    │           │   ├── EventCategory.java
     │           │   ├── ICalendarExportRequest.java
     │           │   ├── ICalendarExporter.java
     │           │   ├── ICalendarContentWriter.java
@@ -791,6 +896,16 @@ hybrid-work-calendar/
     │               ├── IndicatorIcon.java
     │               ├── WeekRangeFormat.java
     │               ├── SwatchIcon.java
+    │               ├── PlanningMode.java                 (RF-17, with the files below)
+    │               ├── PlannerState.java
+    │               ├── CalendarPlan.java
+    │               ├── PlanMarks.java
+    │               ├── VacationPlanner.java
+    │               ├── VacationSummaryPanel.java
+    │               ├── VacationSearchPanel.java
+    │               ├── HolidayManagerPanel.java
+    │               ├── DateField.java
+    │               ├── {PlannerDialogs,SwingPlannerDialogs}.java
     │               └── WrapLayout.java
     └── test/
         └── java/
@@ -801,10 +916,14 @@ hybrid-work-calendar/
                 │   └── MessagesTest.java
                 ├── domain/
                 │   ├── WorkScheduleTest.java
+                │   ├── HolidayCalendarTest.java
+                │   ├── VacationCalculatorTest.java
+                │   ├── VacationSearchTest.java
                 │   └── CalendarMonthTest.java
                 ├── config/
                 │   ├── ApplicationConfigStoreTest.java
-                │   └── ApplicationConfigStoreLanguageTest.java
+                │   ├── ApplicationConfigStoreLanguageTest.java
+                │   └── ApplicationConfigStorePlannerTest.java
                 ├── info/
                 │   ├── ApplicationInfoTest.java
                 │   └── DiagnosticReportTest.java
@@ -818,7 +937,8 @@ hybrid-work-calendar/
                 │   ├── ICalendarContentWriterTest.java
                 │   ├── ICalendarExporterTest.java
                 │   ├── ICalendarReader.java
-                │   └── LocalizedExportTest.java
+                │   ├── LocalizedExportTest.java
+                │   └── PlannerExportTest.java
                 └── ui/
                     ├── AboutPanelTest.java
                     ├── AnnualCalendarPanelTest.java
@@ -845,6 +965,11 @@ hybrid-work-calendar/
                     ├── SwingTestSupport.java
                     ├── ThemeContrastTest.java
                     ├── ThemeSwitchTest.java
+                    ├── HolidayManagerPanelTest.java
+                    ├── PlannerExportActionTest.java
+                    ├── ScriptedPlannerDialogs.java
+                    ├── VacationPlannerTest.java
+                    ├── VacationSearchPanelTest.java
                     ├── WeekRangeFormatTest.java
                     └── WrapLayoutTest.java
 ```
@@ -902,6 +1027,16 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | `ApplicationConfigStore` | Read (schema versions 1 and 2), validate, and save the cycle of either type and the theme using a properties file; solely responsible for writing it; injectable path. Does not depend on Swing. |
 | `ConfigLoadResult` | Immutable load result: file created, no cycle, cycle restored, invalid or inaccessible file, with the corresponding warning, and the saved theme with its possible warning. |
 | `ThemePreference` | `LIGHT`/`DARK` enum for the saved theme, without Swing or FlatLaf dependencies. |
+| `Holiday` / `HolidayCalendar` | A registered date with its optional name, and the immutable collection of them, with the only answer to whether a date is a working day (RF-17). In `domain`. |
+| `VacationRequest` / `VacationCalculator` / `VacationOutcome` | The start and count, the only calculation of a vacation, and its outcome: a `VacationResult` with the dates and measures, or the problem that prevents it. In `domain`. |
+| `VacationSearch` / `VacationObjective` | Bounded search of the best starts of a range, with a total and repeatable order. In `domain`. |
+| `CalendarOverlay` | What a date is besides its work mode: its holiday, and whether it is a vacation day or a day off. Shared by the calendars and the exports. In `domain`. |
+| `StoredPlanner` | The holidays and saved plan read from the file, with their warnings. In `config`. |
+| `PlanningMode`, `PlannerState`, `CalendarPlan` | The two modes; the holidays, saved plan, and simulation of the window, without Swing; and what a calendar shows and lets choose. |
+| `VacationPlanner` | The planner's settings and actions: count, start, menu, background saves, dialogs, and messages. `MainPanel` hosts it and knows the mode. |
+| `VacationSummaryPanel`, `HolidayManagerPanel`, `VacationSearchPanel`, `DateField` | The summary, the contents of the two dialogs, and their date input, testable headless. |
+| `PlannerDialogs` / `SwingPlannerDialogs`, `PlanMarks` | The planner's dialogs behind an interface that tests script, and the painting of the vacation strips and the holiday diamond. |
+| `EventCategory` | What an iCalendar file includes: `WORK_SCHEDULE`, `VACATION`, `HOLIDAYS`. In `export`. |
 
 A helper class for month dates or a custom cell may be extracted if it improves clarity and testability. Do not introduce additional layers, interfaces, or patterns without a concrete need.
 
@@ -971,9 +1106,13 @@ ICalendarExportAction -- options --> ICalendarExportRequest (workdays from WorkS
 ICalendarExportAction -- request + chosen file (background) --> ICalendarExporter --> ExportFiles (user's file)
 PdfExportAction / ICalendarExportAction -- one export at a time --> ExportGuard
 PdfCalendarExporter -- classification --> WorkSchedule (via PrintedMonth)
+CalendarPanel / AnnualCalendarPanel -- chosen date (planner mode) --> VacationPlanner --> PlannerState (simulation)
+PlannerState -- start, count, holidays, active schedule --> VacationCalculator --> VacationResult
+VacationPlanner -- holidays / saved plan --> ApplicationConfigStore (background, single executor)
+PlannerState -- CalendarOverlay (saved plan or simulation, by mode) --> both calendars, CalendarExportRequest
 ```
 
-- Separate pending state (schedule type, spinners, on-site day, `selectedWeekStart`), active state (`WorkSchedule`), presentation state (`visibleMonth`, the navigation cursor shared by both views, the `CalendarView`, `hoveredWeekStart`, and the annual scroll position, none of them saved), and persisted state (last valid cycle).
+- Separate pending state (schedule type, spinners, on-site day, `selectedWeekStart`), active state (`WorkSchedule`), presentation state (`visibleMonth`, the navigation cursor shared by both views, the `CalendarView`, `hoveredWeekStart`, the annual scroll position, the `PlanningMode`, and the vacation simulation, none of them saved), and persisted state (last valid cycle, holidays, and saved plan).
 - The active cycle may be absent; do not add a third enum mode solely to represent missing configuration or weekends.
 - Rendering does not modify the cycle or write files. Do not use mutable global variables or singletons.
 - After loading configuration, restore the schedule type, selection, and spinners or on-site day from the active cycle. Programmatic restoration and reset do not show pending hints or trigger `Generate`. Keep the current month as the initial view.
@@ -1014,7 +1153,7 @@ All mutations of Swing components must occur on the EDT. Calculating 42 dates is
 | RNF-05 | Separate domain logic and the graphical UI to allow testing without a graphical environment. |
 | RNF-06 | Use English class, method, variable, and package names, comments, logs, and documentation. User-visible text, including month and day names, tooltips, accessible names, messages, dialogs, and exported documents, is in the language shown, English or Spanish (RF-16), from the resource bundles only; never from the host's default locale. |
 | RNF-07 | Keep dates as `LocalDate` or `YearMonth`, not strings or timestamps, for cycle calculation. |
-| RNF-08 | Persist only the valid cycle, theme (RF-10), and language (RF-16) in the local file defined in RF-08; do not send data outside the application. A PDF document (RF-13) or an iCalendar file (RF-15) is written only where and when the user chooses; neither is sent anywhere. The About dialog (RF-14) sends nothing and copies its system information only on request; its links open in the browser only when clicked. |
+| RNF-08 | Persist only the valid cycle, theme (RF-10), language (RF-16), registered holidays, and one saved vacation plan (RF-17) in the local file defined in RF-08; do not send data outside the application. A PDF document (RF-13) or an iCalendar file (RF-15) is written only where and when the user chooses; neither is sent anywhere. The About dialog (RF-14) sends nothing and copies its system information only on request; its links open in the browser only when clicked. |
 | RNF-09 | Maintain readable contrast, keyboard navigation, and standard Swing controls whenever possible. In both themes, text maintains at least 4.5:1 contrast against its actual backgrounds (including translucent hover and selection overlays), and essential outlines and indicators, as well as muted text for days in adjacent months, maintain at least 3:1. |
 | RNF-10 | Provide reproducible build, test, and execution instructions in `README.md`. |
 
@@ -1098,6 +1237,7 @@ Use temporary directories (JUnit `@TempDir`), never the actual home directory.
 - PDF export (RF-13): with an isolated configuration, `File → Export to PDF...` and `Ctrl+E` are unavailable without a cycle and available after `Generate` or restart; export January 2027 (3×1 from the week of January 3) in Monthly and 2027 in Annual and compare them with the views; export 2024 and the Wednesday every four weeks example; open the files in a PDF reader at 100% and fit-to-page, and in grayscale; navigate, scroll, edit settings without applying, and switch themes before exporting; cancel, other extensions, paths with spaces, refuse and confirm replacement, an unwritable folder and retry; from the JAR and the application image.
 - iCalendar export (RF-15), with an isolated configuration and a dedicated test calendar, never the user's real work calendar: `File → Export to iCalendar...`, `Alt+F`, `I`, and `Ctrl+I` unavailable without a cycle, available after `Generate` and restart, unavailable after `Reset`; `Ctrl+E` and `Alt+F`, `E` unchanged; open the options from Monthly and Annual (default period, month and year labels, the cursor's month in Annual, the other period selectable, the suggested name), with the keyboard only, Escape and the close button, Light and Dark, and larger scales; export January 2027 and 2027 for 3×1 from the week of January 3 with each filter and compare with the views; the Wednesday example of December 2026 and January 2027, 2024, and a period before the reference (no weekends, no adjacent-month days); a choice with no match, then another filter or Cancel; a path with spaces, a wrong extension, cancel, refuse and confirm replacement, an unwritable folder and retry, and the permissions on Linux; import a file into at least one available calendar application (event count, dates, all-day duration, summaries, free/busy transparency, December 31 not on January 1) and record the application and version, or report the check as pending; pending edits, navigation, and theme changes before exporting; PDF export unchanged and About available during an export; from the JAR and, where available, the application image or Debian package.
 - About (RF-14): `Help → About` with the mouse and with `Alt+H`, `A`; exact version, icon, author, copyright, and license; modal, centered, closed by `Close`, Escape, and the window control, and reopened without leftovers; from Monthly and Annual, with and without a cycle, and the window unchanged afterwards; expand both sections with the keyboard, Tab and Shift+Tab order, copy the information and paste it in a text editor (nothing private); both links open the right pages when a browser is available, and the dialog works offline; Light and Dark, larger fonts or 125–200% scales, and a small screen (the content scrolls, `Close` stays visible); the application image or Debian package shows the same Maven version as the JAR.
+- Vacation planner (RF-17), with an isolated configuration and illustrative dates: repeat the worked examples in both views with the mouse and the keyboard, in both languages and themes; weekend and holiday starts; add, change, remove, cancel, and apply holidays, one of them on the saved start; save, replace, restore, clear, delete, and restart; `Reset` and `Generate` with a plan, and a plan without a cycle; `Find best dates...` with the three criteria, compared by hand, and a start used; monthly and annual PDF and iCalendar files with each choice of `Include`, opened in a viewer and imported into a test calendar; 100–200% scaling and the minimum window size; from the JAR and the application image.
 - Themes (RF-09): start in `Light`; switch to `Dark` and back several times; menu checkmarks; switch while viewing another month, with pending settings and a visible error; today and selected week overlapping; colors and legend; menus, tooltips, dialogs, and focus; initial, minimum, and maximized sizes; 100%, 125%, 150%, and 200% scales when available; `Generate` and `Reset` in both themes; execution from the JAR.
 
 Run the full automated Maven suite in CI/headless environments, including headless Swing component tests; record pending manual visual verifications when no graphical environment is available.
@@ -1164,6 +1304,21 @@ Headless, with `@TempDir` configuration files, scripted dialogs, and no real cli
 | T68 | Themes | Every theme and language combination keeps the texts and state; the standard Swing texts follow the language after a theme change. |
 | T69 | Exports | Spanish PDF title, metadata, schedule lines, names, labels, marks counted against `WorkSchedule`, margins and overlaps, Helvetica in WinAnsi; Spanish `SUMMARY` with the same dates and properties; file names independent of the language; an export keeps the language it began in while the window switches. |
 | T70 | Dialogs and About | Spanish destination problems, options labels and mnemonics, no-match and unsupported-year messages, cleanup note; About labels, copied report, `Desconocido`, clipboard and browser failures in Spanish. |
+
+### 9.10. Vacation planner tests (RF-17)
+
+Expected dates and counts come from the worked examples of RF-17 and from dates counted by hand, never from the calculator. Dialogs are scripted, the file executor is run by the test, and holidays are illustrative.
+
+| ID | Scenario | Expected result |
+| --- | --- | --- |
+| T71 | Holidays and working days | Unique dates, copies, names trimmed, their length and forbidden characters, leap day, weekend holidays, years 0001 to 9999. |
+| T72 | Calculation | The worked examples; adjacent, consecutive, and weekend holidays; year and leap boundaries; both schedule types on both sides of the reference and no schedule; invalid starts and counts; the limits of the supported years. |
+| T73 | Persistence | Files without the entries, in both schema versions, unchanged; round trips; invalid entries reported, kept, and discarding nothing else; each save changing only its entries, interleaved with cycle, theme, and language saves; unreliable files refused and kept. |
+| T74 | Planner in the window | Mouse and keyboard selection in both views, refused dates, adjacent months, blank slots; weeks still selected in Work Schedule; the same marks in both views; invalid counts without a stale result; save, replace, delete, restore, and clear; edits during a save; failures and retry; startup; holidays that invalidate and repair the plan; `Reset` and `Generate`; no writes from navigation, modes, or simulations. |
+| T75 | Dialogs | Holidays: add, update, remove, duplicates, invalid dates and names, cancel, failed `Apply`. Best dates: ranges, criteria, results, changed inputs, use and cancel. |
+| T76 | Search | Exactly the working days of the range; the three orders and their ties, with and without a schedule; ranges of one day, reversed, and too long. |
+| T77 | Exports | PDF text, marks, legend, and plan line in both languages and views, with and without a schedule, on one page; iCalendar categories, precedence, weekend holidays, names escaped and folded; availability by period; the snapshot captured before the dialogs; no configuration write. |
+| T78 | Presentation | Both languages at the initial and minimum sizes without cut text; mnemonics unique in each mode; switches of language and theme that keep the simulation and invalid text; contrast of the marks in both themes. |
 
 ## 10. MVP acceptance criteria
 
@@ -1240,6 +1395,17 @@ Acceptance criteria for RF-16 (post-MVP, included in the published version 0.2.0
 - [x] Exports keep the language they began in; file names, `PRODID`, saved values, and the schedule rules are the same in both languages.
 - [x] Both bundles are in the executable JAR, unfiltered; the packaged runtime shows Spanish standard Swing texts.
 - [ ] Manual graphical verification (section 9.4) in a desktop session, in both languages.
+
+Acceptance criteria for RF-17 (post-MVP, in development for 0.3.0; see 11.25):
+
+- [x] Holidays are registered, changed, and removed by hand, saved only by `Apply`, and restored at startup.
+- [x] A start chosen in either calendar and a number of days give the dates and measures of the worked examples at once, without writing.
+- [x] One plan is saved, replaced, restored, and deleted explicitly; simulations are never saved.
+- [x] The work cycle, its colors, weekly selection, `Generate`, and `Reset` behave as before, and the planner works without a cycle.
+- [x] Both exports include the vacation and holidays shown, from a snapshot; the work schedule alone gives the file of RF-15.
+- [x] The search is bounded and deterministic, and changes only the simulation.
+- [x] Both languages and themes, keyboard selection, and the minimum window size are covered by automated tests.
+- [ ] Manual graphical verification (section 9.4) and a manual import of an exported file, in a desktop session.
 
 ## 11. Incremental development plan
 
@@ -1707,7 +1873,34 @@ The post-publication documentation and the next development version are a separa
 - [x] Align README.md, AGENTS.md, and SPECIFICATION.md with the published and development versions.
 - [x] Run automated validation and review the changes.
 
-The feature scope of version 0.3.0 is not yet defined; any new functionality requires the maintainer's explicit request (section 12).
+At that time, the feature scope of version 0.3.0 was not defined. The maintainer later requested the vacation planner (RF-17, section 11.25); any other functionality requires an explicit request (section 12).
+
+### 11.25. Post-0.2.0 iteration — Vacation planner
+
+**Objective:** plan one vacation around the hybrid schedule (RF-17), with manual holidays, exports, and a search for the best dates, without changing the work cycle, the schema version, the dependencies, or the version. No release.
+
+**Decisions:**
+
+- Only the start and the count are saved; every date and measure is derived when needed by one calculator, shared by the planner, the search, and both exports.
+- Holidays and the plan are optional entries of the existing file, so old files stay valid and no migration is needed.
+- `CalendarOverlay` answers what a date is besides its work mode; the calendars and the exports receive it and compute nothing.
+- The search runs on the EDT: the largest one (366 starts of 366 days) was measured at about 45 ms cold and 15 ms warm.
+- `Clear simulation`, `Restore saved plan`, and `Delete saved plan...` are in an `Options` menu, and Spanish uses the short labels `Vacaciones` and `Buscar fechas...`, so that the settings stay on one row at the minimum window size, also with the wide DejaVu Sans font of CI.
+- PDF documents mark holidays without their names, which the standard fonts may not be able to write; iCalendar files include them.
+- If a hand-edited file repeats a `holiday.<date>` entry, the last one counts, as in any properties file.
+
+**Tasks:**
+
+- [x] Holidays, their dialog, and their persistence.
+- [x] Vacation calculation and measures.
+- [x] Planner mode, selection in both calendars, marks, and summary.
+- [x] One saved plan.
+- [x] PDF and iCalendar exports.
+- [x] Search for the best dates.
+- [x] Automated tests and documentation.
+- [ ] Manual graphical verification and calendar import (section 9.4).
+
+**Out of scope:** see RF-17.
 
 ## 12. Possible future enhancements (not committed)
 
@@ -1717,6 +1910,6 @@ The feature scope of version 0.3.0 is not yet defined; any new functionality req
 - Additional themes, system theme detection, and custom colors.
 - Additional interface languages (English and Spanish were added as RF-16).
 - Additional preferences (window size or position, last visited month) in the existing local file.
-- Exceptions for holidays, vacations, or cycle changes from a specified date.
+- Cycle changes from a specified date, several vacation plans, vacation balances, and recurring or downloaded holidays (one manual vacation plan and manual holidays were added as RF-17).
 
 None of these enhancements must be added automatically to the MVP.
