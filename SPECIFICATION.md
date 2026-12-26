@@ -1,6 +1,6 @@
 # Hybrid Work Calendar — Functional and Technical Specification
 
-- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). The vacation planner (RF-17, section 11.25) is implemented, and version 0.3.0 is being prepared for release (section 11.26): the source sets `0.3.0`, while the remaining manual checks and the publication are pending.
+- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). The vacation planner (RF-17, section 11.25) is included in version 0.3.0, published on 2026-12-26 (tag `v0.3.0`, section 11.26). The source now uses the development version `0.4.0-SNAPSHOT` (section 11.27), without a defined feature scope.
 - **Application type:** desktop, Java Swing.
 - **Objective:** visualize a hybrid work calendar based on a configurable cycle of on-site and remote weeks, or on one on-site day every four weeks (RF-11).
 - **Persistence:** local properties file; no database.
@@ -328,7 +328,7 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 
 - The application icon (the existing PNGs, drawn at 64 pixels from the nearest larger size, with the larger sizes kept for displays Java scales itself), the name, `Version <version>` with the exact Maven project version of the running build, and `Development build` for a version ending in `-SNAPSHOT` only (never for a stable or unknown version).
 - `A desktop application for planning and visualizing hybrid work schedules.`, `Developed by Luis Rafael Segura`, `Copyright © 2026 Luis Rafael Segura` (the year and owner of the copyright notice in `LICENSE`, not the current year), and `MIT License`.
-- The version is never the latest release on GitHub, the Java version, or the Debian package version (such as `0.3.0~SNAPSHOT` for a development build).
+- The version is never the latest release on GitHub, the Java version, or the Debian package version (such as `0.4.0~SNAPSHOT` for a development build).
 
 **Links.**
 
@@ -342,7 +342,7 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 
   ```text
   Hybrid Work Calendar
-  Application version: 0.3.0
+  Application version: 0.4.0-SNAPSHOT
   Java version: 25.0.1
   Operating system: Linux 6.8.0
   Architecture: amd64
@@ -1400,7 +1400,7 @@ Acceptance criteria for RF-16 (post-MVP, included in the published version 0.2.0
 - [x] Both bundles are in the executable JAR, unfiltered; the packaged runtime shows Spanish standard Swing texts.
 - [ ] Manual graphical verification (section 9.4) in a desktop session, in both languages.
 
-Acceptance criteria for RF-17 (post-MVP, included in the 0.3.0 release candidate; see 11.25 and 11.26):
+Acceptance criteria for RF-17 (post-MVP, included in the published version 0.3.0; see 11.25 and 11.26):
 
 - [x] Holidays are registered, changed, and removed by hand, saved only by `Apply`, and restored at startup.
 - [x] A start chosen in either calendar and a number of days give the dates and measures of the worked examples at once, without writing.
@@ -1924,12 +1924,33 @@ At that time, the feature scope of version 0.3.0 was not defined. The maintainer
 
 - [x] POM version, `CHANGELOG.md` entry and links, README, `AGENTS.md`, and this specification.
 - [x] Local validation with JDK 25: `mvn clean verify` (1,436 tests, no failures, errors, or skips), release notes regression checks (10 of 10), version validation for `v0.3.0`, release files built and verified, their checksums, and the release notes generated from the dated 0.3.0 entry.
-- [x] Follow-up manual checklist of the planner, completed by the maintainer in a desktop session: invalid and corrected vacation days, replacing an unreadable saved plan, status messages across modes, the search results in both languages, the legend, and a recheck of the planner, its saves, and both exports.
-- [ ] CI and the release dry run on the pull request, and a manual dry run of `release/0.3.0` with the tag input `v0.3.0`.
-- [ ] Manual verification of the release candidate in a desktop session: the upgrade from the 0.2.0 Debian package with the settings kept, both modes and both exports in the packaged builds, About showing `0.3.0`, the import of an exported file into a calendar application, and the other pending checks of section 9.4.
-- [ ] Tag `v0.3.0` and publication by the maintainer, then the post-publication documentation and `0.4.0-SNAPSHOT` in a separate change.
+- [x] Follow-up manual checklist of the planner, which the maintainer confirmed as completed. The confirmation was for the checklist as a whole: replacing an unreadable saved plan and both exports with a vacation were not confirmed one by one, so they stay in the pending manual verification below. They have automated tests, which are not a desktop check.
+- [x] CI ([run 51921346756](https://github.com/LRSegura/Hybrid-Work-Calendar/actions/runs/51921346756)) and the automatic release dry run ([run 51921346704](https://github.com/LRSegura/Hybrid-Work-Calendar/actions/runs/51921346704)) on pull request #20, and a manual dry run of `release/0.3.0` with the tag input `v0.3.0` ([run 51921929019](https://github.com/LRSegura/Hybrid-Work-Calendar/actions/runs/51921929019)): its validation reported that the tag matches version 0.3.0 and the changelog entry dated 2026-12-26. Both dry runs skipped publication.
+- [ ] Manual verification in a desktop session: replacing an unreadable saved plan, the installation and the upgrade from the 0.2.0 Debian package with the settings kept, both modes and both exports in the packaged builds, About showing `0.3.0`, the import of an exported file into a calendar application, and the other pending checks of section 9.4. Not confirmed: the successful publication is not evidence that these checks were performed.
+- [x] [Pull request #20](https://github.com/LRSegura/Hybrid-Work-Calendar/pull/20) merged into `main` (merge commit `668cfe0`) with successful CI on that commit ([run 51924822361](https://github.com/LRSegura/Hybrid-Work-Calendar/actions/runs/51924822361)), tag `v0.3.0` created and pushed by the maintainer, and the release workflow completed ([run 51925340358](https://github.com/LRSegura/Hybrid-Work-Calendar/actions/runs/51925340358): validation, build and package, and publication). The GitHub Release [`v0.3.0`](https://github.com/LRSegura/Hybrid-Work-Calendar/releases/tag/v0.3.0) was published on 2026-12-26 with `hybrid-work-calendar_0.3.0_amd64.deb`, `hybrid-work-calendar_0.3.0_linux_amd64.tar.gz`, `hybrid-work-calendar-0.3.0.jar`, and `SHA256SUMS`.
+
+The vacation planner had been merged with [pull request #19](https://github.com/LRSegura/Hybrid-Work-Calendar/pull/19). The post-publication documentation and the next development version are a separate iteration (section 11.27).
 
 **Out of scope:** new features, dependency upgrades, schema changes, workflow or script changes, and the next development version.
+
+### 11.27. Start of development version 0.4.0
+
+**Objective:** close the 0.3.0 cycle after its publication and prepare the repository for the next development cycle, without changing the application's functionality, dependencies, configuration format, packaging, release automation, or the published releases.
+
+**Decisions:**
+
+- The `v0.1.0`, `v0.2.0`, and `v0.3.0` tags and their GitHub Releases are unchanged; `CHANGELOG.md` already keeps the three dated entries, an empty `Unreleased` section, and a comparison link from `v0.3.0` to `HEAD`, so it is not modified.
+- README download instructions describe the published 0.3.0 and its files; build, run, local packaging, and About examples of the current source use `0.4.0-SNAPSHOT` (`0.4.0~SNAPSHOT` for the Debian package); release procedure examples use the next prospective stable version, `0.4.0` and `v0.4.0`, as illustrations only.
+- The manual checks not confirmed for 0.3.0 stay pending in sections 10, 11.25, and 11.26.
+
+**Tasks:**
+
+- [x] Set the Maven development version to 0.4.0-SNAPSHOT.
+- [x] Verify the empty Unreleased section and comparison link to v0.3.0.
+- [x] Align README.md, AGENTS.md, and SPECIFICATION.md with the published 0.3.0 and the current development build.
+- [x] Run automated validation and review the changes, with JDK 25: `mvn clean verify` (1,436 tests, no failures, errors, or skips); release notes regression checks (10 of 10); `project-version.sh` reports `0.4.0-SNAPSHOT`; `validate-release-version.sh v0.4.0` rejects the SNAPSHOT, as intended; the development `.deb` (`0.4.0~SNAPSHOT`), `.tar.gz`, and JAR built and verified with their checksums; the release notes say `No changes documented yet. This is a development build.`; and About, opened from the JAR in a desktop session with an isolated configuration, shows `0.4.0-SNAPSHOT` and `Development build`.
+
+No feature scope or release date for version 0.4.0 has been defined. New functionality requires an explicit request from the maintainer (section 12).
 
 ## 12. Possible future enhancements (not committed)
 
