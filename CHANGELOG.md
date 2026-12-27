@@ -20,6 +20,9 @@ with its files; see "Releasing a new version" in the README.
 - The reference week can be selected in the **Annual** view too: click a date, or move to it with the
   arrow keys and press Enter or Space. The whole week is outlined, also across two months, and it is
   the same selection as in the monthly view. **Generate** still applies it.
+- The mouse wheel, or the same gesture on a touchpad, over the calendar goes to the previous or next
+  month, or year in the **Annual** view, as the arrows do. In **Annual** it no longer scrolls: the
+  scroll bar moves within the year when the months do not fit.
 
 ### Changed
 
