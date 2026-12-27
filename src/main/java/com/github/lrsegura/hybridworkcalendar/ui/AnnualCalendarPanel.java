@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
@@ -83,6 +84,9 @@ final class AnnualCalendarPanel extends JPanel {
     private LocalDate selectedWeekStart;
     private Consumer<LocalDate> weekSelectionListener = weekStart -> {
     };
+    private IntConsumer wheelListener = step -> {
+    };
+    private final WheelNavigation wheelNavigation;
 
     AnnualCalendarPanel() {
         super(new BorderLayout());
@@ -98,6 +102,9 @@ final class AnnualCalendarPanel extends JPanel {
         scrollPane.getViewport().setOpaque(false);
         scrollPane.setOpaque(false);
         add(scrollPane, BorderLayout.CENTER);
+        // The viewport takes the wheel over the months before the scroll pane, which still scrolls
+        // with the wheel over its scroll bar.
+        wheelNavigation = WheelNavigation.install(this, scrollPane.getViewport(), step -> wheelListener.accept(step));
     }
 
     /**
@@ -224,10 +231,23 @@ final class AnnualCalendarPanel extends JPanel {
         monthGrid.setFocusable(weekSelectable || plan.selectable());
     }
 
-    /** The hover does not outlive the view: a hidden component is not told that the pointer left it. */
+    /**
+     * Sets the listener told when the wheel asks for another year.
+     *
+     * @param listener receives -1 for the previous year or 1 for the next one
+     */
+    void setWheelListener(IntConsumer listener) {
+        wheelListener = Objects.requireNonNull(listener, "Listener must not be null.");
+    }
+
+    /**
+     * Neither the hover nor an unfinished movement of the wheel outlives the view: a hidden
+     * component is not told that the pointer left it.
+     */
     @Override
     public void setVisible(boolean visible) {
         super.setVisible(visible);
+        wheelNavigation.reset();
         if (!visible) {
             setHoveredDate(null);
         }

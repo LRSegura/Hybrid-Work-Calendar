@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 import javax.swing.AbstractAction;
 import javax.swing.ActionMap;
@@ -95,6 +96,9 @@ public final class CalendarPanel extends JPanel {
     private Consumer<LocalDate> dateListener = date -> {
     };
     private Messages messages = Messages.english();
+    private IntConsumer wheelListener = step -> {
+    };
+    private final WheelNavigation wheelNavigation;
 
     public CalendarPanel() {
         super(new BorderLayout(0, CalendarStyle.scale(CELL_GAP)));
@@ -114,7 +118,24 @@ public final class CalendarPanel extends JPanel {
                 gridPanel.repaint();
             }
         });
+        wheelNavigation = WheelNavigation.install(this, this, step -> wheelListener.accept(step));
         applyTexts();
+    }
+
+    /** An unfinished movement of the wheel does not outlive the view. */
+    @Override
+    public void setVisible(boolean visible) {
+        super.setVisible(visible);
+        wheelNavigation.reset();
+    }
+
+    /**
+     * Sets the listener told when the wheel asks for another month.
+     *
+     * @param listener receives -1 for the previous month or 1 for the next one
+     */
+    void setWheelListener(IntConsumer listener) {
+        wheelListener = Objects.requireNonNull(listener, "Listener must not be null.");
     }
 
     /**

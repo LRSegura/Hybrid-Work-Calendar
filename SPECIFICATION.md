@@ -1,6 +1,6 @@
 # Hybrid Work Calendar — Functional and Technical Specification
 
-- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). The vacation planner (RF-17, section 11.25) is included in version 0.3.0, published on 2026-12-26 (tag `v0.3.0`, section 11.26). The source now uses the development version `0.4.0-SNAPSHOT` (section 11.27), whose first two stages add work that is not hybrid, 100% on-site or 100% remote (RF-18, section 11.28), and the selection of the reference week in the annual view (RF-19, section 11.29), not yet released.
+- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). The vacation planner (RF-17, section 11.25) is included in version 0.3.0, published on 2026-12-26 (tag `v0.3.0`, section 11.26). The source now uses the development version `0.4.0-SNAPSHOT` (section 11.27), whose first two stages add work that is not hybrid, 100% on-site or 100% remote (RF-18, section 11.28), and the selection of the reference week in the annual view (RF-19, section 11.29), and whose third stage adds navigation with the mouse wheel (RF-20, section 11.30), not yet released.
 - **Application type:** desktop, Java Swing.
 - **Objective:** visualize a hybrid work calendar based on a configurable cycle of on-site and remote weeks, or on one on-site day every four weeks (RF-11), and plan a vacation, also for work that is not hybrid (RF-18).
 - **Persistence:** local properties file; no database.
@@ -35,6 +35,7 @@ After the 0.3.0 release, the user requested support for people who do not work a
 - As of RF-17, plan one vacation in the same calendars: register public holidays by hand, choose a start and a number of vacation days, see when it ends, what it covers and when work resumes, save the plan, export it, and search for the best dates.
 - As of RF-18, use the application without a hybrid schedule, as 100% on-site or 100% remote, with the vacation planner as its main view, and go back to the last hybrid cycle at any time.
 - As of RF-19, select the reference week in the annual view as well as in the monthly one.
+- As of RF-20, go to the previous or next period with the mouse wheel over the calendar.
 - Restore the last applied cycle when the application restarts (and, as of RF-10, the last saved theme).
 - Calculate the work mode for any date before or after the reference.
 - Visually distinguish remote and on-site weeks using colors and a legend.
@@ -145,6 +146,8 @@ If there is no selection (or, for a single-day schedule, no on-site day), disabl
 Navigation does not modify the schedule type, spinners, on-site day, pending selection, active cycle, or file. Identify selection by `LocalDate`, not row index; restore its highlight when it becomes visible again. If the week is not visible, retain its range in the `First on-site week` field. Clear hover when rebuilding the view.
 
 The same toolbar also switches to the annual view (RF-12), where the arrows move by a year and `Today` returns to the current year; the monthly behavior in this table is unchanged.
+
+The mouse wheel over the calendar does the same as the arrows (RF-20).
 
 ### RF-07. Reset configuration
 
@@ -263,7 +266,7 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 - Only the dates of the month itself are numbered. Slots of adjacent months are blank, neutral, non-interactive placeholders without date, color, outline, tooltip, or today marker, so every real date of the year appears exactly once: 365 or 366 dated cells, February 29 included in leap years.
 - Dated cells use the existing colors: green `Remote`, orange/amber `On-site`, gray non-working Saturdays and Sundays, and the neutral working-day background when no cycle is active. Today keeps its work color with the existing today outline and a bold number; years that do not contain today have no marker.
 - Each dated cell shows only its number; its tooltip and accessible name give the full date and `Remote`, `On-site`, `Non-working day`, or `No active cycle`, plus `(Today)` when applicable (for example `Wednesday, December 2, 2026 — On-site`). The legend remains visible, with the same entries as in `Monthly`. The hover and the selected week are those of RF-19.
-- At the initial window size (1000×760 at 100%) the months are laid out four by three and fit without scrolling. When they do not fit, the annual area scrolls vertically; when four months do not fit side by side (large fonts or scaling, constrained screens), fewer columns are used, down to one, keeping the row-major order. The months grow with the window. Text is not shrunk to force a fit, and the minimum window size is unchanged.
+- At the initial window size (1000×760 at 100%) the months are laid out four by three and fit without scrolling. When they do not fit, the annual area scrolls vertically; when four months do not fit side by side (large fonts or scaling, constrained screens), fewer columns are used, down to one, keeping the row-major order. The months grow with the window. Text is not shrunk to force a fit, and the minimum window size is unchanged. The mouse wheel over the months changes the year instead of scrolling (RF-20); the scroll bar and the keyboard scroll within the year.
 
 **Navigation context.** A single in-memory cursor (`YearMonth`, held as the visible `CalendarMonth`) serves both views: the monthly view shows its month, the annual view its year.
 
@@ -652,7 +655,23 @@ Requirement added after RF-18 at the user's explicit request, for version 0.4.0.
 
 **State.** There is one pending reference, in `MainPanel`, which both views show and change in the same way. It survives navigation, opening a month, and changes of view, mode, language, and theme. In a single-day schedule a date gives the week only, never the on-site day. `Generate`, `Reset`, saving, restoring, and exporting are unchanged: colors and exports are those of the active schedule, `Generate` keeps the view and the year, and a week selected during a save stays pending.
 
-**Out of scope:** selection of single days or ranges of weeks, changing year with the arrow keys, and navigation with the mouse wheel.
+**Out of scope:** selection of single days or ranges of weeks, changing year with the arrow keys, and navigation with the mouse wheel (later added by RF-20).
+
+### RF-20. Navigation with the mouse wheel
+
+Requirement added after RF-19 at the user's explicit request, for version 0.4.0. It supersedes the exclusion of RF-19. It is a shortcut for the previous and next arrows, which stay as they are, and it adds no control, setting, or saved entry.
+
+**What it does.** Over the calendar shown, the wheel or the equivalent touchpad gesture goes to the previous period (up) or the next one (down): a month in Monthly, and a year in Annual, keeping the month of the cursor, whatever month is under the pointer. The result is that of the arrow. It works in both planning modes, with or without a schedule, whatever the schedule type, and needs neither a click nor the focus.
+
+**Where.** Over the whole content of the calendar: in Monthly, the dates of the month and of adjacent ones, their labels, the weekday headings, and the gaps; in Annual, the visible area of the months, with their names, weekday headings, dates, empty slots, and gaps. Not over the toolbar, settings, summary, legend, or status, nor in dialogs or menus, which keep the wheel they had. The calendar that is hidden does nothing. With Ctrl, Alt, Shift, or Meta the wheel does nothing over the calendar, and neither does a horizontal movement, which arrives as the wheel with Shift.
+
+**Annual scrolling.** When the months do not fit, the wheel over them still changes the year, at any scroll position and also at both ends, and never scrolls. The scroll bar (thumb, track, and the wheel over the bar itself, as before) and the keyboard focus move within the year. The scroll position after a change of year is that of the arrows.
+
+**Amount.** A whole notch is one step at once. Parts of a notch, as touchpads and high-resolution wheels send, are added up until they make one. A movement gives one step at most, however large, and steps in the same direction are at least 120 ms apart. What is left over is discarded: nothing moves after the gesture ends. The opposite direction answers at once and starts from zero. An unfinished part is forgotten after 400 ms without movement, when the pointer leaves the calendar, and when the view changes.
+
+**What it keeps.** Navigation is presentation only: the active schedule, the pending settings with their text, the selected week, the planner's start, simulation, plan, and holidays, the status, the focus, and the configuration file do not change. The hover goes, as with the arrows, and so does an open tooltip, whose date is no longer there. During a save or an export the wheel behaves as the arrows.
+
+**Out of scope:** horizontal navigation, zoom, scrolling by weeks, other gestures, and a sensitivity setting.
 
 ## 5. Business rules and algorithm
 
@@ -986,6 +1005,7 @@ hybrid-work-calendar/
     │               ├── HolidayManagerPanel.java
     │               ├── DateField.java
     │               ├── {PlannerDialogs,SwingPlannerDialogs}.java
+    │               ├── WheelNavigation.java
     │               └── WrapLayout.java
     └── test/
         └── java/
@@ -1053,6 +1073,7 @@ hybrid-work-calendar/
                     ├── VacationPlannerTest.java
                     ├── VacationSearchPanelTest.java
                     ├── WeekRangeFormatTest.java
+                    ├── WheelNavigationTest.java
                     └── WrapLayoutTest.java
 ```
 
@@ -1118,6 +1139,7 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | `PlanningMode`, `PlannerState`, `CalendarPlan` | The two modes; the holidays, saved plan, and simulation of the window, without Swing; and what a calendar shows and lets choose. |
 | `VacationPlanner` | The planner's settings and actions: count, start, menu, background saves, dialogs, and messages. `MainPanel` hosts it and knows the mode. |
 | `VacationDaysFormatter` | The only rule for the text of the vacation days field, for typing and for everything that commits it. |
+| `WheelNavigation` | The mouse wheel over a calendar as steps to the previous or next period (RF-20): adds up parts of a notch and bounds large and fast movements. |
 | `LegendLayout` | The rows of the legend: one if it fits, otherwise two without a single entry on one. |
 | `VacationSummaryPanel`, `HolidayManagerPanel`, `VacationSearchPanel`, `DateField` | The summary, the contents of the two dialogs, and their date input, testable headless. |
 | `PlannerDialogs` / `SwingPlannerDialogs`, `PlanMarks` | The planner's dialogs behind an interface that tests script, and the painting of the vacation strips and the holiday diamond. |
@@ -1177,6 +1199,7 @@ MainPanel -- Generate / Reset / theme --> ApplicationConfigStore (local file)
 MainPanel -- applied cycle --> WorkSchedule (immutable)
 MainPanel -- month, selection, and cycle --> CalendarPanel (42 dates from CalendarMonth)
 CalendarPanel -- classification --> WorkSchedule
+CalendarPanel / AnnualCalendarPanel -- wheel (WheelNavigation) --> MainPanel (previous or next period, as the arrows)
 MainPanel -- year, today, and active cycle --> AnnualCalendarPanel (12 CalendarMonth grids)
 AnnualCalendarPanel -- opened month (YearMonth) --> MainPanel (navigation only)
 CompactMonthPanel -- classification --> WorkSchedule
@@ -1430,6 +1453,18 @@ Expected dates and counts come from the worked examples of RF-17 and from dates 
 | T88 | Applying | 3×1 and single-day schedules from Annual; colors, exports, and file unchanged before the save; changes during a save, failure and retry, restart, `Reset`, and transitions of RF-18. |
 | T89 | Presentation | Outline in both themes without covering today, holidays, or vacation marks; no cut text in both languages at the initial and minimum sizes. |
 
+### 9.13. Tests of the mouse wheel (RF-20)
+
+`WheelNavigationTest`, with real wheel events, times given by the test, and temporary configurations. Without a display AWT does not pass a wheel event on to an ancestor, so the test does it by the rules of the JDK; real wheels and touchpads are checked by hand.
+
+| ID | Case | Expected result |
+| --- | --- | --- |
+| T90 | Direction and periods | Months across years and February of 2027 and 2028; years with the month of the cursor; the same state as after the arrow, scroll position included. |
+| T91 | Targets | One step for every kind of component in both calendars; none outside, with a modifier key, for a handled event, or in the hidden or disabled view. |
+| T92 | Annual scrolling | At the top, middle, and end the year changes without scrolling; the scroll bar and the keys scroll without changing the year. |
+| T93 | Amount | Parts, large movements, bursts, reversal, pauses, leaving the calendar, and changing the view; nothing left for later. |
+| T94 | State | Pending settings and invalid text, both hybrid types and those that are not, the selected week, the planner, saves in progress, exports, and the file; one step after repeated changes of view, language, and theme. |
+
 ## 10. MVP acceptance criteria
 
 - [x] Builds with Maven and Java 25 LTS; retains the MIT license.
@@ -1534,6 +1569,15 @@ Acceptance criteria for RF-19 (post-MVP, in development for version 0.4.0; see 1
 - [x] The planner still chooses single dates, and a type that is not hybrid selects no week.
 - [x] `Generate`, `Reset`, the configuration file, and the exports behave as before.
 - [ ] Manual graphical verification in a desktop session (checklist in section 11.29).
+
+Acceptance criteria for RF-20 (post-MVP, in development for version 0.4.0; see 11.30):
+
+- [x] The wheel over the calendar shown goes to the previous or next month or year, in both planning modes, without focus or modifier keys.
+- [x] Every component of the calendars gives one step, and nothing outside them or in the hidden view gives any.
+- [x] In Annual the wheel changes the year without scrolling, and the scroll bar and the keyboard still scroll.
+- [x] Small, large, and fast movements are bounded, and nothing moves after the gesture.
+- [x] No schedule, setting, selection, vacation, or file changes.
+- [ ] Manual verification with a real wheel and a touchpad (checklist in section 11.30).
 
 ## 11. Incremental development plan
 
@@ -2073,7 +2117,7 @@ The vacation planner had been merged with [pull request #19](https://github.com/
 - [x] Align README.md, AGENTS.md, and SPECIFICATION.md with the published 0.3.0 and the current development build.
 - [x] Run automated validation and review the changes, with JDK 25: `mvn clean verify` (1,436 tests, no failures, errors, or skips); release notes regression checks (10 of 10); `project-version.sh` reports `0.4.0-SNAPSHOT`; `validate-release-version.sh v0.4.0` rejects the SNAPSHOT, as intended; the development `.deb` (`0.4.0~SNAPSHOT`), `.tar.gz`, and JAR built and verified with their checksums; the release notes say `No changes documented yet. This is a development build.`; and About, opened from the JAR in a desktop session with an isolated configuration, shows `0.4.0-SNAPSHOT` and `Development build`.
 
-At that time, no feature scope or release date for version 0.4.0 had been defined. The maintainer later requested work that is not hybrid (RF-18, section 11.28) and the reference week in the annual view (RF-19, section 11.29); any other functionality requires an explicit request (section 12).
+At that time, no feature scope or release date for version 0.4.0 had been defined. The maintainer later requested work that is not hybrid (RF-18, section 11.28), the reference week in the annual view (RF-19, section 11.29), and the mouse wheel (RF-20, section 11.30); any other functionality requires an explicit request (section 12).
 
 ### 11.28. Post-0.3.0 iteration — Work that is not hybrid (stage 1 of 0.4.0)
 
@@ -2113,6 +2157,22 @@ At that time, no feature scope or release date for version 0.4.0 had been define
 - [x] Synchronization of both views, legend, and guidance in English and Spanish.
 - [x] Automated tests (section 9.12) and documentation; `mvn clean verify` (1,546 tests, no failures, errors, or skips) and release notes regression checks (10 of 10), run locally.
 - [ ] Manual verification by the maintainer, with a disposable configuration: hover and selection with the mouse and the keyboard, split weeks at the ends of months and years, both hybrid types, and going back from 100% on-site or remote; the planner in Annual; focus and scrolling at the minimum size; both languages and themes; exports with a pending week; a restart and `Reset`.
+
+### 11.30. Post-0.3.0 iteration — Mouse wheel (stage 3 of 0.4.0)
+
+**Objective:** go to the previous or next period with the mouse wheel over either calendar (RF-20).
+
+**Decisions:**
+
+- AWT gives a wheel event to the closest ancestor that listens to it, and only to that one. One listener on `CalendarPanel` and one on the viewport of the annual scroll pane therefore cover all their content exactly once. The viewport comes before the scroll pane, so native scrolling needs neither to be disabled nor avoided, and the scroll bar, which is beside the viewport, keeps its wheel.
+- `WheelNavigation` is the only wheel policy, one instance per calendar. It uses the times of the events, without timers, so nothing can move later.
+- Both calendars report a step to `MainPanel`, which ignores it unless they are the view shown, and then does what the arrows do.
+
+**Tasks:**
+
+- [x] Wheel policy, routing in both calendars, and guard of the view shown.
+- [x] Automated tests (section 9.13) and documentation.
+- [ ] Manual verification by the maintainer, with a disposable configuration: a conventional wheel and a touchpad, slow, fast, and in the other direction, over dates, names, empty slots, and gaps in both views; Annual at the minimum size, at the top, middle, and end, and its scroll bar; the wheel over the settings, toolbar, and legend; both planning modes; a click right after the wheel; and both languages and themes.
 
 ## 12. Possible future enhancements (not committed)
 

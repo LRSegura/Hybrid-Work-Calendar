@@ -600,6 +600,8 @@ and switching views changes, applies and saves nothing.
   selection in both views, and nothing is applied until you press **Generate**, which colors the
   year being shown and never jumps to the selected week. With one on-site day every 4 weeks, the
   date you click gives only the week; the day is the one in **On-site day**.
+- **The mouse wheel** over the months changes the year (see
+  [Mouse wheel](#mouse-wheel)).
 - **With the keyboard**, Tab reaches the dates of the year as a whole. The arrow keys move by a day or
   a week within the year, and Enter or Space selects the week.
 - **Reset** returns to the monthly view of the current month, without a cycle.
@@ -608,6 +610,26 @@ At the usual window size the twelve months fit four by three. In a smaller windo
 fonts or scaling, the months scroll vertically (and fewer fit side by side if needed). The view,
 the year shown and the scroll position are not saved: the application always starts in the monthly
 view of the current month.
+
+### Mouse wheel
+
+*In development for version 0.4.0; the published versions do not have it.*
+
+With the pointer over the calendar, turn the wheel, or make the same gesture on a touchpad, to change
+the period as the arrows of the navigation bar do. No click is needed, and it works in **Work
+Schedule** and in **Vacation Planner**.
+
+| | Up | Down |
+| --- | --- | --- |
+| **Monthly** | Previous month | Next month |
+| **Annual** | Previous year | Next year |
+
+It only changes what you see: it selects, applies and saves nothing. A very fast or long gesture is
+held to about eight steps a second, and nothing moves after you stop. The wheel does nothing together
+with Ctrl, Alt or Shift, or over the rest of the window.
+
+When the twelve months do not fit in the window, the wheel over them still changes the year. To move
+within the year, use the scroll bar beside the months, or the arrow keys.
 
 ### Vacation planner
 

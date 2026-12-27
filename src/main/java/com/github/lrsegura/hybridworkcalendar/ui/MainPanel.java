@@ -333,6 +333,8 @@ final class MainPanel extends JPanel {
 
         calendarPanel.setWeekSelectionListener(this::onWeekSelected);
         annualPanel.setWeekSelectionListener(this::onWeekSelected);
+        calendarPanel.setWheelListener(step -> navigateFrom(CalendarView.MONTHLY, step));
+        annualPanel.setWheelListener(step -> navigateFrom(CalendarView.ANNUAL, step));
         annualPanel.setMonthOpenedListener(this::openMonth);
         calendarPanel.setDateListener(planner::chooseDate);
         annualPanel.setDateListener(planner::chooseDate);
@@ -1175,6 +1177,13 @@ final class MainPanel extends JPanel {
     private void navigate(int step) {
         YearMonth cursor = visibleMonth.getYearMonth();
         showMonth(new CalendarMonth(view == CalendarView.MONTHLY ? cursor.plusMonths(step) : cursor.plusYears(step)));
+    }
+
+    /** The wheel over a calendar does the same as the arrows, if that calendar is the one shown. */
+    private void navigateFrom(CalendarView source, int step) {
+        if (source == view) {
+            navigate(step);
+        }
     }
 
     /** Today: the current month, or in the annual view the current year with that month in sight. */
