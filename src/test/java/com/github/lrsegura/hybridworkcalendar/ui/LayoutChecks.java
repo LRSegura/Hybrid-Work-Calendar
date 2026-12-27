@@ -109,6 +109,29 @@ final class LayoutChecks {
 
     // ---- Checks ----------------------------------------------------------------------------
 
+    /** Requires a component to be in view through every scroll pane around it, not only the closest one. */
+    static void assertInView(Component component) {
+        int viewports = 0;
+        for (Container parent = component.getParent(); parent != null; parent = parent.getParent()) {
+            if (parent instanceof JViewport viewport) {
+                viewports++;
+                Rectangle shown = in(viewport, component);
+                assertTrue(new Rectangle(viewport.getExtentSize()).contains(shown),
+                        () -> component.getClass().getSimpleName() + " " + shown + " in " + viewport.getExtentSize());
+            }
+        }
+        assertTrue(viewports > 0, "something scrolls");
+    }
+
+    static boolean isInView(Component component) {
+        try {
+            assertInView(component);
+            return true;
+        } catch (AssertionError hidden) {
+            return false;
+        }
+    }
+
     /** Requires every visible control below a component to be usable, and returns them. */
     static List<Component> assertWhole(Container root) {
         List<Component> controls = new ArrayList<>();

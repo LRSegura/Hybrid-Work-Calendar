@@ -89,17 +89,13 @@ final class FileChooserExportDialogs implements PdfExportAction.Dialogs {
 
     @Override
     public boolean confirmReplace(Path file) {
-        String cancel = messages.text("export.cancel");
-        Object[] options = {messages.text("export.replace"), cancel};
-        int answer = JOptionPane.showOptionDialog(owner,
-                AdaptiveContent.message(messages.format("export.replace.question", file.getFileName(),
-                        String.valueOf(file.getParent()))),
-                title(), JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE, null, options, cancel);
-        return answer == 0;
+        return MessageBox.confirm(owner,
+                messages.format("export.replace.question", file.getFileName(), String.valueOf(file.getParent())),
+                title(), messages.text("export.replace"), messages.text("export.cancel"));
     }
 
     @Override
     public void showProblem(String message) {
-        JOptionPane.showMessageDialog(owner, AdaptiveContent.message(message), title(), JOptionPane.ERROR_MESSAGE);
+        MessageBox.show(owner, message, title(), JOptionPane.ERROR_MESSAGE);
     }
 }

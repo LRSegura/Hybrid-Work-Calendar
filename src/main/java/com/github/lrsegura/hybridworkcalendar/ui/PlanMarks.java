@@ -8,10 +8,8 @@ import java.awt.geom.Path2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 
-import javax.swing.Icon;
 
 import com.formdev.flatlaf.icons.FlatAbstractIcon;
-import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay.DayStatus;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay.VacationDay;
 
 /**
@@ -65,14 +63,6 @@ final class PlanMarks {
         graphics.fill(new Rectangle2D.Float(x + inset, y + inset, size - 2 * inset, size - 2 * inset));
     }
 
-    /** The marks of the registered days of a date, side by side, or null if it has none. */
-    static Icon dayIcon(DayStatus status, int size) {
-        boolean holiday = status.holiday().isPresent();
-        boolean companyDay = status.companyDay().isPresent();
-        return holiday && companyDay ? new BothIcon(size) : holiday ? new HolidayIcon(size)
-                : companyDay ? new CompanyDayIcon(size) : null;
-    }
-
     private static void prepare(Graphics2D graphics) {
         graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         graphics.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
@@ -123,23 +113,6 @@ final class PlanMarks {
         @Override
         protected void paintIcon(Component component, Graphics2D graphics) {
             paintCompanyDay(graphics, 1, 1, size - 2);
-        }
-    }
-
-    /** Both marks, for a public holiday that is a company day off too. */
-    static final class BothIcon extends FlatAbstractIcon {
-
-        private final int size;
-
-        BothIcon(int size) {
-            super(2 * size, size, null);
-            this.size = size;
-        }
-
-        @Override
-        protected void paintIcon(Component component, Graphics2D graphics) {
-            paintCompanyDay(graphics, 1, 1, size - 2);
-            paintHoliday(graphics, size + 1, 1, size - 2);
         }
     }
 }

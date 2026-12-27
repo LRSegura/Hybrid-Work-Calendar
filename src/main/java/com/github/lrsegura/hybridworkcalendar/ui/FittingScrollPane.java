@@ -8,12 +8,15 @@ import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
 
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JViewport;
+import javax.swing.JTable;
+import javax.swing.JTextArea;
 import javax.swing.ScrollPaneLayout;
 import javax.swing.Scrollable;
 import javax.swing.SwingUtilities;
@@ -68,16 +71,38 @@ final class FittingScrollPane extends JScrollPane implements Reflow.WidthAwareCo
     }
 
     private void followFocus(Component component) {
-        if (component.isFocusable()) {
-            component.addFocusListener(new FocusAdapter() {
+        // Also what is not focusable yet, such as the dates while there is nothing to choose.
+        component.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusGained(FocusEvent event) {
+                // Not after a click, whose release would find another component under it, nor
+                // when the window gets the focus back, which is no reason to scroll.
+                if (event.getCause() != FocusEvent.Cause.MOUSE_EVENT
+                        && event.getCause() != FocusEvent.Cause.ACTIVATION) {
+                    Reveal.showFocused(event.getComponent());
+                }
+            }
+        });
+        if (component instanceof JTable || component instanceof JTextArea) {
+            // They move their row or caret with the keys, and scroll only their own scroll pane to it.
+            component.addKeyListener(new KeyAdapter() {
                 @Override
-                public void focusGained(FocusEvent event) {
-                    // Not after a click, whose release would find another component under it, nor
-                    // when the window gets the focus back, which is no reason to scroll.
-                    if (event.getCause() != FocusEvent.Cause.MOUSE_EVENT
-                            && event.getCause() != FocusEvent.Cause.ACTIVATION) {
-                        scrollTo(event.getComponent());
-                    }
+                public void keyPressed(KeyEvent event) {
+                    follow(event);
+                }
+
+                @Override
+                public void keyTyped(KeyEvent event) {
+                    follow(event);
+                }
+
+                /** Once the key has done what it does, if the focus is still there. */
+                private void follow(KeyEvent event) {
+                    SwingUtilities.invokeLater(() -> {
+                        if (event.getComponent().isFocusOwner()) {
+                            Reveal.showFocused(event.getComponent());
+                        }
+                    });
                 }
             });
         }
@@ -88,18 +113,9 @@ final class FittingScrollPane extends JScrollPane implements Reflow.WidthAwareCo
         }
     }
 
-    /** Scrolls a component of the content into view, or the area it scrolls in by itself. */
+    /** Scrolls a component of the content into view, also in a scroll pane of its own. */
     void scrollTo(Component component) {
-        Component shown = component;
-        for (Component current = component; current != null && current != page; current = current.getParent()) {
-            if (current instanceof JViewport) {
-                shown = current;
-            }
-        }
-        Rectangle bounds = SwingUtilities.convertRectangle(shown.getParent(), shown.getBounds(), page);
-        if (bounds.height <= getViewport().getHeight()) {
-            page.scrollRectToVisible(bounds);
-        }
+        Reveal.show(component);
     }
 
     /** Decides the size of the page and the scroll bars together, so that none comes and goes. */

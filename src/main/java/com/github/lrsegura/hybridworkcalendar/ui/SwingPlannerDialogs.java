@@ -15,7 +15,6 @@ import java.util.function.Supplier;
 
 import javax.swing.JDialog;
 import javax.swing.JFileChooser;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
@@ -51,11 +50,8 @@ final class SwingPlannerDialogs implements PlannerDialogs {
 
     /** Cancel is the default, so that Enter alone never discards the saved plan. */
     private boolean confirm(Messages messages, String questionKey, String confirmKey) {
-        String cancel = messages.text("export.cancel");
-        Object[] options = {messages.text(confirmKey), cancel};
-        return JOptionPane.showOptionDialog(parent, AdaptiveContent.message(messages.text(questionKey)),
-                messages.text("planning.VACATION_PLANNER"),
-                JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, cancel) == 0;
+        return MessageBox.confirm(parent, messages.text(questionKey), messages.text("planning.VACATION_PLANNER"),
+                messages.text(confirmKey), messages.text("export.cancel"));
     }
 
     @Override

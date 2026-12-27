@@ -58,7 +58,7 @@ final class ICalendarExportDialogs implements ICalendarExportAction.Dialogs {
 
     @Override
     public void showInformation(String message) {
-        JOptionPane.showMessageDialog(owner, AdaptiveContent.message(message), messages.text("ics.options.title"), JOptionPane.INFORMATION_MESSAGE);
+        MessageBox.show(owner, message, messages.text("ics.options.title"), JOptionPane.INFORMATION_MESSAGE);
     }
 
     @Override

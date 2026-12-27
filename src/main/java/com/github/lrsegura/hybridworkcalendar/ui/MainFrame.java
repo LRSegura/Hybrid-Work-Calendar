@@ -283,8 +283,8 @@ public final class MainFrame extends JFrame {
     }
 
     private void reportLanguageFailure(ApplicationLanguage language, MissingResourceException failure) {
-        JOptionPane.showMessageDialog(this, AdaptiveContent.message(messages.format("language.failure",
-                language.getAutonym(), failure.getMessage(), messages.getLanguage().getAutonym())), TITLE, JOptionPane.ERROR_MESSAGE);
+        MessageBox.show(this, messages.format("language.failure", language.getAutonym(), failure.getMessage(),
+                messages.getLanguage().getAutonym()), TITLE, JOptionPane.ERROR_MESSAGE);
     }
 
     /**
@@ -313,9 +313,8 @@ public final class MainFrame extends JFrame {
                 .map(restored -> messages.format("theme.failure.stillActive", themeName(restored)))
                 .orElse(messages.text("theme.failure.notRestored"));
         Throwable cause = failure.getCause() != null ? failure.getCause() : failure;
-        JOptionPane.showMessageDialog(this, AdaptiveContent.message(messages.format("theme.failure.notApplied",
-                themeName(failure.getRequested()), String.valueOf(cause.getMessage())) + "\n" + outcome), TITLE,
-                JOptionPane.ERROR_MESSAGE);
+        MessageBox.show(this, messages.format("theme.failure.notApplied", themeName(failure.getRequested()),
+                String.valueOf(cause.getMessage())) + "\n" + outcome, TITLE, JOptionPane.ERROR_MESSAGE);
     }
 
     private String themeName(ApplicationTheme theme) {

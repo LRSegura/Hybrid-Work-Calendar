@@ -3,9 +3,8 @@ package com.github.lrsegura.hybridworkcalendar.ui;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dimension;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
-
-import com.formdev.flatlaf.util.UIScale;
 
 /**
  * The content of the main window: the settings and the toolbar, the calendar with what the vacation
@@ -17,23 +16,24 @@ import com.formdev.flatlaf.util.UIScale;
  */
 final class MainLayout implements Reflow.WidthAware {
 
-    /** The least width of the calendar beside the summary of the planner, before scaling. */
-    private static final int CALENDAR_WIDTH_BESIDE = 380;
-
     private final Component header;
     private final Component calendar;
     private final Supplier<Dimension> calendarMinimum;
+    private final IntSupplier widthBeside;
     private final Component side;
     private final Component footer;
 
     /**
      * @param calendarMinimum the least size of the calendar shown
+     * @param widthBeside     the least width of the calendar with something beside it
      * @param side            what is beside the calendar; it takes no room while nothing in it is visible
      */
-    MainLayout(Component header, Component calendar, Supplier<Dimension> calendarMinimum, Component side, Component footer) {
+    MainLayout(Component header, Component calendar, Supplier<Dimension> calendarMinimum, IntSupplier widthBeside,
+            Component side, Component footer) {
         this.header = header;
         this.calendar = calendar;
         this.calendarMinimum = calendarMinimum;
+        this.widthBeside = widthBeside;
         this.side = side;
         this.footer = footer;
     }
@@ -53,7 +53,7 @@ final class MainLayout implements Reflow.WidthAware {
     }
 
     private boolean isBeside(int width) {
-        return width - sideWidth() >= UIScale.scale(CALENDAR_WIDTH_BESIDE);
+        return width - sideWidth() >= widthBeside.getAsInt();
     }
 
     @Override

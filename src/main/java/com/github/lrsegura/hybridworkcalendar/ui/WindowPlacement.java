@@ -1,5 +1,6 @@
 package com.github.lrsegura.hybridworkcalendar.ui;
 
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.GraphicsConfiguration;
 import java.awt.Insets;
@@ -48,21 +49,35 @@ final class WindowPlacement {
      * borders, and puts it over its owner. The content adapts to less room than it asks for, so the
      * dialog can also be made smaller than it opens.
      */
-    static void fit(JDialog dialog, JComponent content, Window owner) {
+    static void fit(JDialog dialog, JComponent content, Component owner) {
         dialog.pack();
-        Dimension preferred = content.getPreferredSize();
-        Dimension whole = dialog.getPreferredSize();
-        int frameWidth = whole.width - preferred.width;
-        int frameHeight = whole.height - preferred.height;
         Rectangle usable = usableScreen(dialog);
         if (usable != null) {
-            Dimension size = sizeWithin(content, new Dimension(usable.width - frameWidth, usable.height - frameHeight));
-            dialog.setSize(size.width + frameWidth, size.height + frameHeight);
+            Dimension frame = frameOf(dialog);
+            Dimension size = sizeWithin(content, inside(usable, frame));
+            dialog.setSize(size.width + frame.width, size.height + frame.height);
         }
         Dimension smallest = UIScale.scale(SMALLEST_DIALOG);
         dialog.setMinimumSize(limit(smallest, new Rectangle(dialog.getSize())));
         dialog.setLocationRelativeTo(owner);
         keepOnScreen(dialog);
+    }
+
+    /** The room for the content of a dialog that has been packed: what its frame leaves of the screen. */
+    static Dimension roomFor(JDialog dialog) {
+        Rectangle usable = usableScreen(dialog);
+        return usable == null ? new Dimension(Reflow.UNLIMITED, Reflow.UNLIMITED) : inside(usable, frameOf(dialog));
+    }
+
+    /** What the title bar and the borders add to the content. */
+    private static Dimension frameOf(JDialog dialog) {
+        Dimension whole = dialog.getPreferredSize();
+        Dimension content = dialog.getContentPane().getPreferredSize();
+        return new Dimension(whole.width - content.width, whole.height - content.height);
+    }
+
+    static Dimension inside(Rectangle usable, Dimension frame) {
+        return new Dimension(usable.width - frame.width, usable.height - frame.height);
     }
 
     /**

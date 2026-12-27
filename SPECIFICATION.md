@@ -797,12 +797,12 @@ Requirement added after RF-23 at the user's explicit request, for version 0.4.0.
 
 - **Settings.** A caption is always with its control, and the two week counts are together. Everything is on one row if it fits. Otherwise the last field, the reference week, goes to a second row beside the active cycle, `Reset`, and `Generate`; with still less room the fields fill the rows they need and the actions take one of their own. Room is kept for the longest active summary and week, so that applying a cycle or choosing a week moves nothing.
 - **Toolbar.** One row with the period in the center; or the two selectors above, and the period and `Today` below; or one row for each selector and one for the period. The arrows do not move with the length of the month.
-- **Calendar.** Monthly always shows its six weeks. A date without the height for two lines has one: the day number, then the work mode, the marks, and the word of the plan if there is room. If the longest name of a work mode does not fit, every date shows its letter instead (`R`/`O`, or `R`/`P` in Spanish, as in the PDF); the color, the legend, the tooltip, and the accessible name stay. Annual uses fewer columns and scrolls, as in RF-12.
+- **Calendar.** Monthly always shows its six weeks. A date without the height for two lines has one: the day number, then the work mode, the marks, and the word of the plan if there is room. If the longest name of a work mode does not fit, every date shows its letter instead (`R`/`O`, or `R`/`P` in Spanish, as in the PDF); the color, the legend, the tooltip, and the accessible name stay. The smallest date has room for its number, that letter, and the marks of a holiday and a company day off at once, one above the other if they do not fit side by side, and no arrangement gives it less. Annual uses fewer columns and scrolls, as in RF-12.
 - **Legend.** As few rows as fit, with no entry alone on one if another division avoids it.
-- **Planner.** Its summary stays beside the calendar while the dates keep a usable width, and scrolls by itself; otherwise it goes below the legend.
-- **Last resort.** With less room than all of that needs, for example a small screen at 200%, the content of the window scrolls. A control that gets the keyboard focus, and a date reached with the arrow keys, is scrolled into view; a click never scrolls. The wheel over a calendar still changes the period (RF-20), and over the rest it scrolls.
+- **Planner.** Its summary stays beside the calendar while the dates keep the width they need in Monthly, whichever view is shown, and scrolls by itself; otherwise it goes below the legend.
+- **Last resort.** With less room than all of that needs, for example a small screen at 200%, the content of the window scrolls. A control that gets the keyboard focus, and a date reached with the arrow keys, is scrolled into view, through every scroll pane around it; so is the row or the caret that the keys move in a table or a text. A click never scrolls the window. The wheel over a calendar still changes the period (RF-20), and over the rest it scrolls.
 
-**Dialogs.** The search, the non-working days, the import, and the iCalendar options open at the size of their content, or at the room on the screen if there is less, and can be made smaller. Fields and buttons go to more rows, lists become shorter, wide tables scroll sideways instead of cutting their columns, and the rest scrolls above the final buttons, which are always in view. Nothing entered or selected is lost. The confirmation of RF-23 and About keep their own rules. Message boxes wrap long texts and paths and show them as plain text, and file dialogs are no larger than the screen.
+**Dialogs.** The search, the non-working days, the import, and the iCalendar options open at the size of their content, or at the room on the screen if there is less, and can be made smaller. Fields and buttons go to more rows, lists become shorter, wide tables scroll sideways instead of cutting their columns, and the rest scrolls above the final buttons, which are always in view. Nothing entered or selected is lost. The confirmation of RF-23 and About keep their own rules. Message boxes and confirmations fit the usable screen as a whole, with their icon, buttons, title bar, and borders: a long text or path wraps, scrolls above the buttons, and is shown as plain text. `Cancel` stays the default of a confirmation, and only its own button confirms. File dialogs are no larger than the screen.
 
 **Texts.** Each concept has one name in each language, in full wherever there is room: `Día feriado`, `Día libre de empresa`, `Día no laborable`, `Día de vacaciones`, and `Día de descanso` in Spanish. Only a date of the calendar, a table heading, and a line of the summary use a shorter one (`Feriado`, `Empresa`, `Descanso`). The button of the planner is `Vacaciones`, and its tooltip and dialogs say `Planificador de vacaciones`.
 
@@ -1137,7 +1137,7 @@ hybrid-work-calendar/
     │               ├── {ExportedFileLauncher,DesktopService}.java
     │               ├── WindowPlacement.java
     │               ├── {Reflow,StackLayout,ActionRowLayout,ToolbarLayout,MainLayout}.java (RF-24)
-    │               ├── {FittingScrollPane,WrappingLabel,AdaptiveContent}.java (RF-24)
+    │               ├── {FittingScrollPane,Reveal,WrappingLabel,AdaptiveContent,MessageBox}.java (RF-24)
     │               ├── AboutPanel.java
     │               ├── AboutDialog.java
     │               ├── CalendarStyle.java
@@ -1284,6 +1284,8 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | `Reflow` | The size a component needs in a given width (RF-24), asked to the layouts and components that adapt to it. |
 | `StackLayout` / `ActionRowLayout` / `ToolbarLayout` / `MainLayout` / `WrapLayout` / `LegendLayout` | The arrangements of RF-24. They keep no state about what they lay out, so a size does not depend on the ones before it. |
 | `FittingScrollPane` | Content as wide and as high as the room there is, which scrolls only below its minimum, and follows the keyboard focus. |
+| `Reveal` | Scrolls what the keyboard reaches into view through every scroll pane around it (RF-24). |
+| `MessageBox` | The message boxes and confirmations: a `JOptionPane` that fits the usable screen (RF-24). |
 | `AdaptiveContent` / `WindowPlacement` | What the dialogs share to adapt, and the sizes and places of windows on a screen. |
 | `FileChooserExportDialogs` | The Swing file dialogs of an export, with its title and filter (one for PDF, one for iCalendar): `JFileChooser` save dialog, replacement confirmation, and problem messages; remembers the last folder for the session. |
 | `ApplicationLanguage` / `Messages` | The two languages (locale, autonym, saved value), and the checked texts of one language: lookup, `MessageFormat` formatting, month, weekday, date, and week names, and rendering of a `Localizable`. Immutable and safe on any thread (RF-16). |
@@ -1677,6 +1679,9 @@ Real component trees are laid out in a content area of a given size, never at th
 | T113 | State | Invalid text, mode, and view through changes of language, theme, and size. |
 | T114 | Dialogs | Each content at its own size and in smaller areas, at each scale: no larger than the area, all whole or reached by scrolling, final buttons outside what scrolls; what was entered is kept; Escape; long messages and paths as plain text. |
 | T115 | Placement | Sizes and places in usable areas that begin elsewhere than at zero, or that are not known. |
+| T116 | Message boxes | The whole box and a frame in usable areas of 800×600 and 1024×550, one on a screen at the left, at each scale: buttons whole and in view, all of a long path, markup, and many lines within reach; a short text at its usual size; buttons one below another in the smallest areas; `Cancel`, Escape, and closing never confirm. |
+| T117 | Nested scrolling | A target outside a larger inner scroll pane and outside the outer one, on both axes, is in view in both; nothing moves if it already is; dates of Annual and Monthly at 200%, on Tab and with the arrow keys; rows of a table while it has the focus; no scrolling after a click or when the window is activated. |
+| T118 | Both marks on a date | At the least size of a date, and in the calendar at every width in both modes: number, letter, and both marks whole and apart, in both languages and themes and at each scale; the name again with room; no letter without a work mode. |
 
 ## 10. MVP acceptance criteria
 
@@ -2471,6 +2476,9 @@ At that time, no feature scope or release date for version 0.4.0 had been define
 - Room is reserved for the longest summary instead of the present one: otherwise `Generate` could move the fields to other rows.
 - All dates show names or all show letters, decided with the longest name of the language, so that the calendar is even.
 - A click does not scroll, because the release of the button would then find another component under it.
+- Swing scrolls only the closest scroll pane to a component, which may itself be out of view in the window. `Reveal` goes through all of them, from the inside out, with the date, row, or caret that the keys act on rather than the whole component.
+- `MessageBox` measures a standard `JOptionPane` with everything but its text, and gives the text the room that is left on the screen. A limit for the text alone did not keep the box on a small screen at 200%.
+- The marks of a holiday and a company day off are two labels, which a narrow date puts one above the other. Reserving their width side by side would have moved the planner's summary below the calendar at the minimum size.
 - The label of a button is never shortened to fit: `Vacaciones` was already the short name of the planner.
 - Corrections in Spanish: `Día feriado` and `Día de descanso` in the legend, the PDF legend, the tooltips, and the iCalendar options; quotation marks `« »` in the import; the tooltip of `Quitar selección`. In both languages, the tooltip of `Monthly` no longer says that weeks are only selected there. No keyboard shortcut changes.
 
@@ -2478,7 +2486,7 @@ At that time, no feature scope or release date for version 0.4.0 had been define
 
 - [x] Layouts, main window, dates, legend, dialogs, message boxes, and placement on the screen.
 - [x] Review of the texts and mnemonics of both languages.
-- [x] Automated tests (section 9.16) and documentation; `mvn clean verify` (1,889 tests, no failures, errors, or skips), also with only DejaVu Sans, and release notes regression checks (10 of 10), run locally.
+- [x] Automated tests (section 9.16) and documentation; `mvn clean verify` (1,928 tests with the corrections of the review, no failures, errors, or skips), also with only DejaVu Sans, and release notes regression checks (10 of 10), run locally.
 - [ ] Manual verification by the maintainer, with a disposable configuration: the main window at its initial and minimum sizes, maximized, and resized slowly across each change of rows, in both languages, themes, modes, and views; 100%, 150%, and 200% scaling and a second screen with another scale; a small screen or resolution, where the content scrolls; Tab and Shift+Tab through scrolled content, the arrow keys in both calendars, and clicks on dates that are partly in view; the wheel over each calendar, the rest, and the summary; a change of language and theme with pending and invalid settings; each dialog on a small screen, resized, and with a long list; a message box with a long path; the file dialogs; and the JAR and the Debian package.
 
 ## 12. Possible future enhancements (not committed)

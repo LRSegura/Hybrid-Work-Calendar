@@ -438,8 +438,7 @@ final class AnnualCalendarPanel extends JPanel {
 
     private void scrollToFocusedDate() {
         if (focusedDate != null) {
-            CompactDayCell cell = cellOf(focusedDate);
-            cell.scrollRectToVisible(new Rectangle(0, 0, cell.getWidth(), cell.getHeight()));
+            Reveal.show(cellOf(focusedDate));
         }
     }
 
@@ -573,11 +572,18 @@ final class AnnualCalendarPanel extends JPanel {
      * The months, laid out by {@link MonthGridLayout}. It always takes the width of the scroll
      * pane, so it never scrolls sideways, and takes its height too while the months fit in it.
      */
-    private static final class MonthGrid extends JPanel implements Scrollable {
+    private final class MonthGrid extends JPanel implements Scrollable, Reveal.FocusedPart {
 
         MonthGrid() {
             super(new MonthGridLayout());
             setOpaque(false);
+        }
+
+        /** The date the arrow keys move from. */
+        @Override
+        public Rectangle getFocusedPart() {
+            CompactDayCell cell = focusedDate == null ? null : cellOf(focusedDate);
+            return cell == null ? null : SwingUtilities.convertRectangle(cell.getParent(), cell.getBounds(), this);
         }
 
         @Override

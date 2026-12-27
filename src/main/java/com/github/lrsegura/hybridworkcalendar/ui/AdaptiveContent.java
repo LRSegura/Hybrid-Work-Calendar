@@ -28,6 +28,8 @@ final class AdaptiveContent {
     private static final int LEAST_TABLE_HEIGHT = 110;
     private static final int MESSAGE_WIDTH = 480;
     private static final int LONGEST_MESSAGE_HEIGHT = 260;
+    /** The least size of a message, in the smallest rooms. */
+    private static final Dimension LEAST_MESSAGE = new Dimension(80, 40);
 
     private AdaptiveContent() {
     }
@@ -86,11 +88,18 @@ final class AdaptiveContent {
         };
     }
 
-    /**
-     * The text of a message box, which wraps instead of making the box wider than the screen. It is
-     * plain text, whatever a file name in it looks like.
-     */
+    /** The text of a message box where there is room enough. */
     static JComponent message(String text) {
+        return message(text, new Dimension(Reflow.UNLIMITED, Reflow.UNLIMITED));
+    }
+
+    /**
+     * The text of a message box, which wraps and scrolls instead of making the box larger than the
+     * screen; see {@link MessageBox}. It is plain text, whatever a file name in it looks like.
+     *
+     * @param room what the rest of the box leaves for the text
+     */
+    static JComponent message(String text, Dimension room) {
         JTextArea area = new JTextArea(text);
         area.setEditable(false);
         area.setFocusable(false);
@@ -102,9 +111,11 @@ final class AdaptiveContent {
         int natural = area.getPreferredSize().width + CalendarStyle.scale(4);
         area.setLineWrap(true);
         area.setWrapStyleWord(true);
-        int width = Math.min(natural, CalendarStyle.scale(MESSAGE_WIDTH));
+        int width = Math.min(natural, Math.min(CalendarStyle.scale(MESSAGE_WIDTH),
+                Math.max(CalendarStyle.scale(LEAST_MESSAGE.width), room.width)));
         int height = Reflow.textHeight(area, width);
-        int longest = CalendarStyle.scale(LONGEST_MESSAGE_HEIGHT);
+        int longest = Math.min(CalendarStyle.scale(LONGEST_MESSAGE_HEIGHT),
+                Math.max(CalendarStyle.scale(LEAST_MESSAGE.height), room.height));
         if (height <= longest) {
             area.setPreferredSize(new Dimension(width, height));
             return area;

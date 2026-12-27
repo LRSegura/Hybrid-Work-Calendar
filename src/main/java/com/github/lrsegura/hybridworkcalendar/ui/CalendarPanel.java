@@ -403,8 +403,7 @@ public final class CalendarPanel extends JPanel {
 
     /** Shows a date where the window is so small that its content scrolls. */
     private void scrollTo(LocalDate date) {
-        DayCell cell = cellOf(date);
-        cell.scrollRectToVisible(new Rectangle(cell.getSize()));
+        Reveal.show(cellOf(date));
     }
 
     /** Selects the week that currently has the keyboard focus. */
@@ -651,13 +650,25 @@ public final class CalendarPanel extends JPanel {
     }
 
     /** Grid of day cells with the row decorations painted on top of them. */
-    private final class RowGrid extends JPanel {
+    private final class RowGrid extends JPanel implements Reveal.FocusedPart {
 
         RowGrid() {
             super(new GridLayout(CalendarMonth.WEEK_COUNT, CalendarMonth.DAYS_PER_WEEK,
                     CalendarStyle.scale(CELL_GAP), CalendarStyle.scale(CELL_GAP)));
             setBorder(CalendarStyle.padding(GRID_PADDING, GRID_PADDING, GRID_PADDING, GRID_PADDING));
             setFocusable(true);
+        }
+
+        /** The date or the week the arrow keys move from. */
+        @Override
+        public Rectangle getFocusedPart() {
+            LocalDate date = plan.selectable() ? focusedDate : focusedWeekStart;
+            DayCell cell = date == null ? null : cellOf(date);
+            if (cell == null) {
+                return null;
+            }
+            return plan.selectable() ? cell.getBounds() : cell.getBounds().union(
+                    cellOf(date.plusDays(CalendarMonth.DAYS_PER_WEEK - 1L)).getBounds());
         }
 
         @Override

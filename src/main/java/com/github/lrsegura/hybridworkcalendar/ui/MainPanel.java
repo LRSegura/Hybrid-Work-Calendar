@@ -330,7 +330,9 @@ final class MainPanel extends JPanel {
         plannerSide.add(plannerScheduleSection);
         plannerSide.add(planner.getSummary(), StackLayout.FLEXIBLE);
         JPanel footerPanel = createFooterPanel();
-        setLayout(new MainLayout(headerPanel, calendarViews, this::calendarMinimumSize, plannerSide, footerPanel));
+        // The width that Monthly needs in both views, so that switching them moves nothing.
+        setLayout(new MainLayout(headerPanel, calendarViews, this::calendarMinimumSize,
+                () -> calendarPanel.getMinimumSize().width, plannerSide, footerPanel));
         for (JPanel part : List.of(headerPanel, calendarViews, plannerSide, footerPanel)) {
             add(part);
         }

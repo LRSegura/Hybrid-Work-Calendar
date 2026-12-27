@@ -304,6 +304,75 @@ class AdaptiveLayoutTest {
         });
     }
 
+    @ParameterizedTest
+    @EnumSource(PlanningMode.class)
+    @DisplayName("In Annual on a small screen at 200%, each date the arrow keys reach is in view through both scroll panes")
+    void annualDatesInView(PlanningMode mode) {
+        LayoutChecks.install(ApplicationTheme.LIGHT, 200);
+        open(WEEKLY, ApplicationLanguage.SPANISH);
+        choose(mode, CalendarView.ANNUAL);
+        for (Dimension size : List.of(new Dimension(1024, 488), new Dimension(640, 420))) {
+            show(size.width, size.height);
+            onEdt(() -> {
+                AnnualCalendarPanel annual = panel.getAnnualCalendarPanel();
+                assertTrue(window.isScrolling() && annual.getScrollPane().getVerticalScrollBar().isVisible());
+                window.getViewport().setViewPosition(new java.awt.Point());
+                annual.getScrollPane().getViewport().setViewPosition(new java.awt.Point());
+                String year = panel.getMonthText();
+                LocalDate selected = panel.getCalendarPanel().getSelectedWeekStart();
+                for (int days : new int[] {-300, -7, -1, 1, 7, 100, 200, 30, 7, -200, -100, 45}) {
+                    LocalDate before = annual.getFocusedDate();
+                    annual.moveDateFocus(days);
+                    if (!annual.getFocusedDate().equals(before)) {
+                        LayoutChecks.assertInView(cellOf(annual, annual.getFocusedDate()));
+                    }
+                }
+                assertEquals(year, panel.getMonthText(), "the year stays");
+                assertEquals(selected, panel.getCalendarPanel().getSelectedWeekStart(), "nothing is selected");
+            });
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(CalendarView.class)
+    @DisplayName("Tab into a calendar on a small screen shows the date or the week the keys act on, and a click moves nothing")
+    void focusOnCalendar(CalendarView view) {
+        LayoutChecks.install(ApplicationTheme.LIGHT, 200);
+        for (PlanningMode mode : PlanningMode.values()) {
+            open(WEEKLY, ApplicationLanguage.SPANISH);
+            choose(mode, view);
+            show(1024, 488);
+            onEdt(() -> {
+                AnnualCalendarPanel annual = panel.getAnnualCalendarPanel();
+                LocalDate focused = mode == PlanningMode.VACATION_PLANNER ? panel.getCalendarPanel().getFocusedDate()
+                        : panel.getCalendarPanel().getFocusedWeekStart();
+                Component cell = view == CalendarView.ANNUAL ? cellOf(annual, annual.getFocusedDate())
+                        : panel.getCalendarPanel().getCells().stream().filter(shown -> shown.getDate().equals(focused)).findFirst()
+                        .orElseThrow();
+                JComponent grid = view == CalendarView.ANNUAL ? annual.getMonthGrid() : (JComponent) cell.getParent();
+                assertFalse(LayoutChecks.isInView(cell));
+                java.awt.Point before = window.getViewport().getViewPosition();
+                gainFocus(grid, java.awt.event.FocusEvent.Cause.MOUSE_EVENT);
+                assertEquals(before, window.getViewport().getViewPosition());
+                gainFocus(grid, java.awt.event.FocusEvent.Cause.TRAVERSAL_FORWARD);
+                LayoutChecks.assertInView(cell);
+            });
+        }
+    }
+
+    private static void gainFocus(JComponent component, java.awt.event.FocusEvent.Cause cause) {
+        java.awt.event.FocusEvent event = new java.awt.event.FocusEvent(component, java.awt.event.FocusEvent.FOCUS_GAINED,
+                false, null, cause);
+        for (java.awt.event.FocusListener listener : component.getFocusListeners()) {
+            listener.focusGained(event);
+        }
+    }
+
+    private static CompactDayCell cellOf(AnnualCalendarPanel annual, LocalDate date) {
+        return annual.getMonthPanels().get(date.getMonthValue() - 1).getCells().stream()
+                .filter(cell -> date.equals(cell.getDate())).findFirst().orElseThrow();
+    }
+
     private void assertInView(Component component) {
         Rectangle shown = SwingUtilities.convertRectangle(component.getParent(), component.getBounds(), window.getViewport());
         Dimension extent = window.getViewport().getExtentSize();
@@ -330,6 +399,29 @@ class AdaptiveLayoutTest {
         show(1100, 740);
         onEdt(() -> assertTrue(panel.getCalendarPanel().getCells().stream().allMatch(cell -> cell.getMarkLabel().getWidth() == 0),
                 "names again with room for them"));
+    }
+
+    @ParameterizedTest
+    @EnumSource(ApplicationLanguage.class)
+    @DisplayName("At every width, in both modes, a holiday that is a company day off too keeps its number, letter and both marks")
+    void bothMarks(ApplicationLanguage language) {
+        open(WEEKLY + "companyDayOff.2026-12-25=Puente\n", language);
+        for (PlanningMode mode : PlanningMode.values()) {
+            choose(mode, CalendarView.MONTHLY);
+            for (int width = 500; width <= 1200; width += 20) {
+                for (int height : new int[] {480, 760}) {
+                    show(width, height);
+                    onEdt(() -> {
+                        for (DayCell cell : panel.getCalendarPanel().getCells()) {
+                            List<JLabel> parts = DayCellLayoutTest.assertParts(cell);
+                            assertTrue(cell.getWidth() >= cell.getMinimumSize().width, () -> "squeezed: " + cell.getSize());
+                            assertEquals(cell.getWorkMode() != null, parts.contains(cell.getModeLabel())
+                                    != parts.contains(cell.getMarkLabel()), () -> cell.getDate() + " in " + cell.getSize());
+                        }
+                    });
+                }
+            }
+        }
     }
 
     @ParameterizedTest
