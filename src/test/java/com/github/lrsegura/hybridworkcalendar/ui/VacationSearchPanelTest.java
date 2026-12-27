@@ -23,6 +23,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import com.github.lrsegura.hybridworkcalendar.domain.Holiday;
 import com.github.lrsegura.hybridworkcalendar.domain.HolidayCalendar;
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationObjective;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationRequest;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationResult;
@@ -34,10 +35,10 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 @ExtendWith(FlatLafExtension.class)
 class VacationSearchPanelTest {
 
-    private static final WorkSchedule WEEKLY_3X1 = new WorkSchedule(LocalDate.of(2027, 1, 17), 3, 1);
+    private static final WorkSchedule WEEKLY_3X1 = new WorkSchedule(LocalDate.of(2026, 12, 20), 3, 1);
 
     private final List<VacationRequest> used = new ArrayList<>();
-    private VacationSearchPanel.Inputs inputs = new VacationSearchPanel.Inputs(HolidayCalendar.empty(), WEEKLY_3X1);
+    private VacationSearchPanel.Inputs inputs = new VacationSearchPanel.Inputs(HolidayCalendar.empty(), WEEKLY_3X1, Horizons.EVERYTHING);
     private int cancelled;
 
     private VacationSearchPanel create(ApplicationLanguage language) {
@@ -77,7 +78,7 @@ class VacationSearchPanelTest {
     @Test
     @DisplayName("Without a cycle, on-site days are not offered, which is explained, and work modes are unknown, not zero")
     void withoutSchedule() {
-        inputs = new VacationSearchPanel.Inputs(HolidayCalendar.empty(), null);
+        inputs = new VacationSearchPanel.Inputs(HolidayCalendar.empty(), null, Horizons.EVERYTHING);
         VacationSearchPanel panel = create(ApplicationLanguage.SPANISH);
         onEdt(() -> {
             panel.getSearchButton().doClick(0);
@@ -93,7 +94,7 @@ class VacationSearchPanelTest {
     @Test
     @DisplayName("RF-18: with a schedule that is not hybrid there is nothing about on-site days, until a cycle is applied")
     void notHybrid() {
-        inputs = new VacationSearchPanel.Inputs(HolidayCalendar.empty(), WorkSchedule.fullyOnSite());
+        inputs = new VacationSearchPanel.Inputs(HolidayCalendar.empty(), WorkSchedule.fullyOnSite(), Horizons.EVERYTHING);
         VacationSearchPanel panel = create(ApplicationLanguage.ENGLISH);
         onEdt(() -> {
             panel.getSearchButton().doClick(0);
@@ -105,7 +106,7 @@ class VacationSearchPanelTest {
                     () -> assertEquals(6, panel.getTable().getColumnCount(), "no columns about work modes"),
                     () -> assertEquals("Mon, Jan 4, 2027", panel.getTable().getValueAt(0, 0)),
                     () -> assertFalse(panel.getMessageText().contains("on-site"), panel.getMessageText()));
-            inputs = new VacationSearchPanel.Inputs(HolidayCalendar.empty(), WEEKLY_3X1);
+            inputs = new VacationSearchPanel.Inputs(HolidayCalendar.empty(), WEEKLY_3X1, Horizons.EVERYTHING);
             panel.getUseButton().doClick(0);
             assertAll(
                     () -> assertEquals(List.of(), used, "the results were out of date"),
@@ -120,7 +121,7 @@ class VacationSearchPanelTest {
     @DisplayName("Dates are aligned to the left and numbers to the right, like their headings, selected or not")
     void alignment(ApplicationLanguage language) {
         for (WorkSchedule schedule : new WorkSchedule[] {WEEKLY_3X1, null}) {
-            inputs = new VacationSearchPanel.Inputs(HolidayCalendar.empty(), schedule);
+            inputs = new VacationSearchPanel.Inputs(HolidayCalendar.empty(), schedule, Horizons.EVERYTHING);
             VacationSearchPanel panel = create(language);
             onEdt(() -> {
                 panel.getSearchButton().doClick(0);
@@ -184,13 +185,13 @@ class VacationSearchPanelTest {
         onEdt(() -> {
             panel.getSearchButton().doClick(0);
             inputs = new VacationSearchPanel.Inputs(
-                    HolidayCalendar.of(List.of(new Holiday(LocalDate.of(2027, 1, 18), ""))), WEEKLY_3X1);
+                    HolidayCalendar.of(List.of(new Holiday(LocalDate.of(2027, 1, 18), ""))), WEEKLY_3X1, Horizons.EVERYTHING);
             panel.getUseButton().doClick(0);
             assertAll(
                     () -> assertEquals(List.of(), used),
                     () -> assertFalse(starts(panel).contains(LocalDate.of(2027, 1, 18))),
-                    () -> assertTrue(panel.getMessageText().startsWith("The cycle or the non-working days changed")));
-            inputs = new VacationSearchPanel.Inputs(inputs.holidays(), null);
+                    () -> assertTrue(panel.getMessageText().startsWith("The date, the cycle or the non-working days changed")));
+            inputs = new VacationSearchPanel.Inputs(inputs.holidays(), null, Horizons.EVERYTHING);
             panel.getUseButton().doClick(0);
             assertEquals(VacationObjective.CONTINUOUS_DAYS_OFF, panel.getObjectiveComboBox().getSelectedItem());
             panel.getUseButton().doClick(0);

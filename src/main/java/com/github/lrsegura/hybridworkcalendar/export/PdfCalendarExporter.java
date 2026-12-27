@@ -83,6 +83,6 @@ public final class PdfCalendarExporter {
     }
 
     private static PrintedMonth printed(YearMonth month, CalendarExportRequest request) {
-        return PrintedMonth.of(month, request.getSchedule().orElse(null), request.getOverlay());
+        return PrintedMonth.of(month, request.getSchedule().orElse(null), request.getOverlay(), request.getHorizon());
     }
 }

@@ -21,6 +21,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay;
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.export.PrintedMonth.Day;
 import com.github.lrsegura.hybridworkcalendar.export.PrintedMonth.Kind;
@@ -34,7 +36,7 @@ class PrintedMonthTest {
     @Test
     @DisplayName("42 slots Sunday first: adjacent months blank, weekends non-working, weekdays from the schedule")
     void january2027() {
-        PrintedMonth month = PrintedMonth.of(YearMonth.of(2027, 1), WEEKLY_3X1);
+        PrintedMonth month = PrintedMonth.of(YearMonth.of(2027, 1), WEEKLY_3X1, CalendarOverlay.NONE, Horizons.EVERYTHING);
         List<Day> days = month.getDays();
         assertAll(
                 () -> assertEquals(CalendarMonth.CELL_COUNT, days.size()),
@@ -42,7 +44,7 @@ class PrintedMonthTest {
                 () -> assertEquals(List.of(Kind.BLANK, Kind.BLANK, Kind.BLANK, Kind.BLANK, Kind.BLANK),
                         days.subList(0, 5).stream().map(Day::kind).toList()),
                 () -> assertNull(days.getFirst().date()),
-                () -> assertEquals(new Day(LocalDate.of(2027, 1, 1), Kind.REMOTE), month.getDay(0, 5)),
+                () -> assertEquals(new Day(LocalDate.of(2027, 1, 1), Kind.BEFORE_CYCLE), month.getDay(0, 5)),
                 () -> assertEquals(new Day(LocalDate.of(2027, 1, 2), Kind.NON_WORKING), month.getDay(0, 6)),
                 () -> assertEquals(new Day(LocalDate.of(2027, 1, 4), Kind.ON_SITE), month.getDay(1, 1)),
                 () -> assertEquals(new Day(LocalDate.of(2027, 1, 11), Kind.REMOTE), month.getDay(2, 1)),
@@ -55,7 +57,7 @@ class PrintedMonthTest {
     @Test
     @DisplayName("Weekends are non-working even in an on-site week, where the domain would say on-site")
     void weekendsNeverClassified() {
-        PrintedMonth month = PrintedMonth.of(YearMonth.of(2027, 1), WEEKLY_3X1);
+        PrintedMonth month = PrintedMonth.of(YearMonth.of(2027, 1), WEEKLY_3X1, CalendarOverlay.NONE, Horizons.EVERYTHING);
         // Sunday 3 starts the on-site week; Saturday 9 ends it.
         assertAll(
                 () -> assertEquals(Kind.NON_WORKING, month.getDay(1, 0).kind()),
@@ -69,7 +71,7 @@ class PrintedMonthTest {
         Year year = Year.of(value);
         List<LocalDate> dates = new ArrayList<>();
         for (Month month : Month.values()) {
-            PrintedMonth printed = PrintedMonth.of(year.atMonth(month), WEEKLY_3X1);
+            PrintedMonth printed = PrintedMonth.of(year.atMonth(month), WEEKLY_3X1, CalendarOverlay.NONE, Horizons.EVERYTHING);
             for (int row = 0; row < CalendarMonth.WEEK_COUNT; row++) {
                 for (int column = 0; column < CalendarMonth.DAYS_PER_WEEK; column++) {
                     Day day = printed.getDay(row, column);
@@ -93,7 +95,7 @@ class PrintedMonthTest {
     @DisplayName("Single-day schedule: one on-site working day per four weeks, the rest remote")
     void singleDay() {
         WorkSchedule wednesday = WorkSchedule.singleDayEveryFourWeeks(LocalDate.of(2026, 11, 29), DayOfWeek.WEDNESDAY);
-        PrintedMonth december = PrintedMonth.of(YearMonth.of(2026, 12), wednesday);
+        PrintedMonth december = PrintedMonth.of(YearMonth.of(2026, 12), wednesday, CalendarOverlay.NONE, Horizons.EVERYTHING);
         List<LocalDate> onSite = december.getDays().stream().filter(day -> day.kind() == Kind.ON_SITE).map(Day::date).toList();
         assertAll(
                 () -> assertEquals(List.of(LocalDate.of(2026, 12, 2), LocalDate.of(2026, 12, 30)), onSite),
@@ -109,7 +111,7 @@ class PrintedMonthTest {
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class, () -> new Day(LocalDate.of(2027, 1, 1), Kind.BLANK)),
                 () -> assertThrows(IllegalArgumentException.class, () -> new Day(null, Kind.REMOTE)),
-                () -> assertThrows(NullPointerException.class, () -> PrintedMonth.of(YearMonth.of(2027, 1), null)));
+                () -> assertThrows(NullPointerException.class, () -> PrintedMonth.of(YearMonth.of(2027, 1), WEEKLY_3X1, CalendarOverlay.NONE, null)));
     }
 
     @Test

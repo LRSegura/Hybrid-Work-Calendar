@@ -63,7 +63,7 @@ import com.github.lrsegura.hybridworkcalendar.ui.VacationSummaryPanel.Metric;
 @ExtendWith(FlatLafExtension.class)
 class NonHybridModesTest {
 
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-01-13T12:00:00Z"), ZoneOffset.UTC);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-01-01T12:00:00Z"), ZoneOffset.UTC);
     private static final String REST = "theme=LIGHT\nlanguage=ENGLISH\n";
     private static final String NO_CYCLE =
             "schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n" + REST;
@@ -469,9 +469,9 @@ class NonHybridModesTest {
                     () -> assertTrue(isShown(PlanningMode.VACATION_PLANNER)),
                     () -> assertTrue(isWorkScheduleEnabled()),
                     () -> assertFalse(onEdt(panel::isShowingScheduleControlsInPlanner)),
-                    // January 18, 19, 20 and 22 of the week on site; the 21st is a holiday.
-                    () -> assertEquals("4", onEdt(() -> planner.getSummary().getValue(Metric.ON_SITE))),
-                    () -> assertEquals("6", onEdt(() -> planner.getSummary().getValue(Metric.REMOTE))));
+                    // The vacation starts on January 11, before the reference week of the 17th.
+                    () -> assertEquals("Unavailable", onEdt(() -> planner.getSummary().getValue(Metric.ON_SITE))),
+                    () -> assertEquals("Unavailable", onEdt(() -> planner.getSummary().getValue(Metric.REMOTE))));
             click(panel.getModeButton(PlanningMode.WORK_SCHEDULE));
             assertTrue(onEdt(() -> panel.getScheduleTypeComboBox().getParent().isVisible()));
         }

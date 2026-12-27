@@ -31,6 +31,7 @@ import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay;
 import com.github.lrsegura.hybridworkcalendar.domain.CompanyDayOff;
 import com.github.lrsegura.hybridworkcalendar.domain.Holiday;
 import com.github.lrsegura.hybridworkcalendar.domain.HolidayCalendar;
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationCalculator;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationRequest;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationResult;
@@ -52,10 +53,10 @@ class PlannerExportTest {
     private static final HolidayCalendar HOLIDAYS = HolidayCalendar.of(List.of(
             new Holiday(LocalDate.of(2027, 1, 21), NAME), new Holiday(LocalDate.of(2027, 1, 30), "")));
     private static final CalendarOverlay OVERLAY = new CalendarOverlay(HOLIDAYS, Optional.of((VacationResult)
-            VacationCalculator.calculate(new VacationRequest(LocalDate.of(2027, 1, 11), 10), HOLIDAYS, WEEKLY_3X1)));
+            VacationCalculator.calculate(new VacationRequest(LocalDate.of(2027, 1, 11), 10), HOLIDAYS, WEEKLY_3X1, Horizons.EVERYTHING)));
 
     private static CalendarExportRequest period(ExportScope scope, YearMonth month, WorkSchedule schedule) {
-        return CalendarExportRequest.of(scope, month, schedule).withOverlay(OVERLAY, false);
+        return CalendarExportRequest.of(scope, month, schedule, Horizons.EVERYTHING).withOverlay(OVERLAY, false);
     }
 
     private static List<Integer> days(ICalendarExportRequest request, ICalendarExportRequest.EventKind kind) {
@@ -74,7 +75,7 @@ class PlannerExportTest {
     @DisplayName("Schedule only: the same events as without holidays and vacation")
     void scheduleOnly() {
         for (WorkdayFilter filter : WorkdayFilter.values()) {
-            assertEquals(ICalendarExportRequest.of(CalendarExportRequest.forMonth(JANUARY, WEEKLY_3X1), filter).getEvents(),
+            assertEquals(ICalendarExportRequest.of(CalendarExportRequest.forMonth(JANUARY, WEEKLY_3X1, Horizons.EVERYTHING), filter).getEvents(),
                     ICalendarExportRequest.of(period(ExportScope.MONTH, JANUARY, WEEKLY_3X1), filter).getEvents());
         }
     }
@@ -82,6 +83,7 @@ class PlannerExportTest {
     @Test
     @DisplayName("An included vacation day or holiday replaces the workday; one not included leaves it")
     void precedence() {
+        // The cycle starts on the 17th; the vacation and the holidays do not depend on it.
         ICalendarExportRequest all = january(WEEKLY_3X1, EventCategory.values());
         ICalendarExportRequest withHolidays = january(WEEKLY_3X1, EventCategory.WORK_SCHEDULE, EventCategory.HOLIDAYS);
         ICalendarExportRequest vacationOnly = january(null, EventCategory.VACATION);
@@ -90,7 +92,7 @@ class PlannerExportTest {
                         days(all, ICalendarExportRequest.EventKind.VACATION)),
                 () -> assertEquals(List.of(21, 30), days(all, ICalendarExportRequest.EventKind.HOLIDAY), "a Saturday too"),
                 () -> assertEquals(List.of(), days(all, ICalendarExportRequest.EventKind.ON_SITE)),
-                () -> assertEquals(List.of(1, 4, 5, 6, 7, 8, 26, 27, 28, 29), days(all, ICalendarExportRequest.EventKind.REMOTE)),
+                () -> assertEquals(List.of(26, 27, 28, 29), days(all, ICalendarExportRequest.EventKind.REMOTE)),
                 () -> assertEquals(all.getEvents().size(),
                         all.getEvents().stream().map(ICalendarExportRequest.Event::date).distinct().count()),
                 () -> assertEquals(List.of(18, 19, 20, 22), days(withHolidays, ICalendarExportRequest.EventKind.ON_SITE)),
@@ -139,9 +141,9 @@ class PlannerExportTest {
                 () -> assertTrue(period(ExportScope.MONTH, JANUARY, null).hasContent()),
                 () -> assertFalse(period(ExportScope.MONTH, FEBRUARY, null).hasContent()),
                 () -> assertTrue(period(ExportScope.YEAR, FEBRUARY, null).hasContent()),
-                () -> assertTrue(CalendarExportRequest.of(ExportScope.MONTH, JANUARY, null).withOverlay(holidaysOnly, true).hasContent()),
-                () -> assertFalse(CalendarExportRequest.of(ExportScope.MONTH, JANUARY, null).withOverlay(holidaysOnly, true).isSimulation()),
-                () -> assertFalse(CalendarExportRequest.of(ExportScope.MONTH, JANUARY, null).hasContent()),
+                () -> assertTrue(CalendarExportRequest.of(ExportScope.MONTH, JANUARY, null, Horizons.EVERYTHING).withOverlay(holidaysOnly, true).hasContent()),
+                () -> assertFalse(CalendarExportRequest.of(ExportScope.MONTH, JANUARY, null, Horizons.EVERYTHING).withOverlay(holidaysOnly, true).isSimulation()),
+                () -> assertFalse(CalendarExportRequest.of(ExportScope.MONTH, JANUARY, null, Horizons.EVERYTHING).hasContent()),
                 () -> assertTrue(period(ExportScope.MONTH, FEBRUARY, WEEKLY_3X1).hasContent()));
     }
 
@@ -156,7 +158,7 @@ class PlannerExportTest {
                     () -> assertEquals(List.of(), january(schedule, EventCategory.WORK_SCHEDULE).getEvents()),
                     () -> assertTrue(period(ExportScope.MONTH, JANUARY, schedule).hasContent()),
                     () -> assertFalse(period(ExportScope.MONTH, FEBRUARY, schedule).hasContent()),
-                    () -> assertFalse(CalendarExportRequest.forMonth(JANUARY, schedule).hasContent()));
+                    () -> assertFalse(CalendarExportRequest.forMonth(JANUARY, schedule, Horizons.EVERYTHING).hasContent()));
         }
     }
 
@@ -186,8 +188,8 @@ class PlannerExportTest {
             new CompanyDayOff(LocalDate.of(2027, 1, 23), "")));
 
     private static CalendarExportRequest withCompanyDays(ExportScope scope, WorkSchedule schedule) {
-        return CalendarExportRequest.of(scope, JANUARY, schedule).withOverlay(new CalendarOverlay(BOTH, Optional.of((VacationResult)
-                VacationCalculator.calculate(new VacationRequest(LocalDate.of(2027, 1, 18), 2), BOTH, schedule))), false);
+        return CalendarExportRequest.of(scope, JANUARY, schedule, Horizons.EVERYTHING).withOverlay(new CalendarOverlay(BOTH, Optional.of((VacationResult)
+                VacationCalculator.calculate(new VacationRequest(LocalDate.of(2027, 1, 18), 2), BOTH, schedule, Horizons.EVERYTHING))), false);
     }
 
     @Test
@@ -212,7 +214,7 @@ class PlannerExportTest {
                 () -> assertEquals("Company day off", summaries.get("20270123")),
                 () -> assertEquals(List.of(19, 21, 23), days(companyOnly, ICalendarExportRequest.EventKind.COMPANY_DAY_OFF)),
                 () -> assertEquals(3, companyOnly.getEvents().size()),
-                () -> assertEquals(ICalendarExportRequest.of(CalendarExportRequest.forMonth(JANUARY, WEEKLY_3X1),
+                () -> assertEquals(ICalendarExportRequest.of(CalendarExportRequest.forMonth(JANUARY, WEEKLY_3X1, Horizons.EVERYTHING),
                         WorkdayFilter.ON_SITE_ONLY).getEvents(), workOnly.getEvents(), "the schedule alone is as before"));
     }
 
@@ -254,7 +256,7 @@ class PlannerExportTest {
     @DisplayName("Month: words for vacation days and holidays, the modes kept, the legend and the whole plan")
     void month() throws IOException {
         List<Word> words = words(period(ExportScope.MONTH, JANUARY, WEEKLY_3X1));
-        List<Word> plain = words(CalendarExportRequest.forMonth(JANUARY, WEEKLY_3X1));
+        List<Word> plain = words(CalendarExportRequest.forMonth(JANUARY, WEEKLY_3X1, Horizons.EVERYTHING));
         assertAll(
                 () -> assertEquals(10, count(words, "Vacation")),
                 () -> assertEquals(2, count(words, "Holiday")),
@@ -273,7 +275,7 @@ class PlannerExportTest {
     @DisplayName("Every combination fits one page; a simulation says so; a period without the vacation says nothing of it")
     void combinations(ApplicationLanguage language, ExportScope scope, boolean scheduled) throws IOException {
         WorkSchedule schedule = scheduled ? WEEKLY_3X1 : null;
-        CalendarExportRequest request = CalendarExportRequest.of(scope, JANUARY, schedule).withOverlay(OVERLAY, true)
+        CalendarExportRequest request = CalendarExportRequest.of(scope, JANUARY, schedule, Horizons.EVERYTHING).withOverlay(OVERLAY, true)
                 .inLanguage(language);
         List<Word> words = words(request);
         String simulation = language == ApplicationLanguage.ENGLISH ? "Unsaved vacation simulation" : "Simulación sin guardar";
@@ -282,7 +284,7 @@ class PlannerExportTest {
                 () -> assertTrue(words.stream().anyMatch(word -> word.text().startsWith(simulation))),
                 () -> assertEquals(scheduled ? 0 : 1, count(words, none)),
                 () -> assertEquals(scheduled, words.stream().anyMatch(word -> word.text().startsWith("Remot"))));
-        CalendarExportRequest february = CalendarExportRequest.of(ExportScope.MONTH, FEBRUARY, WEEKLY_3X1)
+        CalendarExportRequest february = CalendarExportRequest.of(ExportScope.MONTH, FEBRUARY, WEEKLY_3X1, Horizons.EVERYTHING)
                 .withOverlay(OVERLAY, true).inLanguage(language);
         assertTrue(words(february).stream().noneMatch(word -> word.text().startsWith(simulation)));
     }
@@ -293,7 +295,7 @@ class PlannerExportTest {
         for (ExportScope scope : ExportScope.values()) {
             try (PDDocument with = Loader.loadPDF(PdfCalendarExporterTest.render(period(scope, JANUARY, WEEKLY_3X1)));
                     PDDocument without = Loader.loadPDF(PdfCalendarExporterTest.render(
-                            CalendarExportRequest.of(scope, JANUARY, WEEKLY_3X1)))) {
+                            CalendarExportRequest.of(scope, JANUARY, WEEKLY_3X1, Horizons.EVERYTHING)))) {
                 var marked = new PDFRenderer(with).renderImage(0, 3);
                 var plain = new PDFRenderer(without).renderImage(0, 3);
                 assertAll(

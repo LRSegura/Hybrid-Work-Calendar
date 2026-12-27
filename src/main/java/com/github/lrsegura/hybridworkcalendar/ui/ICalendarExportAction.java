@@ -7,6 +7,7 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.nio.file.Path;
 import java.time.YearMonth;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Optional;
@@ -22,6 +23,7 @@ import javax.swing.SwingWorker;
 
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay;
 import com.github.lrsegura.hybridworkcalendar.domain.DayCategory;
+import com.github.lrsegura.hybridworkcalendar.domain.PlanningHorizon;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.export.CalendarExportRequest;
 import com.github.lrsegura.hybridworkcalendar.export.EventCategory;
@@ -43,8 +45,8 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
  * <p>The vacation shown and the holidays can be included too (RF-17), with or without an active
  * schedule. They are all there is to export while the active schedule is not hybrid (RF-18).
  *
- * <p>The action is enabled only while there is any of them and no export of either format is under
- * way, the {@link ExportGuard} it shares with the PDF export; it checks both again when it runs.
+ * <p>The action is enabled only while the cursor's month or year has any of them from the current
+ * date on (RF-25) and no export of either format is under way, the {@link ExportGuard} it shares with the PDF export; it checks both again when it runs.
  * When it starts, it captures a {@link Snapshot} on the Event Dispatch Thread, before its first
  * dialog: the active schedule, the holidays, the vacation, the navigation cursor and the view. The options dialog then offers
  * the cursor's month or year, and which workdays to include; the file holds what was chosen from
@@ -64,6 +66,7 @@ final class ICalendarExportAction extends AbstractAction {
 
     private static final Logger LOGGER = System.getLogger(ICalendarExportAction.class.getName());
 
+    private String nothingText;
     private final Supplier<Optional<Snapshot>> snapshots;
     private final Dialogs dialogs;
     private final Exporter exporter;
@@ -81,28 +84,23 @@ final class ICalendarExportAction extends AbstractAction {
      * @param view     the view shown, which chooses the period offered first
      * @param language the language shown, of the dialogs and the file's event summaries
      * @param plan     the holidays and vacation shown, and how
+     * @param horizon  the current date, before which nothing is exported
      */
     record Snapshot(WorkSchedule schedule, YearMonth cursor, CalendarView view, ApplicationLanguage language,
-            Plan plan) {
+            Plan plan, PlanningHorizon horizon) {
 
         Snapshot {
             Objects.requireNonNull(plan, "Plan must not be null.");
-            if (WorkSchedule.hybridCycleOf(schedule) == null && plan.isEmpty()) {
-                throw new IllegalArgumentException("Nothing to export without a hybrid schedule, a vacation or registered days.");
-            }
             Objects.requireNonNull(cursor, "Cursor must not be null.");
             Objects.requireNonNull(view, "View must not be null.");
             Objects.requireNonNull(language, "Language must not be null.");
+            Objects.requireNonNull(horizon, "Horizon must not be null.");
         }
 
         /** A snapshot of a schedule only. */
-        Snapshot(WorkSchedule schedule, YearMonth cursor, CalendarView view, ApplicationLanguage language) {
-            this(Objects.requireNonNull(schedule, "Schedule must not be null."), cursor, view, language, Plan.NONE);
-        }
-
-        /** A snapshot in English. */
-        Snapshot(WorkSchedule schedule, YearMonth cursor, CalendarView view) {
-            this(schedule, cursor, view, ApplicationLanguage.ENGLISH);
+        Snapshot(WorkSchedule schedule, YearMonth cursor, CalendarView view, ApplicationLanguage language,
+                PlanningHorizon horizon) {
+            this(Objects.requireNonNull(schedule, "Schedule must not be null."), cursor, view, language, Plan.NONE, horizon);
         }
 
         /** The texts of the export, in its language. */
@@ -112,34 +110,43 @@ final class ICalendarExportAction extends AbstractAction {
 
         /** The period of a scope: the cursor's month or its year, with the captured schedule and language. */
         CalendarExportRequest period(ExportScope scope) {
-            return CalendarExportRequest.of(scope, cursor, schedule).withOverlay(plan.overlay(), plan.simulation())
+            return CalendarExportRequest.of(scope, cursor, schedule, horizon).withOverlay(plan.overlay(), plan.simulation())
                     .inLanguage(language).startedFrom(plan.origin());
         }
 
-        /** Whether there is anything of a category to include, in this period or another. */
+        /** Whether either period offered has an event of a category; the year has every event of its month. */
         boolean isAvailable(EventCategory category) {
+            return isAvailable(category, ExportScope.YEAR);
+        }
+
+        /** Whether a period has an event of a category, whatever the filter of the workdays. */
+        boolean isAvailable(EventCategory category, ExportScope scope) {
+            CalendarExportRequest period = period(scope);
             return switch (category) {
-                case WORK_SCHEDULE -> WorkSchedule.hybridCycleOf(schedule) != null;
-                case VACATION -> plan.hasVacation();
-                case HOLIDAYS -> plan.hasHolidays();
-                case COMPANY_DAYS_OFF -> plan.hasCompanyDays();
+                case WORK_SCHEDULE -> period.hasWorkdays();
+                case VACATION -> period.hasVacationDays();
+                case HOLIDAYS -> period.hasDays(DayCategory.PUBLIC_HOLIDAY);
+                case COMPANY_DAYS_OFF -> period.hasDays(DayCategory.COMPANY_DAY_OFF);
             };
         }
 
-        /** Whether a category can be included in the export of a period; company days off, only if it has any. */
-        boolean isAvailable(EventCategory category, ExportScope scope) {
-            return category == EventCategory.COMPANY_DAYS_OFF ? period(scope).hasDays(DayCategory.COMPANY_DAY_OFF)
-                    : isAvailable(category);
+        /** Whether either period offered has any event. */
+        boolean hasEvents() {
+            return Arrays.stream(EventCategory.values()).anyMatch(this::isAvailable);
         }
 
         /**
          * The options offered first: the period of the view shown, and on-site days only. From the
-         * vacation planner, or without a hybrid schedule, the vacation, the holidays and the company
-         * days off instead.
+         * vacation planner, or if that period has no workday, the vacation, the holidays and the
+         * company days off instead. What only the other period has is chosen too, for that one.
          */
         Options defaultOptions() {
+            ExportScope shown = view == CalendarView.ANNUAL ? ExportScope.YEAR : ExportScope.MONTH;
             Set<EventCategory> categories = EnumSet.noneOf(EventCategory.class);
-            if (plan.planning() || !isAvailable(EventCategory.WORK_SCHEDULE)) {
+            if (!plan.planning() && isAvailable(EventCategory.WORK_SCHEDULE)) {
+                categories.add(EventCategory.WORK_SCHEDULE);
+            }
+            if (plan.planning() || !isAvailable(EventCategory.WORK_SCHEDULE, shown)) {
                 for (EventCategory category : EnumSet.complementOf(EnumSet.of(EventCategory.WORK_SCHEDULE))) {
                     if (isAvailable(category)) {
                         categories.add(category);
@@ -149,8 +156,7 @@ final class ICalendarExportAction extends AbstractAction {
             if (categories.isEmpty()) {
                 categories.add(EventCategory.WORK_SCHEDULE);
             }
-            return new Options(view == CalendarView.ANNUAL ? ExportScope.YEAR : ExportScope.MONTH,
-                    WorkdayFilter.ON_SITE_ONLY, categories);
+            return new Options(shown, WorkdayFilter.ON_SITE_ONLY, categories);
         }
     }
 
@@ -170,22 +176,6 @@ final class ICalendarExportAction extends AbstractAction {
             return planning ? ExportOrigin.VACATION_PLANNER : ExportOrigin.WORK_SCHEDULE;
         }
 
-        boolean hasVacation() {
-            return overlay.vacation().isPresent();
-        }
-
-        boolean hasHolidays() {
-            return !overlay.holidays().getHolidays().isEmpty();
-        }
-
-        boolean hasCompanyDays() {
-            return !overlay.holidays().getCompanyDays().isEmpty();
-        }
-
-        /** Whether it adds anything to a calendar without a cycle. */
-        boolean isEmpty() {
-            return !hasVacation() && !hasHolidays() && !hasCompanyDays();
-        }
     }
 
     /**
@@ -273,6 +263,8 @@ final class ICalendarExportAction extends AbstractAction {
         putValue(NAME, messages.text("export.ics.action"));
         putValue(MNEMONIC_KEY, (int) messages.mnemonic("export.ics.action.mnemonic"));
         putValue(LONG_DESCRIPTION, messages.text("export.ics.action.description"));
+        nothingText = messages.text("export.ics.nothing");
+        refreshEnabled();
     }
 
     /**
@@ -280,7 +272,10 @@ final class ICalendarExportAction extends AbstractAction {
      * when the active schedule, the holidays or the vacation shown change and when an export of either format starts or ends.
      */
     void refreshEnabled() {
-        setEnabled(!guard.isBusy() && snapshots.get().isPresent());
+        boolean available = snapshots.get().isPresent();
+        setEnabled(!guard.isBusy() && available);
+        // The tooltip of its menu item, only to tell why there is nothing to export.
+        putValue(SHORT_DESCRIPTION, available ? null : nothingText);
     }
 
     /** True while an export of either format is under way. */

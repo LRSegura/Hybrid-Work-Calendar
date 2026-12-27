@@ -53,6 +53,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult;
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationRequest;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
@@ -70,7 +71,7 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 @ExtendWith(FlatLafExtension.class)
 class WheelNavigationTest {
 
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-01-13T12:00:00Z"), ZoneOffset.UTC);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-01-01T12:00:00Z"), ZoneOffset.UTC);
     private static final String REST = "theme=LIGHT\nlanguage=ENGLISH\n";
     private static final String NO_CYCLE =
             "schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n" + REST;
@@ -192,10 +193,9 @@ class WheelNavigationTest {
             open(CYCLE);
             wheel(monthlyCell(10), -1);
             assertAll(
-                    () -> assertEquals(YearMonth.of(2026, 12), cursor()),
-                    () -> assertEquals("December 2026", onEdt(panel::getMonthText)),
-                    () -> assertEquals(LocalDate.of(2026, 11, 29), onEdt(() -> monthly.getCells().getFirst().getDate())));
-            wheel(monthlyCell(10), 1);
+                    () -> assertEquals(YearMonth.of(2027, 1), cursor(), "the current month is the first one"),
+                    () -> assertEquals("January 2027", onEdt(panel::getMonthText)),
+                    () -> assertEquals(DECEMBER_27, onEdt(() -> monthly.getCells().getFirst().getDate())));
             wheel(monthlyCell(10), 1);
             assertEquals(YearMonth.of(2027, 2), cursor());
             assertEquals(28, datesOfTheMonth());
@@ -607,21 +607,22 @@ class WheelNavigationTest {
         @DisplayName("The selected week goes out of sight and comes back; the hover goes; a click takes the new date")
         void selection() throws IOException {
             openAnnual(NO_CYCLE);
-            press(annualCell(LocalDate.of(2027, 1, 1)));
+            press(annualCell(LocalDate.of(2027, 12, 30)));
+            LocalDate december26 = LocalDate.of(2027, 12, 26);
             CompactDayCell march = annualCell(LocalDate.of(2027, 3, 10));
             onEdt(() -> march.dispatchEvent(new MouseEvent(march, MouseEvent.MOUSE_ENTERED, 0, 0, 3, 3, 0, false)));
             assertEquals(7, highlighted(CompactDayCell.Highlight::hovered).size());
-            wheel(march, -1);
+            wheel(march, 1);
             assertAll(
-                    () -> assertEquals(DECEMBER_27, onEdt(panel::getSelectedWeekStart)),
-                    () -> assertEquals(DECEMBER_27.datesUntil(LocalDate.of(2027, 1, 1)).toList(),
+                    () -> assertEquals(december26, onEdt(panel::getSelectedWeekStart)),
+                    () -> assertEquals(List.of(LocalDate.of(2028, 1, 1)),
                             highlighted(CompactDayCell.Highlight::inSelectedWeek)),
                     () -> assertEquals(List.of(), highlighted(CompactDayCell.Highlight::hovered)));
             wheel(march, 1);
-            wheel(march, 1);
             assertEquals(List.of(), highlighted(CompactDayCell.Highlight::inSelectedWeek));
             wheel(march, -1);
-            assertEquals(List.of(LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 2)),
+            wheel(march, -1);
+            assertEquals(december26.datesUntil(LocalDate.of(2028, 1, 1)).toList(),
                     highlighted(CompactDayCell.Highlight::inSelectedWeek));
 
             click(panel.getMonthlyViewButton());
@@ -632,7 +633,7 @@ class WheelNavigationTest {
             wheel(cell, 1);
             assertAll(
                     () -> assertNull(onEdt(monthly::getHoveredWeekStart)),
-                    () -> assertEquals(DECEMBER_27, onEdt(panel::getSelectedWeekStart)));
+                    () -> assertEquals(december26, onEdt(panel::getSelectedWeekStart)));
             press(cell);
             assertEquals(LocalDate.of(2027, 2, 14), onEdt(panel::getSelectedWeekStart));
         }
@@ -683,8 +684,8 @@ class WheelNavigationTest {
             click(panel.getGenerateButton());
             wheel(monthlyCell(8), 1);
             assertAll(
-                    () -> assertEquals(CalendarExportRequest.forMonth(YearMonth.of(2027, 1), active), captured),
-                    () -> assertEquals(CalendarExportRequest.forMonth(YearMonth.of(2027, 2), active),
+                    () -> assertEquals(CalendarExportRequest.forMonth(YearMonth.of(2027, 1), active, Horizons.asOf(CLOCK)), captured),
+                    () -> assertEquals(CalendarExportRequest.forMonth(YearMonth.of(2027, 2), active, Horizons.asOf(CLOCK)),
                             onEdt(panel::exportRequest).orElseThrow()));
             finish();
             WorkSchedule applied = new WorkSchedule(LocalDate.of(2027, 1, 3), 3, 1);
@@ -694,7 +695,7 @@ class WheelNavigationTest {
             click(panel.getAnnualViewButton());
             layOut(698);
             wheel(annualCell(LocalDate.of(2027, 2, 2)), 1);
-            assertEquals(CalendarExportRequest.forYear(Year.of(2028), applied), onEdt(panel::exportRequest).orElseThrow());
+            assertEquals(CalendarExportRequest.forYear(Year.of(2028), applied, Horizons.asOf(CLOCK)), onEdt(panel::exportRequest).orElseThrow());
         }
 
         @Test

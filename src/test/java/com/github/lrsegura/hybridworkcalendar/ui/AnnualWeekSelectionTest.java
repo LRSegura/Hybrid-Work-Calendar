@@ -56,6 +56,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
@@ -69,7 +70,7 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 @ExtendWith(FlatLafExtension.class)
 class AnnualWeekSelectionTest {
 
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-01-13T12:00:00Z"), ZoneOffset.UTC);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-01-01T12:00:00Z"), ZoneOffset.UTC);
     private static final String REST = "theme=LIGHT\nlanguage=ENGLISH\n";
     private static final String NO_CYCLE =
             "schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n" + REST;
@@ -87,6 +88,7 @@ class AnnualWeekSelectionTest {
     Path temporaryDirectory;
 
     private final ManualExecutor executor = new ManualExecutor();
+    private Clock clock = CLOCK;
     private MainPanel panel;
     private AnnualCalendarPanel annual;
 
@@ -111,7 +113,7 @@ class AnnualWeekSelectionTest {
     private void restart(ApplicationLanguage language) {
         ApplicationConfigStore store = new ApplicationConfigStore(configFile());
         ConfigLoadResult loaded = store.load();
-        panel = onEdt(() -> new MainPanel(CLOCK, store, loaded, executor, Messages.of(language)));
+        panel = onEdt(() -> new MainPanel(clock, store, loaded, executor, Messages.of(language)));
         annual = panel.getAnnualCalendarPanel();
         click(panel.getAnnualViewButton());
         layOut(698);
@@ -171,9 +173,11 @@ class AnnualWeekSelectionTest {
     }
 
     private void goToYear(int year) {
-        while (onEdt(annual::getYear).getValue() != year) {
-            click(onEdt(annual::getYear).getValue() < year ? panel.getNextMonthButton() : panel.getPreviousMonthButton());
+        int years = year - onEdt(annual::getYear).getValue();
+        for (int step = 0; step < Math.abs(years); step++) {
+            click(years > 0 ? panel.getNextMonthButton() : panel.getPreviousMonthButton());
         }
+        assertEquals(year, onEdt(annual::getYear).getValue());
     }
 
     private LocalDate selected() {
@@ -217,7 +221,7 @@ class AnnualWeekSelectionTest {
         onEdt(() -> annual.getMonthPanels().stream().flatMap(month -> month.getCells().stream())
                 .filter(cell -> !cell.isPlaceholder()).forEach(cell -> {
                     LocalDate date = cell.getDate();
-                    WorkMode expected = schedule == null || CalendarMonth.isWeekend(date) ? null : schedule.getWorkMode(date);
+                    WorkMode expected = Horizons.expectedMode(date, schedule, LocalDate.now(CLOCK));
                     assertEquals(expected, cell.getWorkMode(), date::toString);
                 }));
     }
@@ -233,7 +237,7 @@ class AnnualWeekSelectionTest {
                 "2027-03-13, 2027-03-07, 2027-03-07, 2027-03-13",
                 "2027-06-30, 2027-06-27, 2027-06-27, 2027-07-03",
                 "2027-07-01, 2027-06-27, 2027-06-27, 2027-07-03",
-                "2026-12-31, 2026-12-27, 2026-12-27, 2026-12-31",
+                "2027-12-31, 2027-12-26, 2027-12-26, 2027-12-31",
                 "2027-01-01, 2026-12-27, 2027-01-01, 2027-01-02",
                 "2028-02-29, 2028-02-27, 2028-02-27, 2028-03-04",
         })
@@ -259,15 +263,15 @@ class AnnualWeekSelectionTest {
         }
 
         @Test
-        @DisplayName("Every date of three years, weekends included, selects the week of the domain")
+        @DisplayName("Every date of two years, none past, weekends included, selects the week of the domain")
         void everyDate() {
-            for (int year : new int[] {2026, 2027, 2028}) {
+            for (int year : new int[] {2027, 2028}) {
                 AnnualCalendarPanel alone = onEdt(AnnualCalendarPanel::new);
                 List<LocalDate> reported = new ArrayList<>();
                 onEdt(() -> {
                     alone.setWeekSelectable(true);
                     alone.setWeekSelectionListener(reported::add);
-                    alone.showYear(Year.of(year), LocalDate.of(2027, 1, 13), null);
+                    alone.showYear(Year.of(year), LocalDate.of(2027, 1, 1), null);
                     alone.setSize(1000, 700);
                     layOutTree(alone);
                     layOutTree(alone);
@@ -358,7 +362,10 @@ class AnnualWeekSelectionTest {
         @DisplayName("Arrows move a date through months and rows without selecting; Enter and Space select its week")
         void keys() throws IOException {
             open(NO_CYCLE);
-            assertEquals(LocalDate.of(2027, 1, 13), onEdt(annual::getFocusedDate), "today");
+            assertEquals(LocalDate.of(2027, 1, 1), onEdt(annual::getFocusedDate), "today");
+            for (int day = 0; day < 12; day++) {
+                key(KeyEvent.VK_RIGHT);
+            }
             key(KeyEvent.VK_LEFT);
             key(KeyEvent.VK_DOWN);
             key(KeyEvent.VK_DOWN);
@@ -403,8 +410,10 @@ class AnnualWeekSelectionTest {
             assertEquals(LocalDate.of(2028, 1, 1), onEdt(annual::getFocusedDate), "neither the week nor today");
             click(panel.getPreviousMonthButton());
             assertEquals(LocalDate.of(2027, 1, 1), onEdt(annual::getFocusedDate), "the second part of the week");
+            press(LocalDate.of(2027, 3, 10));
+            click(panel.getNextMonthButton());
             click(panel.getPreviousMonthButton());
-            assertEquals(LocalDate.of(2026, 12, 27), onEdt(annual::getFocusedDate), "its Sunday");
+            assertEquals(LocalDate.of(2027, 3, 7), onEdt(annual::getFocusedDate), "its Sunday");
         }
 
         @Test
@@ -456,7 +465,7 @@ class AnnualWeekSelectionTest {
             assertAll(
                     () -> assertEquals(visible, onEdt(grid::getVisibleRect)),
                     () -> assertEquals(cursor, onEdt(panel::getNavigationCursor)),
-                    () -> assertEquals(LocalDate.of(2027, 12, 22), onEdt(annual::getFocusedDate)));
+                    () -> assertEquals(LocalDate.of(2027, 12, 10), onEdt(annual::getFocusedDate)));
         }
 
         @Test
@@ -680,8 +689,8 @@ class AnnualWeekSelectionTest {
                     .filter(cell -> cell.getWorkMode() == WorkMode.ON_SITE).map(CompactDayCell::getDate).toList());
             assertAll(
                     () -> assertTrue(onSite.containsAll(List.of(LocalDate.of(2027, 6, 30), LocalDate.of(2027, 7, 28),
-                            LocalDate.of(2027, 8, 25), LocalDate.of(2027, 6, 2)))),
-                    () -> assertEquals(13, onSite.size()),
+                            LocalDate.of(2027, 8, 25)))),
+                    () -> assertEquals(7, onSite.size(), "June 30 to December 15, none before the reference"),
                     () -> assertTrue(onSite.stream().allMatch(date -> date.getDayOfWeek() == DayOfWeek.WEDNESDAY)));
         }
 
@@ -734,7 +743,7 @@ class AnnualWeekSelectionTest {
             finish();
             assertAll(() -> assertEquals(CalendarView.MONTHLY, onEdt(panel::getView)), () -> assertNull(selected()));
             click(panel.getAnnualViewButton());
-            for (int year : new int[] {2027, 2026, 2028}) {
+            for (int year : new int[] {2027, 2028}) {
                 goToYear(year);
                 assertAll(
                         () -> assertEquals(List.of(), outlined()),
@@ -798,6 +807,7 @@ class AnnualWeekSelectionTest {
         @EnumSource(ApplicationTheme.class)
         @DisplayName("The outline goes around both parts of a week; today, holiday and vacation marks and sizes stay")
         void outline(ApplicationTheme theme) throws IOException {
+            clock = Clock.fixed(Instant.parse("2027-01-13T12:00:00Z"), ZoneOffset.UTC);
             open(CYCLE + "holiday.2027-01-15=Sample\nvacation.start=2027-01-11\nvacation.days=4\n");
             if (theme != ApplicationTheme.LIGHT) {
                 FlatLafExtension.changeTheme(theme, panel, panel::refreshTheme);
@@ -815,11 +825,11 @@ class AnnualWeekSelectionTest {
             BufferedImage after = paint(0);
             assertAll(
                     () -> assertEquals(0, count(before, monthCells(0), outline)),
-                    () -> assertTrue(count(after, monthCells(0), outline) > 100),
+                    () -> assertTrue(count(after, monthCells(0), outline) > 60),
                     () -> assertTrue(todayBefore > 20),
                     () -> assertEquals(todayBefore, count(after, cell(today), todayColor), "today keeps its outline"),
                     () -> assertEquals(size, onEdt(() -> todayCell.getSize())));
-            for (LocalDate date : dates("2027-01-11", "2027-01-16")) {
+            for (LocalDate date : dates("2027-01-13", "2027-01-16")) {
                 Rectangle inside = inside(cell(date));
                 assertEquals(pixels(before, inside), pixels(after, inside), () -> date + " keeps its marks and color");
             }

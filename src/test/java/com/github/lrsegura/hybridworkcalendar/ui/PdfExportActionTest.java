@@ -34,6 +34,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.export.CalendarExportRequest;
 import com.github.lrsegura.hybridworkcalendar.export.ExportFiles;
@@ -53,7 +54,7 @@ class PdfExportActionTest {
     }
 
     private static final WorkSchedule WEEKLY_3X1 = new WorkSchedule(LocalDate.of(2027, 1, 3), 3, 1);
-    private static final CalendarExportRequest JANUARY = CalendarExportRequest.forMonth(YearMonth.of(2027, 1), WEEKLY_3X1);
+    private static final CalendarExportRequest JANUARY = CalendarExportRequest.forMonth(YearMonth.of(2027, 1), WEEKLY_3X1, Horizons.EVERYTHING);
 
     @TempDir
     Path folder;
@@ -177,7 +178,7 @@ class PdfExportActionTest {
     void capturedBeforeDialog() {
         PdfExportAction action = createAction();
         CalendarExportRequest otherSchedule = CalendarExportRequest.forYear(Year.of(2028),
-                new WorkSchedule(LocalDate.of(2027, 1, 3), 2, 2));
+                new WorkSchedule(LocalDate.of(2027, 1, 3), 2, 2), Horizons.EVERYTHING);
         dialogs.choose(folder.resolve("january.pdf")).whileChoosing(() -> current.set(Optional.of(otherSchedule)));
         onEdt(action::start);
         executor.runNext();

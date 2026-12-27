@@ -28,8 +28,8 @@ class VacationSearchTest {
 
     private static final LocalDate JANUARY_1 = LocalDate.of(2027, 1, 1);
     private static final LocalDate JANUARY_31 = LocalDate.of(2027, 1, 31);
-    /** On-site from January 18 to 22. */
-    private static final WorkSchedule WEEKLY_3X1 = new WorkSchedule(LocalDate.of(2027, 1, 17), 3, 1);
+    /** On-site from January 18 to 22, and from December 21 to 25, before the vacations. */
+    private static final WorkSchedule WEEKLY_3X1 = new WorkSchedule(LocalDate.of(2026, 12, 20), 3, 1);
     private static final HolidayCalendar NO_HOLIDAYS = HolidayCalendar.empty();
 
     private static List<LocalDate> starts(List<VacationResult> results) {
@@ -49,7 +49,7 @@ class VacationSearchTest {
     @DisplayName("Every working day of the range is tried once, both ends included, and equals the manual calculation")
     void candidates(VacationObjective objective) {
         HolidayCalendar holidays = holidays(january(1), january(20), january(31));
-        List<VacationResult> results = new VacationSearch(JANUARY_1, JANUARY_31, 10, objective).run(holidays, WEEKLY_3X1);
+        List<VacationResult> results = new VacationSearch(JANUARY_1, JANUARY_31, 10, objective).run(holidays, WEEKLY_3X1, Horizons.EVERYTHING);
         Set<LocalDate> expected = new HashSet<>();
         for (int day = 1; day <= 31; day++) {
             LocalDate date = january(day);
@@ -64,7 +64,7 @@ class VacationSearchTest {
                 () -> assertTrue(results.stream().anyMatch(result -> result.end().isAfter(JANUARY_31)),
                         "a vacation may end after the range"),
                 () -> results.forEach(result -> assertEquals(VacationCalculator.calculate(
-                        new VacationRequest(result.start(), 10), holidays, WEEKLY_3X1), result)));
+                        new VacationRequest(result.start(), 10), holidays, WEEKLY_3X1, Horizons.EVERYTHING), result)));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -73,20 +73,20 @@ class VacationSearchTest {
     void companyDays(VacationObjective objective) {
         HolidayCalendar company = HolidayCalendar.of(List.of(new CompanyDayOff(january(20), "")));
         VacationSearch search = new VacationSearch(JANUARY_1, JANUARY_31, 5, objective);
-        List<VacationResult> results = search.run(company, WEEKLY_3X1);
+        List<VacationResult> results = search.run(company, WEEKLY_3X1, Horizons.EVERYTHING);
         assertAll(
                 () -> assertFalse(starts(results).contains(january(20))),
                 () -> assertEquals(20, results.size()),
-                () -> results.forEach(result -> assertEquals(VacationCalculator.calculate(result.request(), company, WEEKLY_3X1), result)),
+                () -> results.forEach(result -> assertEquals(VacationCalculator.calculate(result.request(), company, WEEKLY_3X1, Horizons.EVERYTHING), result)),
                 () -> assertTrue(objective == VacationObjective.WEEKDAY_HOLIDAYS
-                        || starts(search.run(holidays(january(20)), WEEKLY_3X1)).getFirst().equals(starts(results).getFirst())));
+                        || starts(search.run(holidays(january(20)), WEEKLY_3X1, Horizons.EVERYTHING)).getFirst().equals(starts(results).getFirst())));
     }
 
     @Test
     @DisplayName("Days off first: five days from Monday January 4 to 8 rest nine days, and the on-site week wins the tie")
     void byDaysOff() {
         List<VacationResult> results = new VacationSearch(january(4), january(29), 5,
-                VacationObjective.CONTINUOUS_DAYS_OFF).run(NO_HOLIDAYS, WEEKLY_3X1);
+                VacationObjective.CONTINUOUS_DAYS_OFF).run(NO_HOLIDAYS, WEEKLY_3X1, Horizons.EVERYTHING);
         // Only a Monday start gives nine days; the others give seven. Then on-site days, then the date:
         // from the 19th to the 22nd four, three, two and one, and in the week before one to four.
         assertEquals(List.of(january(18), january(4), january(11), january(25), january(15), january(19),
@@ -99,7 +99,7 @@ class VacationSearchTest {
     void byHolidays() {
         // Thursday January 14: a vacation of three days that contains it lasts one day more.
         List<VacationResult> results = new VacationSearch(january(11), january(29), 3,
-                VacationObjective.WEEKDAY_HOLIDAYS).run(holidays(january(14)), WEEKLY_3X1);
+                VacationObjective.WEEKDAY_HOLIDAYS).run(holidays(january(14)), WEEKLY_3X1, Horizons.EVERYTHING);
         // The 12th (12, 13, 15) and the 13th (13, 15, 18) contain it; the 12th rests until Sunday
         // the 17th, six days, as the 13th does until Monday the 18th, which also avoids an on-site day.
         assertEquals(List.of(january(13), january(12)), starts(results).subList(0, 2));
@@ -111,11 +111,11 @@ class VacationSearchTest {
     void byOnSiteDays() {
         VacationSearch search = new VacationSearch(january(11), january(22), 5, VacationObjective.ON_SITE_DAYS);
         assertAll(
-                () -> assertEquals(january(18), search.run(NO_HOLIDAYS, WEEKLY_3X1).getFirst().start()),
+                () -> assertEquals(january(18), search.run(NO_HOLIDAYS, WEEKLY_3X1, Horizons.EVERYTHING).getFirst().start()),
                 // With the 20th off, no start avoids more than four; the 15th ends on Friday the 22nd, and
                 // so rests longer (15 to 24) than the 18th, which ends on Monday the 25th (16 to 25).
-                () -> assertEquals(4, onSite(search.run(holidays(january(20)), WEEKLY_3X1).getFirst())),
-                () -> assertEquals(january(15), search.run(holidays(january(20)), WEEKLY_3X1).getFirst().start()));
+                () -> assertEquals(4, onSite(search.run(holidays(january(20)), WEEKLY_3X1, Horizons.EVERYTHING).getFirst())),
+                () -> assertEquals(january(15), search.run(holidays(january(20)), WEEKLY_3X1, Horizons.EVERYTHING).getFirst().start()));
     }
 
     private static int onSite(VacationResult result) {
@@ -127,7 +127,7 @@ class VacationSearchTest {
     void singleDaySchedule() {
         WorkSchedule wednesday = WorkSchedule.singleDayEveryFourWeeks(LocalDate.of(2027, 1, 17), DayOfWeek.WEDNESDAY);
         List<VacationResult> results = new VacationSearch(january(11), january(29), 2, VacationObjective.ON_SITE_DAYS)
-                .run(NO_HOLIDAYS, wednesday);
+                .run(NO_HOLIDAYS, wednesday, Horizons.EVERYTHING);
         assertAll(
                 () -> assertEquals(Set.of(january(19), january(20)), new HashSet<>(starts(results).subList(0, 2))),
                 () -> assertEquals(1, onSite(results.get(1))),
@@ -138,10 +138,10 @@ class VacationSearchTest {
     @DisplayName("Without a schedule on-site days cannot be searched, and decide no tie in the other objectives")
     void withoutSchedule() {
         assertThrows(IllegalArgumentException.class, () -> new VacationSearch(JANUARY_1, JANUARY_31, 5,
-                VacationObjective.ON_SITE_DAYS).run(NO_HOLIDAYS, null));
+                VacationObjective.ON_SITE_DAYS).run(NO_HOLIDAYS, null, Horizons.EVERYTHING));
         assertEquals(List.of(january(4), january(11), january(18), january(25), january(1)),
                 starts(new VacationSearch(JANUARY_1, JANUARY_31, 5, VacationObjective.CONTINUOUS_DAYS_OFF)
-                        .run(NO_HOLIDAYS, null)).subList(0, 5));
+                        .run(NO_HOLIDAYS, null, Horizons.EVERYTHING)).subList(0, 5));
     }
 
     @Test
@@ -151,12 +151,12 @@ class VacationSearchTest {
         LocalDate last = LocalDate.of(9999, 12, 31);
         assertAll(
                 () -> assertEquals(List.of(january(18)),
-                        starts(new VacationSearch(january(18), january(18), 5, objective).run(NO_HOLIDAYS, null))),
+                        starts(new VacationSearch(january(18), january(18), 5, objective).run(NO_HOLIDAYS, null, Horizons.EVERYTHING))),
                 () -> assertEquals(List.of(),
-                        new VacationSearch(january(16), january(17), 5, objective).run(NO_HOLIDAYS, null)),
+                        new VacationSearch(january(16), january(17), 5, objective).run(NO_HOLIDAYS, null, Horizons.EVERYTHING)),
                 // Friday December 31, 9999 has no next working day, and the 30th returns on it.
                 () -> assertEquals(List.of(last.minusDays(1)),
-                        starts(new VacationSearch(last.minusDays(1), last, 1, objective).run(NO_HOLIDAYS, null))));
+                        starts(new VacationSearch(last.minusDays(1), last, 1, objective).run(NO_HOLIDAYS, null, Horizons.EVERYTHING))));
     }
 
     @Test
@@ -180,11 +180,11 @@ class VacationSearchTest {
         HolidayCalendar holidays = holidays(january(14), january(20));
         for (WorkSchedule schedule : List.of(WorkSchedule.fullyOnSite(), WorkSchedule.fullyRemote())) {
             assertThrows(IllegalArgumentException.class, () -> new VacationSearch(JANUARY_1, JANUARY_31, 5,
-                    VacationObjective.ON_SITE_DAYS).run(holidays, schedule));
+                    VacationObjective.ON_SITE_DAYS).run(holidays, schedule, Horizons.EVERYTHING));
             for (VacationObjective objective : List.of(VacationObjective.CONTINUOUS_DAYS_OFF,
                     VacationObjective.WEEKDAY_HOLIDAYS)) {
                 VacationSearch search = new VacationSearch(JANUARY_1, JANUARY_31, 5, objective);
-                assertEquals(search.run(holidays, null), search.run(holidays, schedule));
+                assertEquals(search.run(holidays, null, Horizons.EVERYTHING), search.run(holidays, schedule, Horizons.EVERYTHING));
             }
         }
     }

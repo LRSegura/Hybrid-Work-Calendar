@@ -29,7 +29,7 @@ import javax.swing.UIManager;
 import com.formdev.flatlaf.FlatClientProperties;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay;
-import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
+import com.github.lrsegura.hybridworkcalendar.domain.PlanningHorizon;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 import com.github.lrsegura.hybridworkcalendar.ui.ChevronIcon.Direction;
@@ -40,7 +40,9 @@ import com.github.lrsegura.hybridworkcalendar.ui.ChevronIcon.Direction;
  *
  * <p>The grid comes from {@link CalendarMonth}, so its columns are real weekdays. Only the dates
  * of the month are shown; the slots of adjacent months are empty placeholders. Work modes come
- * from the active {@link WorkSchedule}; as in the monthly calendar, weekends carry no work color.
+ * from the active {@link WorkSchedule}, as far as the {@link PlanningHorizon} takes them; as in the
+ * monthly calendar, weekends carry no work color. The heading of a month that is over can be read
+ * and opens nothing (RF-25).
  */
 final class CompactMonthPanel extends JPanel {
 
@@ -58,6 +60,7 @@ final class CompactMonthPanel extends JPanel {
     private final CellsPanel cellsPanel = new CellsPanel();
 
     private CalendarMonth calendarMonth;
+    private PlanningHorizon horizon;
     private Messages messages = Messages.english();
 
     /**
@@ -117,7 +120,13 @@ final class CompactMonthPanel extends JPanel {
             label.setToolTipText(isWeekend(dayOfWeek) ? messages.format("calendar.weekday.weekend", fullName) : fullName);
             label.getAccessibleContext().setAccessibleName(fullName);
         }
-        if (calendarMonth != null) {
+        if (calendarMonth != null && isOver()) {
+            String over = messages.format("annual.month.past", messages.monthTitle(calendarMonth.getYearMonth()));
+            headingButton.setToolTipText(over);
+            headingButton.getAccessibleContext().setAccessibleName(messages.monthTitle(calendarMonth.getYearMonth()));
+            headingButton.getAccessibleContext().setAccessibleDescription(over);
+            getAccessibleContext().setAccessibleName(messages.monthTitle(calendarMonth.getYearMonth()));
+        } else if (calendarMonth != null) {
             String name = messages.monthInSentence(calendarMonth.getYearMonth());
             headingButton.setToolTipText(messages.format("annual.month.open.tooltip", name));
             headingButton.getAccessibleContext().setAccessibleName(messages.format("annual.month.open.accessibleName", name));
@@ -142,13 +151,16 @@ final class CompactMonthPanel extends JPanel {
             throw new IllegalArgumentException("This panel shows " + month + ", not " + calendarMonth + ".");
         }
         this.calendarMonth = calendarMonth;
+        this.horizon = new PlanningHorizon(today);
+        headingButton.setEnabled(!isOver());
+        installHeadingIcon();
         List<LocalDate> dates = calendarMonth.getDates();
         for (int index = 0; index < CalendarMonth.CELL_COUNT; index++) {
             LocalDate date = dates.get(index);
             CompactDayCell cell = cells.get(index);
             if (calendarMonth.isInMonth(date)) {
-                cell.showDate(date, date.equals(today), workModeOf(date, WorkSchedule.hybridCycleOf(schedule)),
-                        schedule == null);
+                cell.showDate(date, date.equals(today), horizon.workModeOf(date, schedule).orElse(null),
+                        horizon.phaseOf(date, schedule), schedule == null);
             } else {
                 // The adjacent month shows this date in its own panel.
                 cell.showPlaceholder();
@@ -162,9 +174,14 @@ final class CompactMonthPanel extends JPanel {
     void showOverlay(CalendarOverlay overlay) {
         for (CompactDayCell cell : cells) {
             if (!cell.isPlaceholder()) {
-                cell.showStatus(overlay.statusOf(cell.getDate()));
+                cell.showStatus(overlay.statusOf(cell.getDate(), horizon));
             }
         }
+    }
+
+    /** Whether the month shown is over, so that it cannot be opened. */
+    private boolean isOver() {
+        return !horizon.includes(calendarMonth.getYearMonth());
     }
 
     /**
@@ -200,13 +217,6 @@ final class CompactMonthPanel extends JPanel {
         return cells.get(Math.toIntExact(ChronoUnit.DAYS.between(calendarMonth.getFirstVisibleDay(), date)));
     }
 
-    private static WorkMode workModeOf(LocalDate date, WorkSchedule cycle) {
-        // The domain classifies every date, weekends included; weekends simply carry no work color.
-        if (cycle == null || CalendarMonth.isWeekend(date)) {
-            return null;
-        }
-        return cycle.getWorkMode(date);
-    }
 
     /** Takes the colors, icon and outlines of the installed theme, keeping what is shown. */
     void refreshTheme() {
@@ -220,7 +230,9 @@ final class CompactMonthPanel extends JPanel {
     }
 
     private void installHeadingIcon() {
-        headingButton.setIcon(new ChevronIcon(Direction.RIGHT, UIManager.getColor("Button.foreground")));
+        // The chevron says that the month opens.
+        headingButton.setIcon(calendarMonth != null && isOver() ? null
+                : new ChevronIcon(Direction.RIGHT, UIManager.getColor("Button.foreground")));
     }
 
     private JPanel createDayNamesPanel() {

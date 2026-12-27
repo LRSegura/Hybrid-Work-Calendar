@@ -52,6 +52,7 @@ import javax.swing.JToggleButton;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingWorker;
+import javax.swing.Timer;
 import javax.swing.UIManager;
 
 import com.formdev.flatlaf.FlatClientProperties;
@@ -63,6 +64,8 @@ import com.github.lrsegura.hybridworkcalendar.config.StoredPlanner;
 import com.github.lrsegura.hybridworkcalendar.config.ThemePreference;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay;
+import com.github.lrsegura.hybridworkcalendar.domain.PlanningHorizon;
+import com.github.lrsegura.hybridworkcalendar.domain.PlanningHorizon.ReferenceProblem;
 import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationRequest;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
@@ -149,7 +152,16 @@ final class MainPanel extends JPanel {
     private static final int LEGEND_ROW_GAP = 4;
     private static final int LEGEND_ENTRY_GAP = 24;
 
+    /** How often the current date is checked while the window is open; actions check it too. */
+    private static final int DATE_CHECK_MILLIS = 60_000;
+
     private final Clock clock;
+    /**
+     * The current date everything shown and decided is based on (RF-25). Only {@link #refreshDate()}
+     * replaces it, with everything that depends on it.
+     */
+    private PlanningHorizon horizon;
+    private final Timer dateTimer = new Timer(DATE_CHECK_MILLIS, event -> refreshDate());
     private final ApplicationConfigStore configStore;
     private final Executor ioExecutor;
     private final CalendarPanel calendarPanel = new CalendarPanel();
@@ -305,10 +317,11 @@ final class MainPanel extends JPanel {
         Objects.requireNonNull(loaded, "Loaded configuration must not be null.");
         this.messages = Objects.requireNonNull(messages, "Messages must not be null.");
         this.clock = Objects.requireNonNull(clock, "Clock must not be null.");
+        this.horizon = new PlanningHorizon(LocalDate.now(clock));
         this.configStore = Objects.requireNonNull(configStore, "Configuration store must not be null.");
         this.ioExecutor = Objects.requireNonNull(ioExecutor, "Executor must not be null.");
 
-        planner = new VacationPlanner(new PlannerState(loaded.planner()), configStore,
+        planner = new VacationPlanner(new PlannerState(loaded.planner(), horizon), configStore,
                 createNumberSpinner(VacationRequest.DEFAULT_DAYS, VacationRequest.MIN_DAYS, VacationRequest.MAX_DAYS),
                 new PlannerHost(), new SwingPlannerDialogs(this), messages);
 
@@ -341,6 +354,8 @@ final class MainPanel extends JPanel {
 
         calendarPanel.setWeekSelectionListener(this::onWeekSelected);
         annualPanel.setWeekSelectionListener(this::onWeekSelected);
+        calendarPanel.setUnavailableWeekListener(this::onUnavailableWeek);
+        annualPanel.setUnavailableWeekListener(this::onUnavailableWeek);
         calendarPanel.setWheelListener(step -> navigateFrom(CalendarView.MONTHLY, step));
         annualPanel.setWheelListener(step -> navigateFrom(CalendarView.ANNUAL, step));
         annualPanel.setMonthOpenedListener(this::openMonth);
@@ -560,6 +575,53 @@ final class MainPanel extends JPanel {
         }
     }
 
+    // ---- Current date ----------------------------------------------------------------------
+
+    /** The date is checked while the panel is in a window that exists, open or minimized. */
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        dateTimer.start();
+    }
+
+    @Override
+    public void removeNotify() {
+        dateTimer.stop();
+        super.removeNotify();
+    }
+
+    boolean isCheckingDate() {
+        return dateTimer.isRunning();
+    }
+
+    /**
+     * Takes the current date if it has changed: at midnight, after the computer was suspended, or
+     * when its clock was set. What is over cannot be shown, selected or planned any more, so a month
+     * or year that is over gives way to the current one. Everything else stays: the schedule, the
+     * saved plan, and the pending choices, which are never moved to another date but may no longer be
+     * applied. Nothing is saved.
+     *
+     * <p>It runs every minute, when the window gets the focus, and before every action that depends
+     * on the date, so that none uses an old one.
+     */
+    void refreshDate() {
+        PlanningHorizon current = new PlanningHorizon(LocalDate.now(clock));
+        if (current.equals(horizon)) {
+            return;
+        }
+        horizon = current;
+        planner.getState().setHorizon(current);
+        planner.refresh();
+        // The calendars take the date with the month, and then the marks as of that date.
+        showMonth(visibleMonth);
+        showPlan();
+        updateLabels();
+        if (isShowingScheduleControls() && (pendingHintShown || statusMessage == null)) {
+            showPendingHint();
+        }
+        exportableListener.run();
+    }
+
     // ---- Actions ---------------------------------------------------------------------------
 
     private void applyLoadResult(ConfigLoadResult result) {
@@ -599,6 +661,7 @@ final class MainPanel extends JPanel {
     }
 
     private void generate() {
+        refreshDate();
         if (busy) {
             return;
         }
@@ -612,6 +675,12 @@ final class MainPanel extends JPanel {
             case FULLY_REMOTE -> WorkSchedule.fullyRemote();
         };
         if (candidate == null) {
+            return;
+        }
+        Optional<ReferenceProblem> problem = isAppliedBefore(candidate) ? Optional.empty() : horizon.problemOfNew(candidate);
+        if (problem.isPresent()) {
+            showError(referenceProblem(problem.get()));
+            updateLabels();
             return;
         }
         List<ScheduleType> editedBefore = List.copyOf(editedTypes);
@@ -634,6 +703,34 @@ final class MainPanel extends JPanel {
             showError(LocalizedMessage.of(candidate.isHybrid() && !isNotHybrid(activeSchedule)
                     ? "status.saveFailed" : "status.saveFailed.notHybrid", FileProblems.describe(failure)));
         });
+    }
+
+    /**
+     * Whether a schedule is the active one or the last hybrid cycle, unchanged. Applying it again
+     * restores it, however old its reference is; any other schedule is a new one, which cannot start
+     * in the past.
+     */
+    private boolean isAppliedBefore(WorkSchedule schedule) {
+        return schedule.equals(activeSchedule) || schedule.equals(lastHybrid);
+    }
+
+    private static LocalizedMessage referenceProblem(ReferenceProblem problem) {
+        return LocalizedMessage.of("schedule.problem." + problem.name());
+    }
+
+    /**
+     * Why the pending reference cannot be applied, or empty if it can, or if something is missing.
+     * The number of weeks makes no difference, so text still being edited is not read.
+     */
+    private Optional<ReferenceProblem> pendingReferenceProblem() {
+        ScheduleType chosen = selectedScheduleType();
+        if (selectedWeekStart == null || !chosen.isHybrid() || isPending(activeSchedule) || isPending(lastHybrid)) {
+            return Optional.empty();
+        }
+        DayOfWeek onSiteDay = selectedOnSiteDay();
+        // Without a day yet, the last working day tells whether any is left.
+        return horizon.problemOfNew(WorkSchedule.singleDayEveryFourWeeks(selectedWeekStart,
+                chosen == ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS && onSiteDay != null ? onSiteDay : DayOfWeek.FRIDAY));
     }
 
     /** Reads the weekly controls; only they are validated, the hidden on-site day is ignored. */
@@ -718,6 +815,7 @@ final class MainPanel extends JPanel {
     }
 
     private void reset() {
+        refreshDate();
         if (busy) {
             return;
         }
@@ -985,6 +1083,11 @@ final class MainPanel extends JPanel {
     private final class PlannerHost implements VacationPlanner.Host {
 
         @Override
+        public void refreshDate() {
+            MainPanel.this.refreshDate();
+        }
+
+        @Override
         public void runInBackground(VacationPlanner.FileOperation operation, Runnable onSuccess,
                 Consumer<IOException> onFailure) {
             MainPanel.this.runInBackground(false, () -> {
@@ -1019,7 +1122,7 @@ final class MainPanel extends JPanel {
         @Override
         public LocalDate firstShownDate() {
             YearMonth cursor = visibleMonth.getYearMonth();
-            return view == CalendarView.MONTHLY ? cursor.atDay(1) : cursor.withMonth(1).atDay(1);
+            return horizon.from(view == CalendarView.MONTHLY ? cursor.atDay(1) : cursor.withMonth(1).atDay(1));
         }
 
         @Override
@@ -1038,7 +1141,7 @@ final class MainPanel extends JPanel {
 
         @Override
         public LocalDate proposedDate() {
-            LocalDate today = LocalDate.now(clock);
+            LocalDate today = horizon.asOf();
             return visibleMonth.isInMonth(today) ? today : visibleMonth.getYearMonth().atDay(1);
         }
     }
@@ -1050,13 +1153,15 @@ final class MainPanel extends JPanel {
      * the year of the navigation cursor in the annual view, whatever part of it is scrolled into
      * view, with the active cycle. Pending settings and the selected week are never part of it.
      *
-     * @return the request, or empty when the period has no cycle, holiday or vacation
+     * @return the request, or empty when the period has no workday of a cycle, registered day or
+     *         vacation from the current date on
      */
     Optional<CalendarExportRequest> exportRequest() {
+        refreshDate();
         ICalendarExportAction.Plan plan = exportedPlan();
         CalendarExportRequest request = CalendarExportRequest
                 .of(view == CalendarView.MONTHLY ? ExportScope.MONTH : ExportScope.YEAR, visibleMonth.getYearMonth(),
-                        activeSchedule)
+                        activeSchedule, horizon)
                 .withOverlay(plan.overlay(), plan.simulation())
                 // The document is in the language shown when the export begins, and its suggested
                 // name tells the mode it began in, whatever the document holds.
@@ -1077,15 +1182,13 @@ final class MainPanel extends JPanel {
      * the monthly view, whose year the annual view shows, whatever part of it is scrolled into
      * view) and the view. Pending settings and the selected week are never part of it.
      *
-     * @return the snapshot, or empty when there is no cycle, holiday or vacation
+     * @return the snapshot, or empty when neither the month nor its year has anything to export from
+     *         the current date on
      */
     Optional<ICalendarExportAction.Snapshot> exportSnapshot() {
-        ICalendarExportAction.Plan plan = exportedPlan();
-        if (WorkSchedule.hybridCycleOf(activeSchedule) == null && plan.isEmpty()) {
-            return Optional.empty();
-        }
+        refreshDate();
         return Optional.of(new ICalendarExportAction.Snapshot(activeSchedule, visibleMonth.getYearMonth(), view,
-                messages.getLanguage(), plan));
+                messages.getLanguage(), exportedPlan(), horizon)).filter(ICalendarExportAction.Snapshot::hasEvents);
     }
 
     /**
@@ -1109,14 +1212,27 @@ final class MainPanel extends JPanel {
 
     /** The user selected a week in either calendar. */
     private void onWeekSelected(LocalDate weekStart) {
-        if (mode == PlanningMode.WORK_SCHEDULE && selectedScheduleType().isHybrid()) {
+        refreshDate();
+        if (!horizon.isReferenceWeek(weekStart)) {
+            // The day changed since the calendar was drawn.
+            onUnavailableWeek();
+        } else if (mode == PlanningMode.WORK_SCHEDULE && selectedScheduleType().isHybrid()) {
             selectedWeekStart = weekStart;
             editedTypes.add(selectedScheduleType());
         }
         // The other calendar follows; after a selection that came too late, both go back.
         showSelectedWeek();
         updateLabels();
-        showPendingHint();
+        if (horizon.isReferenceWeek(weekStart)) {
+            showPendingHint();
+        }
+    }
+
+    /** The user clicked a date that cannot select its week any more; the pending week stays. */
+    private void onUnavailableWeek() {
+        showInfo(PlanningMode.WORK_SCHEDULE, LocalizedMessage.of("hint.week.unavailable"));
+        // The next choice, or a change that leaves nothing pending, replaces it.
+        pendingHintShown = true;
     }
 
     /** A pending control was changed: by the user, or by a restore or reset (no hint then). */
@@ -1173,11 +1289,12 @@ final class MainPanel extends JPanel {
 
     /**
      * Moves the navigation cursor to a month. The monthly calendar always follows it; the annual
-     * view shows its year when it is the visible view.
+     * view shows its year when it is the visible view. Whatever asks for it, a month that is over is
+     * not shown: the cursor goes to the current one.
      */
     private void showMonth(CalendarMonth month) {
-        visibleMonth = month;
-        calendarPanel.showMonth(month, LocalDate.now(clock));
+        visibleMonth = new CalendarMonth(horizon.clamp(month.getYearMonth()));
+        calendarPanel.showMonth(visibleMonth, horizon.asOf());
         if (view == CalendarView.ANNUAL) {
             showAnnualYear();
         }
@@ -1185,13 +1302,22 @@ final class MainPanel extends JPanel {
     }
 
     private CalendarMonth currentMonth() {
-        return new CalendarMonth(YearMonth.now(clock));
+        return new CalendarMonth(horizon.firstMonth());
     }
 
-    /** Previous or next: a month in the monthly view, a year (same month) in the annual view. */
+    /**
+     * Previous or next: a month in the monthly view, a year (same month) in the annual view. Nothing
+     * happens at the first or last period.
+     */
     private void navigate(int step) {
+        refreshDate();
+        periodFrom(step).ifPresent(month -> showMonth(new CalendarMonth(month)));
+    }
+
+    /** The month the cursor goes to with a step of the shown view, or empty beyond the first or last period. */
+    private Optional<YearMonth> periodFrom(int step) {
         YearMonth cursor = visibleMonth.getYearMonth();
-        showMonth(new CalendarMonth(view == CalendarView.MONTHLY ? cursor.plusMonths(step) : cursor.plusYears(step)));
+        return view == CalendarView.MONTHLY ? horizon.monthFrom(cursor, step) : horizon.yearFrom(cursor, step);
     }
 
     /** The wheel over a calendar does the same as the arrows, if that calendar is the one shown. */
@@ -1203,6 +1329,7 @@ final class MainPanel extends JPanel {
 
     /** Today: the current month, or in the annual view the current year with that month in sight. */
     private void goToToday() {
+        refreshDate();
         showMonth(currentMonth());
         if (view == CalendarView.ANNUAL) {
             annualPanel.scrollToMonth(visibleMonth.getYearMonth().getMonth());
@@ -1211,6 +1338,10 @@ final class MainPanel extends JPanel {
 
     /** Opens a month chosen in the annual view in the monthly view; nothing is selected or applied. */
     private void openMonth(YearMonth yearMonth) {
+        refreshDate();
+        if (!horizon.includes(yearMonth)) {
+            return;
+        }
         showView(CalendarView.MONTHLY);
         showMonth(new CalendarMonth(yearMonth));
         // The month heading that had the focus is hidden now; the weeks of the month take it.
@@ -1219,6 +1350,7 @@ final class MainPanel extends JPanel {
 
     /** The view chosen with the view selector; the annual view shows the month of the cursor. */
     private void chooseView(CalendarView chosen) {
+        refreshDate();
         if (chosen == view) {
             return;
         }
@@ -1258,7 +1390,7 @@ final class MainPanel extends JPanel {
 
     private void showAnnualYear() {
         annualPanel.setPlan(planner.getState().calendarPlan(mode));
-        annualPanel.showYear(Year.of(visibleMonth.getYearMonth().getYear()), LocalDate.now(clock), activeSchedule);
+        annualPanel.showYear(Year.of(visibleMonth.getYearMonth().getYear()), horizon.asOf(), activeSchedule);
     }
 
     /** Title, tooltips and accessible names of the toolbar, for the visible view. */
@@ -1269,10 +1401,15 @@ final class MainPanel extends JPanel {
         String previous = messages.text(monthly ? "navigation.previousMonth" : "navigation.previousYear");
         String next = messages.text(monthly ? "navigation.nextMonth" : "navigation.nextYear");
         exportableListener.run();
-        previousMonthButton.setToolTipText(previous);
         previousMonthButton.getAccessibleContext().setAccessibleName(previous);
         nextMonthButton.setToolTipText(next);
         nextMonthButton.getAccessibleContext().setAccessibleName(next);
+        previousMonthButton.setEnabled(periodFrom(-1).isPresent());
+        nextMonthButton.setEnabled(periodFrom(1).isPresent());
+        String limit = previousMonthButton.isEnabled() ? null
+                : messages.text(monthly ? "navigation.firstMonth" : "navigation.firstYear");
+        previousMonthButton.setToolTipText(limit == null ? previous : limit);
+        previousMonthButton.getAccessibleContext().setAccessibleDescription(limit);
         String today = messages.text(monthly ? "navigation.today.month" : "navigation.today.year");
         todayButton.setToolTipText(today);
         todayButton.getAccessibleContext().setAccessibleDescription(today);
@@ -1395,7 +1532,8 @@ final class MainPanel extends JPanel {
 
     /** Why Generate cannot apply the pending settings yet, or null when nothing is missing. */
     private String missingGenerateInputTooltip() {
-        String key = switch (selectedScheduleType()) {
+        Optional<ReferenceProblem> problem = pendingReferenceProblem();
+        String key = problem.isPresent() ? "schedule.problem." + problem.get().name() : switch (selectedScheduleType()) {
             case WEEKLY -> selectedWeekStart != null ? null : "settings.generate.tooltip.weekly.noWeek";
             case SINGLE_DAY_EVERY_FOUR_WEEKS -> selectedWeekStart == null
                     ? "settings.generate.tooltip.singleDay.noWeek"
@@ -1440,7 +1578,12 @@ final class MainPanel extends JPanel {
                 // that a date selects its week.
                 return view == CalendarView.ANNUAL ? LocalizedMessage.of("hint.weekly.noWeek") : null;
             }
-            return pendingDiffersFromActive() ? LocalizedMessage.of("hint.weekly.pending") : null;
+            return pendingReferenceProblem().map(MainPanel::referenceProblem)
+                    .orElse(pendingDiffersFromActive() ? LocalizedMessage.of("hint.weekly.pending") : null);
+        }
+        Optional<ReferenceProblem> problem = pendingReferenceProblem();
+        if (problem.isPresent()) {
+            return referenceProblem(problem.get());
         }
         DayOfWeek onSiteDay = selectedOnSiteDay();
         if (selectedWeekStart == null) {
@@ -1459,15 +1602,20 @@ final class MainPanel extends JPanel {
 
     /** True unless the visible pending settings are exactly those of the active schedule. */
     private boolean pendingDiffersFromActive() {
-        if (activeSchedule == null || activeSchedule.getType() != selectedScheduleType()
-                || activeSchedule.isHybrid() && !activeSchedule.getReferenceWeekStart().equals(selectedWeekStart)) {
-            return true;
+        return !isPending(activeSchedule);
+    }
+
+    /** Whether the visible pending settings are exactly those of a schedule, or false for none. */
+    private boolean isPending(WorkSchedule schedule) {
+        if (schedule == null || schedule.getType() != selectedScheduleType()
+                || schedule.isHybrid() && !schedule.getReferenceWeekStart().equals(selectedWeekStart)) {
+            return false;
         }
-        return switch (activeSchedule.getType()) {
-            case WEEKLY -> !Objects.equals(remoteWeeksSpinner.getValue(), activeSchedule.getRemoteWeeks())
-                    || !Objects.equals(onSiteWeeksSpinner.getValue(), activeSchedule.getOnSiteWeeks());
-            case SINGLE_DAY_EVERY_FOUR_WEEKS -> selectedOnSiteDay() != activeSchedule.getOnSiteDay();
-            case FULLY_ON_SITE, FULLY_REMOTE -> false;
+        return switch (schedule.getType()) {
+            case WEEKLY -> Objects.equals(remoteWeeksSpinner.getValue(), schedule.getRemoteWeeks())
+                    && Objects.equals(onSiteWeeksSpinner.getValue(), schedule.getOnSiteWeeks());
+            case SINGLE_DAY_EVERY_FOUR_WEEKS -> selectedOnSiteDay() == schedule.getOnSiteDay();
+            case FULLY_ON_SITE, FULLY_REMOTE -> true;
         };
     }
 

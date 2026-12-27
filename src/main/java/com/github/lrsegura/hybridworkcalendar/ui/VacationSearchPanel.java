@@ -40,6 +40,7 @@ import javax.swing.table.TableColumn;
 
 import com.formdev.flatlaf.FlatClientProperties;
 import com.github.lrsegura.hybridworkcalendar.domain.HolidayCalendar;
+import com.github.lrsegura.hybridworkcalendar.domain.PlanningHorizon;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationObjective;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationRequest;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationResult;
@@ -57,8 +58,9 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
  *
  * <p>The search runs on the Event Dispatch Thread: its range and its days are bounded, so the
  * longest one takes some milliseconds. Its results are removed when a control changes. A cycle or
- * holidays still being saved when the dialog opened may be applied while it is open: a result is
- * handed over only if they are those it was calculated with, and otherwise the search runs again.
+ * holidays still being saved when the dialog opened may be applied while it is open, and the day may
+ * change: a result is handed over only if they are those it was calculated with, and otherwise the
+ * search runs again.
  */
 final class VacationSearchPanel extends JPanel {
 
@@ -74,9 +76,10 @@ final class VacationSearchPanel extends JPanel {
     private static final int FIRST_MODE_COLUMN = 6;
 
     /** What a result depends on besides the controls. */
-    record Inputs(HolidayCalendar holidays, WorkSchedule schedule) {
+    record Inputs(HolidayCalendar holidays, WorkSchedule schedule, PlanningHorizon horizon) {
 
         Inputs {
+            Objects.requireNonNull(horizon, "Horizon must not be null.");
             Objects.requireNonNull(holidays, "Holidays must not be null.");
         }
 
@@ -337,7 +340,7 @@ final class VacationSearchPanel extends JPanel {
         LocalDate first = firstField.getDate();
         LocalDate last = lastField.getDate();
         LocalizedMessage problem = first == null || last == null ? LocalizedMessage.of("search.problem.date")
-                : VacationSearch.rangeProblem(first, last).map(range -> LocalizedMessage.of(
+                : VacationSearch.rangeProblem(first, last, current.horizon()).map(range -> LocalizedMessage.of(
                         "search.problem." + range.name(), VacationSearch.MAX_RANGE_DAYS)).orElse(null);
         if (problem != null) {
             show(List.of(), current, problem, true);
@@ -345,8 +348,9 @@ final class VacationSearchPanel extends JPanel {
         }
         VacationObjective objective = (VacationObjective) objectiveComboBox.getSelectedItem();
         List<VacationResult> found = new VacationSearch(first, last, days, objective)
-                .run(current.holidays(), current.schedule());
-        LocalizedMessage outcome = found.isEmpty() ? LocalizedMessage.of("search.none")
+                .run(current.holidays(), current.schedule(), current.horizon());
+        LocalizedMessage outcome = found.isEmpty() ? LocalizedMessage.of(
+                objective == VacationObjective.ON_SITE_DAYS ? "search.none.uncovered" : "search.none")
                 : LocalizedMessage.of("search.found", Math.min(MAX_RESULTS, found.size()), found.size(),
                         LocalizedMessage.of("search.order." + objective.name()
                                 + (current.hasCycle() ? "" : ".noSchedule")));
@@ -463,7 +467,7 @@ final class VacationSearchPanel extends JPanel {
         @Override
         public Object getValueAt(int row, int column) {
             VacationResult result = results.get(row);
-            // Without a schedule the work modes are unknown, which is not zero.
+            // Without a cycle that covers the vacation the work modes are unknown, which is not zero.
             return switch (column) {
                 case 0 -> messages.compactDate(result.start());
                 case 1 -> messages.compactDate(result.end());

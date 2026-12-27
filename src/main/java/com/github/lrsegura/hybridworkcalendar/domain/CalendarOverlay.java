@@ -41,7 +41,16 @@ public record CalendarOverlay(HolidayCalendar holidays, Optional<VacationResult>
         Objects.requireNonNull(vacation, "Vacation must not be null.");
     }
 
-    public DayStatus statusOf(LocalDate date) {
+    /**
+     * What is marked on a date as of a day: nothing on a past date, whose holidays and vacation days
+     * are kept but no longer planned (RF-25).
+     */
+    public DayStatus statusOf(LocalDate date, PlanningHorizon horizon) {
+        return horizon.includes(date) ? statusOf(date) : DayStatus.NONE;
+    }
+
+    /** What the overlay has on a date, past or not. */
+    DayStatus statusOf(LocalDate date) {
         VacationDay day = vacation.map(result -> result.isCharged(date) ? VacationDay.CHARGED
                 : result.isDayOff(date) ? VacationDay.DAY_OFF : VacationDay.NONE).orElse(VacationDay.NONE);
         return new DayStatus(holidays.find(date), holidays.findCompanyDay(date), day);

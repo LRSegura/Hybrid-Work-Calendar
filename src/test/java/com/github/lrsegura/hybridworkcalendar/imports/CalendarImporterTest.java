@@ -39,6 +39,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay;
 import com.github.lrsegura.hybridworkcalendar.domain.CompanyDayOff;
 import com.github.lrsegura.hybridworkcalendar.domain.HolidayCalendar;
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.export.CalendarExportRequest;
 import com.github.lrsegura.hybridworkcalendar.export.EventCategory;
 import com.github.lrsegura.hybridworkcalendar.export.ExportScope;
@@ -127,7 +128,7 @@ class CalendarImporterTest {
         Path file = directory.resolve("own.ics");
         try (OutputStream output = Files.newOutputStream(file)) {
             new ICalendarExporter().writeTo(ICalendarExportRequest.of(CalendarExportRequest.of(ExportScope.YEAR,
-                    YearMonth.of(2027, 1), null).withOverlay(new CalendarOverlay(days, Optional.empty()), false),
+                    YearMonth.of(2027, 1), null, Horizons.EVERYTHING).withOverlay(new CalendarOverlay(days, Optional.empty()), false),
                     WorkdayFilter.ON_SITE_ONLY, Set.of(EventCategory.COMPANY_DAYS_OFF)), output);
         }
         assertEquals(List.of(new Candidate(LocalDate.of(2027, 12, 23), "Company day off: Cierre; año, 2027"),

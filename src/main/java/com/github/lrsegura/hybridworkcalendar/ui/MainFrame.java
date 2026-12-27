@@ -131,6 +131,13 @@ public final class MainFrame extends JFrame {
         content = new MainPanel(clock, configStore, loaded, ioExecutor, messages);
         JPanel contentPane = new JPanel(new BorderLayout());
         contentPane.add(new FittingScrollPane(content), BorderLayout.CENTER);
+        // The window may come back to the front on another day.
+        addWindowFocusListener(new WindowAdapter() {
+            @Override
+            public void windowGainedFocus(WindowEvent event) {
+                content.refreshDate();
+            }
+        });
         setContentPane(contentPane);
         // Both exports share the file executor: their files are written in turn with the
         // configuration saves, and an accepted export completes before the application exits.

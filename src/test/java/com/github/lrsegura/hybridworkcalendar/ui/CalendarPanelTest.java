@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.PlanningHorizon.DayPhase;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 
@@ -32,6 +33,8 @@ import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 class CalendarPanelTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 11);
+    /** The day before the first date shown with December: none is past. */
+    private static final LocalDate EARLIER = LocalDate.of(2026, 11, 28);
     private static final CalendarMonth DECEMBER_2026 = new CalendarMonth(YearMonth.of(2026, 12));
 
     private CalendarPanel panel;
@@ -67,7 +70,7 @@ class CalendarPanelTest {
     @Test
     @DisplayName("Weekends look non-working but stay enabled for row interaction")
     void weekendsAreNeutralButEnabled() {
-        onEdt(() -> panel.showMonth(DECEMBER_2026, TODAY));
+        onEdt(() -> panel.showMonth(DECEMBER_2026, EARLIER));
         for (DayCell cell : onEdt(panel::getCells)) {
             Color expectedBackground = CalendarMonth.isWeekend(cell.getDate())
                     ? CalendarStyle.color(CalendarStyle.NON_WORKING_DAY_BACKGROUND)
@@ -83,7 +86,7 @@ class CalendarPanelTest {
     @Test
     @DisplayName("Adjacent-month days are dimmed")
     void adjacentMonthDaysAreDimmed() {
-        onEdt(() -> panel.showMonth(DECEMBER_2026, TODAY));
+        onEdt(() -> panel.showMonth(DECEMBER_2026, EARLIER));
         List<DayCell> cells = onEdt(panel::getCells);
         DayCell novemberMonday = cells.get(1);
         DayCell decemberMonday = cells.get(8);
@@ -146,16 +149,18 @@ class CalendarPanelTest {
         onEdt(() -> panel.showMonth(DECEMBER_2026, TODAY));
         List<DayCell> cells = onEdt(panel::getCells);
         assertAll(
-                () -> assertEquals("Sunday, November 29, 2026 — Non-working day", cells.get(0).getToolTipText()),
-                () -> assertEquals("Monday, November 30, 2026", cells.get(1).getToolTipText()),
+                () -> assertEquals("Sunday, November 29, 2026 — Past date, unavailable for planning",
+                        cells.get(0).getToolTipText()),
+                () -> assertEquals("Sunday, December 13, 2026 — Non-working day", cells.get(14).getToolTipText()),
+                () -> assertEquals("Monday, December 14, 2026", cells.get(15).getToolTipText()),
                 () -> assertEquals("Friday, December 11, 2026 (Today)", cells.get(12).getToolTipText()));
     }
 
     @Test
     @DisplayName("An active cycle colors working days only, delegating to WorkSchedule")
     void colorsWorkingDaysFromSchedule() {
-        WorkSchedule schedule = new WorkSchedule(LocalDate.of(2026, 12, 13), 3, 1);
-        onEdt(() -> panel.showMonth(DECEMBER_2026, TODAY));
+        WorkSchedule schedule = new WorkSchedule(LocalDate.of(2026, 11, 29), 3, 1);
+        onEdt(() -> panel.showMonth(DECEMBER_2026, EARLIER));
         onEdt(() -> panel.setWorkSchedule(schedule));
         for (DayCell cell : onEdt(panel::getCells)) {
             LocalDate date = cell.getDate();
@@ -173,7 +178,7 @@ class CalendarPanelTest {
     @DisplayName("A single-day schedule colors one day of a recurrence row on-site and the rest of the row remote")
     void colorsMixedRecurrenceRows() {
         WorkSchedule schedule = WorkSchedule.singleDayEveryFourWeeks(LocalDate.of(2026, 11, 29), DayOfWeek.WEDNESDAY);
-        onEdt(() -> panel.showMonth(DECEMBER_2026, TODAY));
+        onEdt(() -> panel.showMonth(DECEMBER_2026, EARLIER));
         onEdt(() -> panel.setWorkSchedule(schedule));
         List<DayCell> cells = onEdt(panel::getCells);
         for (DayCell cell : cells) {
@@ -205,14 +210,14 @@ class CalendarPanelTest {
         assertAll(
                 () -> assertEquals("On-site", cells.get(15).getModeLabel().getText()),
                 () -> assertEquals("Monday, December 14, 2026 — On-site", cells.get(15).getToolTipText()),
-                () -> assertEquals("Friday, December 11, 2026 — Remote (Today)", cells.get(12).getToolTipText()),
+                () -> assertEquals("Friday, December 11, 2026 — Work cycle has not started (Today)", cells.get(12).getToolTipText()),
                 () -> assertEquals("Sunday, December 13, 2026 — Non-working day", cells.get(14).getToolTipText()));
     }
 
     @Test
     @DisplayName("Removing the cycle restores neutral working days")
     void removingScheduleRemovesColors() {
-        onEdt(() -> panel.showMonth(DECEMBER_2026, TODAY));
+        onEdt(() -> panel.showMonth(DECEMBER_2026, EARLIER));
         onEdt(() -> panel.setWorkSchedule(new WorkSchedule(LocalDate.of(2026, 12, 13), 2, 2)));
         onEdt(() -> panel.setWorkSchedule(null));
         assertTrue(onEdt(panel::getCells).stream().allMatch(cell -> cell.getWorkMode() == null
@@ -225,6 +230,7 @@ class CalendarPanelTest {
     void cellRejectsWeekendWorkMode() {
         DayCell cell = onEdt(DayCell::new);
         assertThrows(IllegalArgumentException.class,
-                () -> onEdt(() -> cell.showDate(LocalDate.of(2026, 12, 13), true, false, WorkMode.ON_SITE)));
+                () -> onEdt(() -> cell.showDate(LocalDate.of(2026, 12, 13), true, false, WorkMode.ON_SITE,
+                        DayPhase.OPEN)));
     }
 }

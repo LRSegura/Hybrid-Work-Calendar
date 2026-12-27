@@ -43,6 +43,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 
@@ -67,11 +68,11 @@ class ICalendarExporterTest {
     Path folder;
 
     private static ICalendarExportRequest month(int year, int month, WorkSchedule schedule, WorkdayFilter filter) {
-        return ICalendarExportRequest.of(CalendarExportRequest.forMonth(YearMonth.of(year, month), schedule), filter);
+        return ICalendarExportRequest.of(CalendarExportRequest.forMonth(YearMonth.of(year, month), schedule, Horizons.EVERYTHING), filter);
     }
 
     private static ICalendarExportRequest year(int year, WorkSchedule schedule, WorkdayFilter filter) {
-        return ICalendarExportRequest.of(CalendarExportRequest.forYear(Year.of(year), schedule), filter);
+        return ICalendarExportRequest.of(CalendarExportRequest.forYear(Year.of(year), schedule, Horizons.EVERYTHING), filter);
     }
 
     private byte[] bytes(ICalendarExportRequest request) throws IOException {
@@ -87,7 +88,7 @@ class ICalendarExporterTest {
     void exactFile() throws IOException {
         // Wednesdays every four weeks from November 29, 2026: January 2027 has one, January 27.
         ICalendarExportRequest request = ICalendarExportRequest.of(
-                CalendarExportRequest.forMonth(YearMonth.of(2027, 1), WEDNESDAYS), WorkdayFilter.ON_SITE_ONLY);
+                CalendarExportRequest.forMonth(YearMonth.of(2027, 1), WEDNESDAYS, Horizons.EVERYTHING), WorkdayFilter.ON_SITE_ONLY);
         byte[] written = bytes(request);
         String text = new String(written, StandardCharsets.UTF_8);
         String uid = text.substring(text.indexOf("UID:") + 4, text.indexOf("\r\n", text.indexOf("UID:")));
@@ -170,7 +171,7 @@ class ICalendarExporterTest {
     @Test
     @DisplayName("The far edges of the supported years write four-digit dates: 00010101 and 99991130 to 99991201")
     void edgeYears() throws IOException {
-        ICalendarReader first = ICalendarReader.read(bytes(month(1, 1, WEEKLY_3X1, WorkdayFilter.ON_SITE_AND_REMOTE)));
+        ICalendarReader first = ICalendarReader.read(bytes(month(1, 1, new WorkSchedule(LocalDate.of(0, 12, 31), 3, 1), WorkdayFilter.ON_SITE_AND_REMOTE)));
         ICalendarReader last = ICalendarReader.read(bytes(month(9999, 11, WEEKLY_3X1, WorkdayFilter.ON_SITE_AND_REMOTE)));
         assertAll(
                 () -> assertEquals("00010101", ICalendarReader.value(first.events().getFirst(), "DTSTART;VALUE=DATE")),
@@ -208,7 +209,7 @@ class ICalendarExporterTest {
     @DisplayName("A request without workdays is refused before anything is written or published")
     void emptyRefused() throws IOException {
         ICalendarExportRequest empty = ICalendarExportRequest.of(CalendarExportRequest.forMonth(YearMonth.of(2027, 3),
-                new WorkSchedule(LocalDate.of(2027, 1, 3), 52, 1)), WorkdayFilter.ON_SITE_ONLY);
+                new WorkSchedule(LocalDate.of(2027, 1, 3), 52, 1), Horizons.EVERYTHING), WorkdayFilter.ON_SITE_ONLY);
         assertEquals(List.of(), empty.getWorkdays());
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         Path existing = Files.writeString(folder.resolve("existing.ics"), "previous");
@@ -239,7 +240,7 @@ class ICalendarExporterTest {
             assertAll(
                     () -> assertEquals(file, publication.file()),
                     () -> assertTrue(publication.cleanupFailure().isEmpty()),
-                    () -> assertEquals(21, read.events().size()),
+                    () -> assertEquals(20, read.events().size()),
                     () -> assertEquals(List.of(file), filesInFolder()));
         }
 
@@ -259,7 +260,7 @@ class ICalendarExporterTest {
             Path file = Files.writeString(folder.resolve("calendar.ics"), "old");
             exporter.export(january, file, true);
             assertAll(
-                    () -> assertEquals(21, ICalendarReader.read(Files.readAllBytes(file)).events().size()),
+                    () -> assertEquals(20, ICalendarReader.read(Files.readAllBytes(file)).events().size()),
                     () -> assertEquals(List.of(file), filesInFolder()));
         }
 
@@ -318,7 +319,7 @@ class ICalendarExporterTest {
                         }
                     });
             assertAll(
-                    () -> assertEquals(21, ICalendarReader.read(Files.readAllBytes(file)).events().size()),
+                    () -> assertEquals(20, ICalendarReader.read(Files.readAllBytes(file)).events().size()),
                     () -> assertTrue(publication.cleanupFailure().isPresent()),
                     () -> assertSame(cleanup, publication.cleanupFailure().orElseThrow().cause()),
                     () -> assertTrue(Files.exists(publication.cleanupFailure().orElseThrow().temporaryFile())));
@@ -353,7 +354,7 @@ class ICalendarExporterTest {
             exporter.export(january, file, true);
             Set<PosixFilePermission> after = Files.getPosixFilePermissions(file);
             assertAll(
-                    () -> assertEquals(21, ICalendarReader.read(Files.readAllBytes(file)).events().size()),
+                    () -> assertEquals(20, ICalendarReader.read(Files.readAllBytes(file)).events().size()),
                     () -> assertTrue(ownerReadWrite.containsAll(after), PosixFilePermissions.toString(after)));
         }
 

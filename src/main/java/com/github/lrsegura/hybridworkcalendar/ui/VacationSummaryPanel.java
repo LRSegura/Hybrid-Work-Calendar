@@ -43,6 +43,7 @@ final class VacationSummaryPanel extends JPanel {
     private final JLabel stateLabel = new JLabel();
     private final JTextArea messageArea = new JTextArea();
     private final JPanel rowsPanel = new JPanel();
+    private final JScrollPane scrollPane;
     private final Map<Metric, JLabel> captions = new EnumMap<>(Metric.class);
     private final Map<Metric, JLabel> values = new EnumMap<>(Metric.class);
     private final Map<Metric, JPanel> rows = new EnumMap<>(Metric.class);
@@ -97,7 +98,7 @@ final class VacationSummaryPanel extends JPanel {
         top.add(body, BorderLayout.NORTH);
         content.add(top, BorderLayout.CENTER);
 
-        JScrollPane scrollPane = new JScrollPane(content, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+        scrollPane = new JScrollPane(content, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
                 JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scrollPane.setBorder(BorderFactory.createEmptyBorder());
         scrollPane.setOpaque(false);
@@ -112,10 +113,13 @@ final class VacationSummaryPanel extends JPanel {
 
     /** Shows the current state. */
     void refresh() {
-        stateLabel.setText(messages.text(state.getDraftRequest().isEmpty() ? "planner.state.none"
-                : state.isDraftSaved() ? "planner.state.saved" : "planner.state.draft"));
         Optional<VacationResult> result = state.getDraftOutcome()
                 .filter(VacationResult.class::isInstance).map(VacationResult.class::cast);
+        stateLabel.setText(messages.text(state.getDraftRequest().isEmpty() ? "planner.state.none"
+                : !state.isDraftSaved() ? "planner.state.draft"
+                : result.filter(plan -> plan.isCompleted(state.getHorizon())).isPresent() ? "planner.state.completed"
+                : result.filter(plan -> plan.isInProgress(state.getHorizon())).isPresent() ? "planner.state.inProgress"
+                : "planner.state.saved"));
         boolean notHybrid = state.getSchedule() != null && !state.getSchedule().isHybrid();
         rows.get(Metric.ON_SITE).setVisible(!notHybrid);
         rows.get(Metric.REMOTE).setVisible(!notHybrid);
@@ -141,9 +145,15 @@ final class VacationSummaryPanel extends JPanel {
         show(Metric.DAYS_OFF, Integer.toString(result.continuousDaysOff()));
         show(Metric.HOLIDAYS, Integer.toString(result.weekdayHolidays()));
         show(Metric.COMPANY_DAYS, Integer.toString(result.weekdayCompanyDays()));
-        // Without a schedule these are unknown, which is not zero; the lines are hidden with one
-        // that is not hybrid.
+        // Without a cycle that covers every vacation day these are unknown, which is not zero; the
+        // lines are hidden with a schedule that is not hybrid.
         String unavailable = messages.text("planner.unavailable");
+        String reason = result.workModeDays().isPresent() ? null
+                : messages.text(state.getSchedule() == null ? "cycle.none" : "planner.unavailable.uncovered");
+        for (Metric metric : new Metric[] {Metric.ON_SITE, Metric.REMOTE}) {
+            values.get(metric).setToolTipText(reason);
+            values.get(metric).getAccessibleContext().setAccessibleDescription(reason);
+        }
         show(Metric.ON_SITE, result.workModeDays().map(WorkModeDays::onSite).map(String::valueOf).orElse(unavailable));
         show(Metric.REMOTE, result.workModeDays().map(WorkModeDays::remote).map(String::valueOf).orElse(unavailable));
         String restDates = messages.format("planner.metric.DAYS_OFF.dates", messages.compactDate(result.restStart()),
@@ -202,7 +212,10 @@ final class VacationSummaryPanel extends JPanel {
                 messageIsError ? CalendarStyle.STATUS_ERROR_TEXT : CalendarStyle.STATUS_INFO_TEXT));
     }
 
-    /** A width that fits every line with a value, so the calendar keeps its width while planning. */
+    /**
+     * A width that fits every line with a value, beside the scroll bar too, so the calendar keeps
+     * its width while planning.
+     */
     @Override
     public Dimension getPreferredSize() {
         Dimension size = super.getPreferredSize();
@@ -217,7 +230,9 @@ final class VacationSummaryPanel extends JPanel {
             };
             width = Math.max(width, captions.get(metric).getPreferredSize().width + metrics.stringWidth(widest));
         }
-        size.width = width + CalendarStyle.scale(8 + 34 + 15 + 6);
+        // The gap of a row, the insets of the section, those of this panel, and room for wider dates.
+        size.width = width + CalendarStyle.scale(8 + 34 + 15 + 6)
+                + scrollPane.getVerticalScrollBar().getPreferredSize().width;
         return size;
     }
 
@@ -233,6 +248,10 @@ final class VacationSummaryPanel extends JPanel {
         return true;
     }
 
+    JScrollPane getScrollPane() {
+        return scrollPane;
+    }
+
     String getStateText() {
         return stateLabel.getText();
     }
@@ -244,6 +263,10 @@ final class VacationSummaryPanel extends JPanel {
 
     boolean isShown(Metric metric) {
         return rowsPanel.isVisible() && rows.get(metric).isVisible();
+    }
+
+    JLabel getValueLabel(Metric metric) {
+        return values.get(metric);
     }
 
     /** The value of a line, or an empty text without a valid result. */

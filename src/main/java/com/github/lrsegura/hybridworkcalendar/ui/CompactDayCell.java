@@ -21,6 +21,7 @@ import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.ui.FlatLineBorder;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay.DayStatus;
+import com.github.lrsegura.hybridworkcalendar.domain.PlanningHorizon.DayPhase;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
@@ -61,6 +62,7 @@ final class CompactDayCell extends JLabel {
     private LocalDate date;
     private boolean today;
     private WorkMode workMode;
+    private DayPhase phase = DayPhase.OPEN;
     /** Whether the description of a working day without a work mode says that no cycle is active. */
     private boolean noSchedule;
     private DayStatus status = DayStatus.NONE;
@@ -89,28 +91,26 @@ final class CompactDayCell extends JLabel {
         showPlaceholder();
     }
 
-    /** Shows a date without an active schedule, or with a hybrid one that gives it a work mode. */
-    void showDate(LocalDate date, boolean today, WorkMode workMode) {
-        showDate(date, today, workMode, workMode == null);
-    }
 
     /**
      * Shows a date of the month in this cell.
      *
      * @param date       the date
      * @param today      whether it is the current system date
-     * @param workMode   its work mode, or null for a non-working day or when no hybrid cycle is active
+     * @param workMode   its work mode, or null for a non-working day or when no hybrid cycle assigns one
+     * @param phase      whether the date is past, before the cycle or neither
      * @param noSchedule whether there is no active schedule at all, which the description then
      *                   says; one that is not hybrid (RF-18) shows no work mode and needs no such note
      * @throws IllegalArgumentException if a work mode is given for a weekend
      */
-    void showDate(LocalDate date, boolean today, WorkMode workMode, boolean noSchedule) {
+    void showDate(LocalDate date, boolean today, WorkMode workMode, DayPhase phase, boolean noSchedule) {
         this.date = Objects.requireNonNull(date, "Date must not be null.");
         if (workMode != null && CalendarMonth.isWeekend(date)) {
             throw new IllegalArgumentException("Weekends have no work mode: " + date + ".");
         }
         this.today = today;
         this.workMode = workMode;
+        this.phase = Objects.requireNonNull(phase, "Phase must not be null.");
         this.noSchedule = noSchedule;
         setText(Integer.toString(date.getDayOfMonth()));
         putClientProperty(FlatClientProperties.STYLE_CLASS,
@@ -155,7 +155,7 @@ final class CompactDayCell extends JLabel {
     }
 
     private void applyDescription() {
-        String description = DayCell.describe(date, workMode, today, noSchedule ? messages.text("cycle.none") : null,
+        String description = DayCell.describe(date, workMode, phase, today, noSchedule ? messages.text("cycle.none") : null,
                 status, messages);
         setToolTipText(description);
         getAccessibleContext().setAccessibleName(description);
@@ -166,6 +166,7 @@ final class CompactDayCell extends JLabel {
         date = null;
         today = false;
         workMode = null;
+        phase = DayPhase.OPEN;
         noSchedule = false;
         status = DayStatus.NONE;
         highlight = Highlight.NONE;
@@ -205,13 +206,17 @@ final class CompactDayCell extends JLabel {
         boolean nonWorking = CalendarMonth.isWeekend(date);
         setOpaque(true);
         setBackground(backgroundColor(nonWorking));
-        setForeground(CalendarStyle.color(nonWorking ? CalendarStyle.NON_WORKING_DAY_TEXT : CalendarStyle.DAY_TEXT));
+        setForeground(CalendarStyle.color(isPast() ? CalendarStyle.PAST_DAY_TEXT
+                : nonWorking ? CalendarStyle.NON_WORKING_DAY_TEXT : CalendarStyle.DAY_TEXT));
         setBorder(today ? todayBorder : regularBorder);
     }
 
     private Color backgroundColor(boolean nonWorking) {
         if (nonWorking) {
             return CalendarStyle.color(CalendarStyle.NON_WORKING_DAY_BACKGROUND);
+        }
+        if (isPast()) {
+            return CalendarStyle.color(CalendarStyle.PAST_DAY_BACKGROUND);
         }
         return workMode == null ? CalendarStyle.color(CalendarStyle.WORKING_DAY_BACKGROUND)
                 : DayCell.modeBackground(workMode);
@@ -338,6 +343,10 @@ final class CompactDayCell extends JLabel {
 
     WorkMode getWorkMode() {
         return workMode;
+    }
+
+    boolean isPast() {
+        return phase == DayPhase.PAST;
     }
 
     boolean isNonWorkingDay() {

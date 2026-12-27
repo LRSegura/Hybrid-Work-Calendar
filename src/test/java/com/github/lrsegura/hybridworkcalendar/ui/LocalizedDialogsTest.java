@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.export.CalendarExportRequest;
 import com.github.lrsegura.hybridworkcalendar.export.ExportFiles;
@@ -83,7 +84,7 @@ class LocalizedDialogsTest {
         void pdfDialogsInExportLanguage() {
             RecordingDialogs dialogs = new RecordingDialogs();
             dialogs.scripted.choose(folder.resolve("calendario.txt")).cancel();
-            CalendarExportRequest request = CalendarExportRequest.forMonth(YearMonth.of(2026, 12), WEEKLY_3X1)
+            CalendarExportRequest request = CalendarExportRequest.forMonth(YearMonth.of(2026, 12), WEEKLY_3X1, Horizons.EVERYTHING)
                     .inLanguage(ApplicationLanguage.SPANISH);
             PdfExportAction action = onEdt(() -> new PdfExportAction(() -> Optional.of(request), dialogs,
                     (exported, file, replace) -> {
@@ -121,7 +122,7 @@ class LocalizedDialogsTest {
         @DisplayName("The iCalendar options show the cursor's periods, the filters and the buttons in Spanish")
         void iCalendarOptions() {
             ICalendarExportAction.Snapshot snapshot = new ICalendarExportAction.Snapshot(WEEKLY_3X1, YearMonth.of(2026, 12),
-                    CalendarView.MONTHLY, ApplicationLanguage.SPANISH);
+                    CalendarView.MONTHLY, ApplicationLanguage.SPANISH, Horizons.EVERYTHING);
             ICalendarOptionsPanel panel = onEdt(() -> new ICalendarOptionsPanel(snapshot, snapshot.defaultOptions(),
                     options -> {
                     }, () -> {
@@ -155,7 +156,7 @@ class LocalizedDialogsTest {
                     .cancelOptions();
             ICalendarExportAction action = onEdt(() -> new ICalendarExportAction(
                     () -> Optional.of(new ICalendarExportAction.Snapshot(onSite, YearMonth.of(2026, 12), CalendarView.MONTHLY,
-                            ApplicationLanguage.SPANISH)), dialogs, (request, file, replace) -> {
+                            ApplicationLanguage.SPANISH, Horizons.EVERYTHING)), dialogs, (request, file, replace) -> {
                                 throw new AssertionError("nothing is exported");
                             }, Runnable::run, new ExportGuard(), message -> {
                             }, message -> {
@@ -167,7 +168,7 @@ class LocalizedDialogsTest {
                     .cancelOptions();
             ICalendarExportAction farAction = onEdt(() -> new ICalendarExportAction(
                     () -> Optional.of(new ICalendarExportAction.Snapshot(WEEKLY_3X1, YearMonth.of(10000, 1),
-                            CalendarView.ANNUAL, ApplicationLanguage.SPANISH)), farDialogs, (request, file, replace) -> {
+                            CalendarView.ANNUAL, ApplicationLanguage.SPANISH, Horizons.EVERYTHING)), farDialogs, (request, file, replace) -> {
                                 throw new AssertionError("nothing is exported");
                             }, Runnable::run, new ExportGuard(), message -> {
                             }, message -> {

@@ -42,6 +42,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.export.PdfWords.Word;
@@ -92,7 +93,7 @@ class LocalizedExportTest {
         @DisplayName("A Spanish month: one A4 landscape page, Spanish title, schedule, headings, labels and legend")
         void spanishMonth() throws IOException {
             try (PDDocument document = Loader.loadPDF(render(spanish(CalendarExportRequest.forMonth(
-                    YearMonth.of(2027, 1), WEEKLY_3X1))))) {
+                    YearMonth.of(2027, 1), WEEKLY_3X1, Horizons.EVERYTHING))))) {
                 PDPage page = document.getPage(0);
                 String text = text(document);
                 assertAll(
@@ -120,7 +121,7 @@ class LocalizedExportTest {
         @DisplayName("A Spanish single-day schedule describes its weekday and reference in Spanish")
         void spanishSingleDay() throws IOException {
             try (PDDocument document = Loader.loadPDF(render(spanish(CalendarExportRequest.forMonth(
-                    YearMonth.of(2026, 12), WEDNESDAY_EVERY_FOUR_WEEKS))))) {
+                    YearMonth.of(2026, 12), WEDNESDAY_EVERY_FOUR_WEEKS, Horizons.EVERYTHING))))) {
                 String text = text(document);
                 assertAll(
                         () -> assertTrue(text.contains("Un día presencial cada 4 semanas: miércoles; "
@@ -138,7 +139,7 @@ class LocalizedExportTest {
             YearMonth month = YearMonth.of(2027, 2);
             for (WorkSchedule schedule : List.of(WEEKLY_3X1, WEDNESDAY_EVERY_FOUR_WEEKS)) {
                 try (PDDocument document = Loader.loadPDF(render(
-                        CalendarExportRequest.forMonth(month, schedule).inLanguage(language)))) {
+                        CalendarExportRequest.forMonth(month, schedule, Horizons.EVERYTHING).inLanguage(language)))) {
                     List<Word> words = calendarWords(document, messages);
                     for (WorkMode mode : WorkMode.values()) {
                         String label = messages.text("pdf.label." + mode.name());
@@ -158,10 +159,11 @@ class LocalizedExportTest {
             String onSiteMark = language == ApplicationLanguage.ENGLISH ? "O" : "P";
             String otherMark = language == ApplicationLanguage.ENGLISH ? "P" : "O";
             Year year = Year.of(2027);
-            List<LocalDate> workdays = workdays(year.atDay(1), year.plusYears(1).atDay(1));
             for (WorkSchedule schedule : List.of(WEEKLY_3X1, WEDNESDAY_EVERY_FOUR_WEEKS)) {
+                List<LocalDate> workdays = workdays(Horizons.later(year.atDay(1), schedule.getReferenceWeekStart()),
+                        year.plusYears(1).atDay(1));
                 try (PDDocument document = Loader.loadPDF(render(
-                        CalendarExportRequest.forYear(year, schedule).inLanguage(language)))) {
+                        CalendarExportRequest.forYear(year, schedule, Horizons.EVERYTHING).inLanguage(language)))) {
                     List<Word> words = calendarWords(document, Messages.of(language));
                     long onSite = workdays.stream().filter(date -> schedule.getWorkMode(date) == WorkMode.ON_SITE).count();
                     long remote = workdays.size() - onSite;
@@ -180,8 +182,8 @@ class LocalizedExportTest {
         @MethodSource("com.github.lrsegura.hybridworkcalendar.export.PdfCalendarExporterTest#schedulesAndYears")
         @DisplayName("Spanish text, the longest included, stays within the margins and overlaps nothing")
         void spanishLayout(String name, WorkSchedule schedule, Year year) throws IOException {
-            for (CalendarExportRequest request : List.of(spanish(CalendarExportRequest.forYear(year, schedule)),
-                    spanish(CalendarExportRequest.forMonth(year.atMonth(Month.SEPTEMBER), schedule)))) {
+            for (CalendarExportRequest request : List.of(spanish(CalendarExportRequest.forYear(year, schedule, Horizons.EVERYTHING)),
+                    spanish(CalendarExportRequest.forMonth(year.atMonth(Month.SEPTEMBER), schedule, Horizons.EVERYTHING)))) {
                 try (PDDocument document = Loader.loadPDF(render(request))) {
                     assertEquals(1, document.getNumberOfPages());
                     List<Word> words = PdfWords.of(document);
@@ -208,7 +210,7 @@ class LocalizedExportTest {
         @DisplayName("Accents are drawn with the standard Helvetica fonts in WinAnsi encoding and read back as written")
         void accentsInWinAnsi() throws IOException {
             try (PDDocument document = Loader.loadPDF(render(spanish(CalendarExportRequest.forYear(
-                    Year.of(2026), WEDNESDAY_EVERY_FOUR_WEEKS))))) {
+                    Year.of(2026), WEDNESDAY_EVERY_FOUR_WEEKS, Horizons.EVERYTHING))))) {
                 PDPage page = document.getPage(0);
                 List<PDFont> fonts = new ArrayList<>();
                 for (COSName name : page.getResources().getFontNames()) {
@@ -230,8 +232,8 @@ class LocalizedExportTest {
         @Test
         @DisplayName("The suggested file name is in the language of the export; its period and the schedule do not depend on it")
         void fileNames() {
-            for (CalendarExportRequest request : List.of(CalendarExportRequest.forMonth(YearMonth.of(2027, 1), WEEKLY_3X1),
-                    CalendarExportRequest.forYear(Year.of(2027), WEEKLY_3X1))) {
+            for (CalendarExportRequest request : List.of(CalendarExportRequest.forMonth(YearMonth.of(2027, 1), WEEKLY_3X1, Horizons.EVERYTHING),
+                    CalendarExportRequest.forYear(Year.of(2027), WEEKLY_3X1, Horizons.EVERYTHING))) {
                 CalendarExportRequest inSpanish = spanish(request);
                 assertAll(
                         () -> assertTrue(request.getDefaultFileName().startsWith("work-calendar-2027")),
@@ -263,8 +265,8 @@ class LocalizedExportTest {
         @DisplayName("Spanish summaries, with the same events, dates and properties as in English")
         void spanishSummaries(WorkdayFilter filter) throws IOException {
             for (WorkSchedule schedule : List.of(WEEKLY_3X1, WEDNESDAY_EVERY_FOUR_WEEKS)) {
-                for (CalendarExportRequest period : List.of(CalendarExportRequest.forMonth(YearMonth.of(2027, 1), schedule),
-                        CalendarExportRequest.forYear(Year.of(2027), schedule))) {
+                for (CalendarExportRequest period : List.of(CalendarExportRequest.forMonth(YearMonth.of(2027, 1), schedule, Horizons.EVERYTHING),
+                        CalendarExportRequest.forYear(Year.of(2027), schedule, Horizons.EVERYTHING))) {
                     ICalendarReader english = export(ICalendarExportRequest.of(period, filter));
                     ICalendarReader spanish = export(ICalendarExportRequest.of(spanish(period), filter));
                     assertEquals(english.startDates(), spanish.startDates());
@@ -297,7 +299,7 @@ class LocalizedExportTest {
         @Test
         @DisplayName("A Spanish request without workdays is refused, and an unsupported year is explained in Spanish")
         void spanishRefusals() {
-            CalendarExportRequest outside = spanish(CalendarExportRequest.forYear(Year.of(10000), WEEKLY_3X1));
+            CalendarExportRequest outside = spanish(CalendarExportRequest.forYear(Year.of(10000), WEEKLY_3X1, Horizons.EVERYTHING));
             IllegalArgumentException unsupported = assertThrows(IllegalArgumentException.class,
                     () -> ICalendarExportRequest.of(outside, WorkdayFilter.ON_SITE_ONLY));
             LocalizedReason reason = assertInstanceOf(LocalizedReason.class, unsupported);

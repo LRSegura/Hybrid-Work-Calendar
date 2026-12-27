@@ -42,6 +42,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
@@ -54,7 +55,7 @@ import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 class MainPanelPersistenceTest {
 
     /** Friday, December 11, 2026, at noon UTC. */
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-11T12:00:00Z"), ZoneOffset.UTC);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC);
     private static final LocalDate WEEK_OF_DECEMBER_13 = LocalDate.of(2026, 12, 13);
     private static final LocalDate WEEK_OF_DECEMBER_6 = LocalDate.of(2026, 12, 6);
     private static final String NO_CYCLE_CONTENT =
@@ -660,8 +661,8 @@ class MainPanelPersistenceTest {
             CalendarPanel calendar = panel.getCalendarPanel();
             int row = calendar.getVisibleMonth().getWeekStarts().indexOf(weekStart);
             assertTrue(row >= 0, () -> weekStart + " is not visible");
-            calendar.moveFocus(-CalendarMonth.WEEK_COUNT);
-            calendar.moveFocus(row);
+            calendar.moveFocus(CalendarMonth.WEEK_COUNT);
+            calendar.moveFocus(row - CalendarMonth.WEEK_COUNT + 1);
             calendar.selectFocusedWeek();
         });
     }
@@ -713,7 +714,7 @@ class MainPanelPersistenceTest {
         List<DayCell> cells = onEdt(() -> panel.getCalendarPanel().getCells());
         for (DayCell cell : cells) {
             LocalDate date = cell.getDate();
-            WorkMode expected = schedule == null || CalendarMonth.isWeekend(date) ? null : schedule.getWorkMode(date);
+            WorkMode expected = Horizons.expectedMode(date, schedule, LocalDate.now(CLOCK));
             assertEquals(expected, cell.getWorkMode(), date::toString);
         }
     }

@@ -21,15 +21,29 @@ public final class VacationCalculator {
     }
 
     /**
-     * Calculates a vacation.
+     * Calculates a vacation that is not saved yet, which cannot start on a past date.
+     *
+     * @return as {@link #calculate}, or {@link Problem#START_IN_PAST}
+     */
+    public static VacationOutcome calculateNew(VacationRequest request, HolidayCalendar holidays, WorkSchedule schedule,
+            PlanningHorizon horizon) {
+        return horizon.includes(request.start()) ? calculate(request, holidays, schedule, horizon)
+                : new Invalid(request, Problem.START_IN_PAST);
+    }
+
+    /**
+     * Calculates a vacation, whole, whether it has started or not: the days already spent are needed
+     * for its end.
      *
      * @param request  the start and the number of days
      * @param holidays the registered holidays and company days off
      * @param schedule the active schedule, or null when there is none
+     * @param horizon  the current date, before which no work mode is known
      * @return the result, or why the request has none; the request is never adjusted
      * @throws NullPointerException if the request or the holidays are null
      */
-    public static VacationOutcome calculate(VacationRequest request, HolidayCalendar holidays, WorkSchedule schedule) {
+    public static VacationOutcome calculate(VacationRequest request, HolidayCalendar holidays, WorkSchedule schedule,
+            PlanningHorizon horizon) {
         Objects.requireNonNull(request, "Request must not be null.");
         Objects.requireNonNull(holidays, "Holidays must not be null.");
         LocalDate start = request.start();
@@ -75,7 +89,8 @@ public final class VacationCalculator {
         }
         return new VacationResult(request, end, returnToWork, workedBefore.plusDays(1), returnToWork.minusDays(1),
                 charged, weekdayHolidays, weekdayCompanyDays,
-                Optional.ofNullable(WorkSchedule.hybridCycleOf(schedule)).map(cycle -> countModes(charged, cycle)));
+                // All or nothing: part of the days would look like a count of the whole vacation.
+                horizon.assignsAll(charged, schedule) ? Optional.of(countModes(charged, schedule)) : Optional.empty());
     }
 
     /** The closest working day after (step 1) or before (step -1) a date, or null beyond the supported dates. */

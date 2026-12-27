@@ -37,7 +37,7 @@ import javax.swing.SwingUtilities;
 import com.formdev.flatlaf.FlatClientProperties;
 
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
-import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
+import com.github.lrsegura.hybridworkcalendar.domain.PlanningHorizon;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
@@ -58,8 +58,9 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
  * <p>Weeks cannot be selected while the chosen schedule type has no reference week (RF-18): the
  * rows then react to nothing and the grid takes no focus.
  *
- * <p>Work modes come from the active {@link WorkSchedule}, if it is hybrid; the panel only decides
- * that weekends are shown without a work color.
+ * <p>Work modes come from the active {@link WorkSchedule}, if it is hybrid, from its reference on.
+ * Past dates can only be read (RF-25): the {@link PlanningHorizon} of the current date tells which
+ * dates select their week, and a week that is partly over is highlighted on the others only.
  */
 public final class CalendarPanel extends JPanel {
 
@@ -82,13 +83,15 @@ public final class CalendarPanel extends JPanel {
     private final RowGrid gridPanel = new RowGrid();
 
     private CalendarMonth visibleMonth;
-    private LocalDate today;
+    private PlanningHorizon horizon;
     private WorkSchedule workSchedule;
     private boolean weekSelectable = true;
     private LocalDate selectedWeekStart;
     private LocalDate hoveredWeekStart;
     private LocalDate focusedWeekStart;
     private Consumer<LocalDate> weekSelectionListener = weekStart -> {
+    };
+    private Runnable unavailableWeekListener = () -> {
     };
     private CalendarPlan plan = CalendarPlan.NONE;
     private LocalDate hoveredDate;
@@ -230,22 +233,35 @@ public final class CalendarPanel extends JPanel {
         if (plan.selectedStart() != null && visibleMonth.contains(plan.selectedStart())) {
             return plan.selectedStart();
         }
-        return visibleMonth.isInMonth(today) ? today : visibleMonth.getYearMonth().atDay(1);
+        return visibleMonth.isInMonth(horizon.asOf()) ? horizon.asOf() : visibleMonth.getYearMonth().atDay(1);
+    }
+
+    /** The selected week if the user could select it in the grid now, else the first one they can, or null. */
+    private LocalDate initialFocusedWeek() {
+        return isVisible(selectedWeekStart) && horizon.isReferenceWeek(selectedWeekStart) ? selectedWeekStart
+                : visibleMonth.getWeekStarts().stream().filter(horizon::isReferenceWeek).findFirst().orElse(null);
     }
 
     /**
-     * Shows a month in the grid. The selection is kept; the hover is cleared.
+     * Shows a month in the grid. The selection is kept; the hover is cleared. The keyboard focus
+     * stays where it is if only the current date changed and it can still be there.
      *
      * @param month the month to show
      * @param today the current system date, highlighted when visible
      */
     public void showMonth(CalendarMonth month, LocalDate today) {
+        PlanningHorizon current = new PlanningHorizon(today);
+        boolean dayChanged = month.equals(visibleMonth) && !current.equals(horizon);
         visibleMonth = Objects.requireNonNull(month, "Month must not be null.");
-        this.today = Objects.requireNonNull(today, "Today must not be null.");
+        horizon = current;
         hoveredWeekStart = null;
-        focusedWeekStart = isVisible(selectedWeekStart) ? selectedWeekStart : month.getWeekStart(0);
+        if (!dayChanged || focusedWeekStart == null || !horizon.isReferenceWeek(focusedWeekStart)) {
+            focusedWeekStart = initialFocusedWeek();
+        }
         hoveredDate = null;
-        focusedDate = initialFocusedDate();
+        if (!dayChanged || !horizon.includes(focusedDate)) {
+            focusedDate = initialFocusedDate();
+        }
         refreshCells();
         applyGridTexts();
     }
@@ -287,21 +303,14 @@ public final class CalendarPanel extends JPanel {
         List<LocalDate> dates = visibleMonth.getDates();
         for (int index = 0; index < CalendarMonth.CELL_COUNT; index++) {
             LocalDate date = dates.get(index);
-            cells.get(index).showDate(date, visibleMonth.isInMonth(date), date.equals(today), workModeOf(date));
-            cells.get(index).showStatus(plan.overlay().statusOf(date));
+            cells.get(index).showDate(date, visibleMonth.isInMonth(date), date.equals(horizon.asOf()),
+                    horizon.workModeOf(date, workSchedule).orElse(null), horizon.phaseOf(date, workSchedule));
+            cells.get(index).showStatus(plan.overlay().statusOf(date, horizon));
         }
         revalidate();
         repaint();
     }
 
-    private WorkMode workModeOf(LocalDate date) {
-        // The domain classifies every date, weekends included; weekends simply carry no work color.
-        WorkSchedule cycle = WorkSchedule.hybridCycleOf(workSchedule);
-        if (cycle == null || CalendarMonth.isWeekend(date)) {
-            return null;
-        }
-        return cycle.getWorkMode(date);
-    }
 
     /**
      * Sets the listener notified when the user selects a week with the mouse or the keyboard.
@@ -313,8 +322,14 @@ public final class CalendarPanel extends JPanel {
         weekSelectionListener = Objects.requireNonNull(listener, "Listener must not be null.");
     }
 
+    /** Sets the listener told when the user clicks a date whose week cannot be selected any more. */
+    void setUnavailableWeekListener(Runnable listener) {
+        unavailableWeekListener = Objects.requireNonNull(listener, "Listener must not be null.");
+    }
+
     /**
-     * Shows a week as selected, or clears the selection.
+     * Shows a week as selected, or clears the selection. A week that is over stays selected, as the
+     * reference of a cycle saved long ago, but nothing of it is highlighted.
      *
      * @param weekStart the Sunday of the week to select, or null to clear the selection
      * @throws IllegalArgumentException if {@code weekStart} is not a Sunday
@@ -372,9 +387,10 @@ public final class CalendarPanel extends JPanel {
                 : cells.get(Math.toIntExact(ChronoUnit.DAYS.between(visibleMonth.getFirstVisibleDay(), date)));
     }
 
-    /** Moves the keyboard focus by days within the visible grid, in the vacation planner. */
+    /** Moves the keyboard focus by days within the visible grid and the dates to plan, in the vacation planner. */
     void moveDateFocus(int days) {
-        if (focusedDate != null && visibleMonth.contains(focusedDate.plusDays(days))) {
+        if (focusedDate != null && visibleMonth.contains(focusedDate.plusDays(days))
+                && horizon.includes(focusedDate.plusDays(days))) {
             focusedDate = focusedDate.plusDays(days);
             applyGridTexts();
             gridPanel.repaint();
@@ -389,14 +405,13 @@ public final class CalendarPanel extends JPanel {
         }
     }
 
-    /** Moves the keyboard focus to another row of the visible grid, without leaving it. */
+    /** Moves the keyboard focus to another row that can be selected, without leaving the visible grid. */
     void moveFocus(int rowDelta) {
-        if (visibleMonth == null || !weekSelectable) {
+        if (visibleMonth == null || !weekSelectable || focusedWeekStart == null) {
             return;
         }
-        int currentRow = Math.max(0, visibleMonth.getWeekStarts().indexOf(focusedWeekStart));
-        int targetRow = Math.clamp(currentRow + rowDelta, 0, CalendarMonth.WEEK_COUNT - 1);
-        focusedWeekStart = visibleMonth.getWeekStart(targetRow);
+        List<LocalDate> rows = visibleMonth.getWeekStarts().stream().filter(horizon::isReferenceWeek).toList();
+        focusedWeekStart = rows.get(Math.clamp(rows.indexOf(focusedWeekStart) + rowDelta, 0, rows.size() - 1));
         gridPanel.repaint();
         scrollTo(focusedWeekStart);
     }
@@ -415,7 +430,7 @@ public final class CalendarPanel extends JPanel {
 
     /** Selects a week for the user, which a hidden view does not: the annual one is shown then. */
     private void selectWeek(LocalDate weekStart) {
-        if (!isVisible() || weekStart.equals(selectedWeekStart)) {
+        if (!isVisible() || !horizon.isReferenceWeek(weekStart) || weekStart.equals(selectedWeekStart)) {
             return;
         }
         selectedWeekStart = weekStart;
@@ -555,7 +570,7 @@ public final class CalendarPanel extends JPanel {
     }
 
     private void setHoveredDate(LocalDate date) {
-        LocalDate hovered = date != null && plan.canStartOn(date) ? date : null;
+        LocalDate hovered = date != null && horizon.includes(date) && plan.canStartOn(date) ? date : null;
         if (!Objects.equals(hovered, hoveredDate)) {
             hoveredDate = hovered;
             gridPanel.repaint();
@@ -608,10 +623,13 @@ public final class CalendarPanel extends JPanel {
         return visibleMonth.getWeekStart(0);
     }
 
-    private Rectangle rowBounds(LocalDate weekStart) {
-        int row = visibleMonth.getWeekStarts().indexOf(weekStart);
-        Rectangle bounds = cells.get(row * CalendarMonth.DAYS_PER_WEEK).getBounds();
-        bounds.add(cells.get(row * CalendarMonth.DAYS_PER_WEEK + CalendarMonth.DAYS_PER_WEEK - 1).getBounds());
+    /** The dates of a visible row that select it, those left of its week, with their gaps; or null if none does. */
+    Rectangle rowBounds(LocalDate weekStart) {
+        if (!isVisible(weekStart) || !horizon.isReferenceWeek(weekStart)) {
+            return null;
+        }
+        Rectangle bounds = cellOf(horizon.from(weekStart)).getBounds();
+        bounds.add(cellOf(weekStart.plusDays(CalendarMonth.DAYS_PER_WEEK - 1L)).getBounds());
         int halfGap = CalendarStyle.scale(CELL_GAP) / 2;
         bounds.grow(halfGap, halfGap);
         return bounds;
@@ -625,12 +643,13 @@ public final class CalendarPanel extends JPanel {
             paintDateDecorations(graphics, arc);
             return;
         }
-        if (isVisible(hoveredWeekStart) && !hoveredWeekStart.equals(selectedWeekStart)) {
+        Rectangle hovered = rowBounds(hoveredWeekStart);
+        if (hovered != null && !hoveredWeekStart.equals(selectedWeekStart)) {
             graphics.setColor(CalendarStyle.color(CalendarStyle.WEEK_HOVER_FILL));
-            graphics.fill(roundRect(rowBounds(hoveredWeekStart), 0f, arc));
+            graphics.fill(roundRect(hovered, 0f, arc));
         }
-        if (isVisible(selectedWeekStart)) {
-            Rectangle bounds = rowBounds(selectedWeekStart);
+        Rectangle bounds = rowBounds(selectedWeekStart);
+        if (bounds != null) {
             float strokeWidth = CalendarStyle.scale(SELECTION_BORDER_WIDTH);
             graphics.setColor(CalendarStyle.color(CalendarStyle.WEEK_SELECTION_FILL));
             graphics.fill(roundRect(bounds, 0f, arc));
@@ -639,8 +658,9 @@ public final class CalendarPanel extends JPanel {
             // Inset by half the stroke, so the outline stays inside the row bounds.
             graphics.draw(roundRect(bounds, strokeWidth / 2f, arc - strokeWidth / 2f));
         }
-        if (gridPanel.isFocusOwner() && isVisible(focusedWeekStart)) {
-            paintFocus(graphics, rowBounds(focusedWeekStart));
+        Rectangle focused = rowBounds(focusedWeekStart);
+        if (gridPanel.isFocusOwner() && focused != null) {
+            paintFocus(graphics, focused);
         }
     }
 
@@ -707,7 +727,8 @@ public final class CalendarPanel extends JPanel {
             if (plan.selectable()) {
                 setHoveredDate(dateAt(toGrid(event)));
             } else if (weekSelectable) {
-                setHoveredWeekStart(weekStartAt(toGrid(event)));
+                LocalDate date = dateAt(toGrid(event));
+                setHoveredWeekStart(date != null && horizon.canSelectWeekOf(date) ? WorkSchedule.weekStartOf(date) : null);
             }
         }
 
@@ -729,22 +750,30 @@ public final class CalendarPanel extends JPanel {
             }
             if (plan.selectable()) {
                 LocalDate date = dateAt(toGrid(event));
-                if (date != null) {
+                if (date != null && horizon.includes(date)) {
                     gridPanel.requestFocusInWindow(FocusEvent.Cause.MOUSE_EVENT);
                     focusedDate = date;
                     applyGridTexts();
                     gridPanel.repaint();
+                }
+                if (date != null) {
+                    // The listener also tells why a vacation cannot start on it.
                     dateListener.accept(date);
                 }
                 return;
             }
-            LocalDate weekStart = weekSelectable ? weekStartAt(toGrid(event)) : null;
-            if (weekStart != null) {
-                gridPanel.requestFocusInWindow(FocusEvent.Cause.MOUSE_EVENT);
-                focusedWeekStart = weekStart;
-                selectWeek(weekStart);
-                gridPanel.repaint();
+            LocalDate date = weekSelectable ? dateAt(toGrid(event)) : null;
+            if (date == null) {
+                return;
             }
+            if (!horizon.canSelectWeekOf(date)) {
+                unavailableWeekListener.run();
+                return;
+            }
+            gridPanel.requestFocusInWindow(FocusEvent.Cause.MOUSE_EVENT);
+            focusedWeekStart = WorkSchedule.weekStartOf(date);
+            selectWeek(focusedWeekStart);
+            gridPanel.repaint();
         }
 
         private Point toGrid(MouseEvent event) {

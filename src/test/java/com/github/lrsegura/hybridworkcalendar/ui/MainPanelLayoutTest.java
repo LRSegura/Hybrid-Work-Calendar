@@ -61,7 +61,7 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 class MainPanelLayoutTest {
 
     /** Friday, December 11, 2026, at noon UTC. */
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-11T12:00:00Z"), ZoneOffset.UTC);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC);
     private static final List<String> CAPTIONS =
             List.of("Schedule type", "Remote weeks", "On-site weeks", "First on-site week");
     private static final List<String> SINGLE_DAY_CAPTIONS = List.of("Schedule type", "On-site day", "Reference week");
@@ -145,7 +145,7 @@ class MainPanelLayoutTest {
                             assertInstanceOf(ChevronIcon.class, next.getIcon()).getDirection()),
                     () -> assertTrue(previous.getText().isEmpty()),
                     () -> assertTrue(next.getText().isEmpty()),
-                    () -> assertEquals("Previous month", previous.getToolTipText()),
+                    () -> assertEquals("The current month is the first one that can be shown", previous.getToolTipText()),
                     () -> assertEquals("Next month", next.getToolTipText()),
                     () -> assertEquals("Previous month", previous.getAccessibleContext().getAccessibleName()),
                     () -> assertEquals("Next month", next.getAccessibleContext().getAccessibleName()));
@@ -292,7 +292,7 @@ class MainPanelLayoutTest {
             panel.getScheduleTypeComboBox().setSelectedItem(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS);
             panel.getOnSiteDayComboBox().setSelectedItem(DayOfWeek.WEDNESDAY);
             CalendarPanel calendar = panel.getCalendarPanel();
-            calendar.moveFocus(-CalendarMonth.WEEK_COUNT);
+            calendar.moveFocus(CalendarMonth.WEEK_COUNT);
             calendar.selectFocusedWeek();
             panel.getGenerateButton().doClick(0);
         });
@@ -310,7 +310,7 @@ class MainPanelLayoutTest {
             panel.getRemoteWeeksSpinner().setValue(52);
             panel.getOnSiteWeeksSpinner().setValue(52);
             CalendarPanel calendar = panel.getCalendarPanel();
-            calendar.moveFocus(-CalendarMonth.WEEK_COUNT);
+            calendar.moveFocus(CalendarMonth.WEEK_COUNT);
             calendar.selectFocusedWeek();
             panel.getGenerateButton().doClick(0);
         });
@@ -367,7 +367,7 @@ class MainPanelLayoutTest {
             panel.getRemoteWeeksSpinner().setValue(52);
             panel.getOnSiteWeeksSpinner().setValue(52);
             CalendarPanel calendar = panel.getCalendarPanel();
-            calendar.moveFocus(-CalendarMonth.WEEK_COUNT);
+            calendar.moveFocus(CalendarMonth.WEEK_COUNT);
             calendar.selectFocusedWeek();
             panel.getGenerateButton().doClick(0);
         });

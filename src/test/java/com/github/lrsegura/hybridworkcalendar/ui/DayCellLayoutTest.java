@@ -23,6 +23,7 @@ import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay.DayStatus;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay.VacationDay;
 import com.github.lrsegura.hybridworkcalendar.domain.CompanyDayOff;
 import com.github.lrsegura.hybridworkcalendar.domain.Holiday;
+import com.github.lrsegura.hybridworkcalendar.domain.PlanningHorizon.DayPhase;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
 import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
@@ -104,7 +105,7 @@ class DayCellLayoutTest {
                     for (VacationDay vacation : VacationDay.values()) {
                         DayCell cell = new DayCell();
                         cell.applyLanguage(messages);
-                        cell.showDate(FRIDAY, true, today, mode);
+                        cell.showDate(FRIDAY, true, today, mode, DayPhase.OPEN);
                         cell.showStatus(status(true, true, vacation));
                         Dimension least = cell.getMinimumSize();
                         for (int height : new int[] {least.height, least.height * 3}) {
@@ -121,7 +122,7 @@ class DayCellLayoutTest {
                 }
             }
             DayCell none = new DayCell();
-            none.showDate(FRIDAY, true, false, null);
+            none.showDate(FRIDAY, true, false, null, DayPhase.OPEN);
             none.showStatus(status(true, true, VacationDay.NONE));
             size(none, none.getMinimumSize());
             assertEquals(List.of("25"), texts(none), "no letter without a work mode");
