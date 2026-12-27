@@ -23,13 +23,13 @@ import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
@@ -85,6 +85,8 @@ final class HolidayManagerPanel extends JPanel {
     private final JButton importButton = new JButton();
     private final JButton applyButton = new JButton();
     private final JButton cancelButton = new JButton();
+    /** Everything but the buttons at the end. */
+    private FittingScrollPane body;
     private final JTextArea messageArea = new JTextArea(2, 0);
 
     /**
@@ -99,7 +101,6 @@ final class HolidayManagerPanel extends JPanel {
      */
     HolidayManagerPanel(Messages messages, HolidayCalendar holidays, LocalDate proposed,
             PlannerDialogs.HolidaySaver saver, PlannerDialogs.DayImporter importer, Runnable onClose) {
-        super(new BorderLayout(0, CalendarStyle.scale(10)));
         this.messages = Objects.requireNonNull(messages, "Messages must not be null.");
         this.original = Objects.requireNonNull(holidays, "Holidays must not be null.");
         this.proposed = Objects.requireNonNull(proposed, "Date must not be null.");
@@ -110,12 +111,9 @@ final class HolidayManagerPanel extends JPanel {
         lastDateField = new DateField(messages, messages.text("holidays.lastDate"));
 
         setBorder(CalendarStyle.padding(16, 20, 16, 20));
-        add(createTabs(), BorderLayout.CENTER);
-        JPanel south = new JPanel(new BorderLayout(0, CalendarStyle.scale(8)));
-        south.add(createForm(), BorderLayout.NORTH);
-        south.add(createMessageArea(), BorderLayout.CENTER);
-        south.add(createButtons(), BorderLayout.SOUTH);
-        add(south, BorderLayout.SOUTH);
+        JComponent lists = createTabs();
+        body = AdaptiveContent.fill(this, AdaptiveContent.stack(10, lists, lists, createForm(), createMessageArea()),
+                createButtons());
 
         dateField.setDate(proposed);
         lastDateField.setDate(proposed);
@@ -138,6 +136,8 @@ final class HolidayManagerPanel extends JPanel {
             tabbedPane.addTab(messages.text(key), createTable(tab));
             tabbedPane.setMnemonicAt(tabbedPane.getTabCount() - 1, messages.mnemonic(key + ".mnemonic"));
         }
+        // As short as its lists can be.
+        tabbedPane.setMinimumSize(tabbedPane.getMinimumSize());
         return tabbedPane;
     }
 
@@ -170,13 +170,11 @@ final class HolidayManagerPanel extends JPanel {
             }
             updateButtons();
         });
-        JScrollPane scrollPane = new JScrollPane(table);
-        scrollPane.setPreferredSize(new Dimension(CalendarStyle.scale(520), CalendarStyle.scale(210)));
-        return scrollPane;
+        return AdaptiveContent.scrolling(table, new Dimension(CalendarStyle.scale(520), CalendarStyle.scale(210)));
     }
 
     private JComponent createForm() {
-        JPanel fields = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+        JPanel fields = AdaptiveContent.wrappingRow(FlowLayout.LEADING, 0);
         fields.add(field("holidays.date", dateField, dateField.getDayField()));
         rangeCheckBox.setText(messages.text("holidays.range"));
         rangeCheckBox.setMnemonic(messages.mnemonic("holidays.range.mnemonic"));
@@ -186,11 +184,11 @@ final class HolidayManagerPanel extends JPanel {
         range.add(rangeCheckBox, BorderLayout.NORTH);
         range.add(lastDateField, BorderLayout.CENTER);
         fields.add(range);
-        JPanel name = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+        JPanel name = AdaptiveContent.wrappingRow(FlowLayout.LEADING, 0);
         name.add(field("holidays.name", nameField, nameField));
         nameField.addActionListener(event -> add());
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+        JPanel actions = AdaptiveContent.wrappingRow(FlowLayout.LEADING, 0);
         configure(addButton, "holidays.add", this::add);
         configure(updateButton, "holidays.update", this::update);
         configure(removeButton, "holidays.remove", this::remove);
@@ -202,11 +200,7 @@ final class HolidayManagerPanel extends JPanel {
             actions.add(spaced);
         }
 
-        JPanel form = new JPanel(new BorderLayout(0, CalendarStyle.scale(8)));
-        form.add(fields, BorderLayout.NORTH);
-        form.add(name, BorderLayout.CENTER);
-        form.add(actions, BorderLayout.SOUTH);
-        return form;
+        return AdaptiveContent.stack(8, null, fields, name, actions);
     }
 
     private JPanel field(String key, JComponent control, JComponent focused) {
@@ -238,11 +232,8 @@ final class HolidayManagerPanel extends JPanel {
         cancelButton.setText(messages.text("export.cancel"));
         cancelButton.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_SECONDARY_BUTTON);
         cancelButton.addActionListener(event -> cancel());
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, CalendarStyle.scale(8), 0));
         applyButton.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_PRIMARY_BUTTON);
-        buttons.add(applyButton);
-        buttons.add(cancelButton);
-        return buttons;
+        return AdaptiveContent.buttons(applyButton, cancelButton);
     }
 
     private void configure(JButton button, String key, Runnable action) {
@@ -492,6 +483,10 @@ final class HolidayManagerPanel extends JPanel {
         messageArea.setForeground(CalendarStyle.color(
                 error ? CalendarStyle.STATUS_ERROR_TEXT : CalendarStyle.STATUS_INFO_TEXT));
         messageArea.setText(message == null ? "" : messages.render(message));
+        if (error && body != null) {
+            // Once it is laid out: it may be longer than the last one.
+            SwingUtilities.invokeLater(() -> body.scrollTo(messageArea));
+        }
     }
 
     JComponent getInitialFocus() {
@@ -560,7 +555,7 @@ final class HolidayManagerPanel extends JPanel {
         private final NavigableMap<LocalDate, RegisteredDay> edited = new TreeMap<>();
         private List<RegisteredDay> rows = List.of();
         private final DayTableModel tableModel = new DayTableModel(this);
-        private final JTable table = new JTable();
+        private final JTable table = AdaptiveContent.table();
 
         CategoryTab(DayCategory category) {
             this.category = category;

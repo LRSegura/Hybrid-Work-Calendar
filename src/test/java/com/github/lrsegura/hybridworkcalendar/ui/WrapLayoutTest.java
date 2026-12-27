@@ -75,4 +75,32 @@ class WrapLayoutTest {
         panel.setSize(width, 1);
         return panel;
     }
+
+    @Test
+    @DisplayName("A height that is out of date asks for one more pass, and not for one after each")
+    void oneMorePass() {
+        int[] passes = new int[1];
+        onEdt(() -> {
+            JPanel row = new JPanel(new WrapLayout(FlowLayout.LEADING, 0, 0)) {
+                @Override
+                public void revalidate() {
+                    passes[0]++;
+                }
+            };
+            for (int index = 0; index < 4; index++) {
+                JPanel box = new JPanel();
+                box.setPreferredSize(new Dimension(100, 20));
+                row.add(box);
+            }
+            row.setSize(400, 20);
+            row.getPreferredSize();
+            row.setSize(200, 40);
+            passes[0] = 0;
+            for (int pass = 0; pass < 5; pass++) {
+                row.doLayout();
+            }
+        });
+        onEdt(() -> { });
+        assertEquals(1, passes[0]);
+    }
 }

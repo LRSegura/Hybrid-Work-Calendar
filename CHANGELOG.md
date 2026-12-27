@@ -36,6 +36,13 @@ with its files; see "Releasing a new version" in the README.
 
 ### Changed
 
+- The window adapts to its size, so nothing is cut in Spanish, with large scaling, or on a small screen: the
+  settings, the toolbar and the legend move to more rows, the vacation summary goes below the calendar, dates
+  use one line, and when even that does not fit, the content scrolls. It opens at 1100×800 and can be made
+  smaller than before, down to 800×600.
+- The dialogs open no larger than the screen, can be made smaller, and keep their final buttons in view.
+- In Spanish, the legends, tooltips and export options say **Día feriado** and **Día de descanso**, as the rest of
+  the application does.
 - Exports suggest a file name that tells where they started: `work-calendar-2027-01.pdf` from **Work
   Schedule** and `vacation-calendar-2027-01.pdf` from **Vacation Planner**, or `calendario-laboral-` and
   `calendario-vacaciones-` in Spanish, instead of `hybrid-work-calendar-`. You can still type any name.

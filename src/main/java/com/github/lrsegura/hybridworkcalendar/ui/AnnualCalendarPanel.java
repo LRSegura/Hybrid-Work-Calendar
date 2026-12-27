@@ -165,6 +165,15 @@ final class AnnualCalendarPanel extends JPanel {
         applyAccessibleName();
     }
 
+    /** One month: the others are reached by scrolling. */
+    @Override
+    public Dimension getMinimumSize() {
+        Insets insets = getInsets();
+        Dimension month = MonthGridLayout.monthSize(monthGrid);
+        return new Dimension(month.width + scrollPane.getVerticalScrollBar().getPreferredSize().width
+                + insets.left + insets.right, month.height + insets.top + insets.bottom);
+    }
+
     /** Sets the listener told which date the user chooses in the vacation planner. */
     void setDateListener(Consumer<LocalDate> listener) {
         dateListener = Objects.requireNonNull(listener, "Listener must not be null.");
@@ -353,7 +362,7 @@ final class AnnualCalendarPanel extends JPanel {
             public void mousePressed(MouseEvent event) {
                 LocalDate date = dateUnder(event);
                 if (date != null && SwingUtilities.isLeftMouseButton(event) && (weekSelectable || plan.selectable())) {
-                    monthGrid.requestFocusInWindow();
+                    monthGrid.requestFocusInWindow(FocusEvent.Cause.MOUSE_EVENT);
                     focusedDate = date;
                     refreshHighlights();
                     applyAccessibleName();

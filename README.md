@@ -170,12 +170,25 @@ do not report it, start the application with `-Dflatlaf.uiScale`:
 java -Dflatlaf.uiScale=1.5 -jar target/hybrid-work-calendar-0.4.0-SNAPSHOT.jar
 ```
 
-Window sizes grow with the scale factor (the initial size is 1000×760 and the minimum 1000×560 plus
-the height of the menu bar, 1000×585, at 100%), but never beyond the usable screen area. The menu
-bar is added to the minimum height so that the calendar keeps the room it needs to show the work
-mode in all six weeks, and the minimum width keeps the schedule settings on one row. The annual
-view fits the whole year at the initial size at 100%; when its months do not fit, they scroll
-inside the calendar area.
+Window sizes grow with the scale factor: at 100% the window opens at 1100×800 and can be made as
+small as 800×600 plus the height of the menu bar, but it is never larger than the usable screen area.
+
+### Small windows and screens
+
+The content adapts to the size of the window instead of being cut:
+
+- With less width, the settings and the toolbar move to more rows, always in whole groups, and the legend
+  too. The summary of the vacation planner goes below the calendar when there is no room beside it.
+- With less height, each date of the monthly calendar has one line instead of two. In narrow dates the
+  work mode is a letter: `R` for remote and `O` for on-site (`P` in Spanish). The colors stay the same, and
+  the tooltip still says it in full.
+- The annual view shows the whole year at the initial size. When its months do not fit, it uses fewer
+  columns and they scroll inside the calendar area.
+- With still less room, for example on a small screen at 200%, the whole content scrolls. With the
+  keyboard, the control or the date you move to is scrolled into view.
+
+The dialogs open no larger than the screen and can be made smaller; their final buttons, such as
+**Apply** and **Cancel**, always stay in view. The size of the window is not saved.
 
 ## Native packaging
 
@@ -948,8 +961,8 @@ opens **Archivo** and Alt+Y **Ayuda**).
   the copyright line and the `MIT License` name are not translated; neither is this documentation.
 - Texts that come from the operating system or Java itself, such as the window's title bar
   buttons or the detail of a file system error, may follow the operating system's language.
-- Spanish texts are longer: at the minimum window width, with a wide system font, the schedule
-  settings may use two rows instead of one, and the annual view then scrolls at the initial size.
+- Spanish texts are longer, so in a narrow window the settings may need one more row than in English (see
+  [Small windows and screens](#small-windows-and-screens)).
 
 ### Example patterns
 

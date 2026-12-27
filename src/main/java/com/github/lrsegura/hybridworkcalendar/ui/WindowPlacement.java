@@ -8,8 +8,17 @@ import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.Window;
 
-/** Keeps the application's own dialogs on the screen they are on. */
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JScrollBar;
+
+import com.formdev.flatlaf.util.UIScale;
+
+/** Sizes the application's own windows for the screen they are on, and keeps them on it. */
 final class WindowPlacement {
+
+    /** The least size a dialog can be given, unless it opens smaller, before scaling. */
+    private static final Dimension SMALLEST_DIALOG = new Dimension(420, 320);
 
     private WindowPlacement() {
     }
@@ -29,16 +38,58 @@ final class WindowPlacement {
     /** Makes a window no larger than the usable screen, and puts it entirely on it. */
     static void keepOnScreen(Window window) {
         Rectangle usable = usableScreen(window);
-        if (usable == null) {
-            return;
+        if (usable != null) {
+            window.setBounds(within(window.getBounds(), usable));
         }
-        Dimension size = window.getSize();
-        size.width = Math.min(size.width, usable.width);
-        size.height = Math.min(size.height, usable.height);
-        window.setSize(size);
-        Point location = window.getLocation();
-        location.x = Math.max(usable.x, Math.min(location.x, usable.x + usable.width - size.width));
-        location.y = Math.max(usable.y, Math.min(location.y, usable.y + usable.height - size.height));
-        window.setLocation(location);
+    }
+
+    /**
+     * Sizes a dialog for its content in the room the screen leaves inside its title bar and
+     * borders, and puts it over its owner. The content adapts to less room than it asks for, so the
+     * dialog can also be made smaller than it opens.
+     */
+    static void fit(JDialog dialog, JComponent content, Window owner) {
+        dialog.pack();
+        Dimension preferred = content.getPreferredSize();
+        Dimension whole = dialog.getPreferredSize();
+        int frameWidth = whole.width - preferred.width;
+        int frameHeight = whole.height - preferred.height;
+        Rectangle usable = usableScreen(dialog);
+        if (usable != null) {
+            Dimension size = sizeWithin(content, new Dimension(usable.width - frameWidth, usable.height - frameHeight));
+            dialog.setSize(size.width + frameWidth, size.height + frameHeight);
+        }
+        Dimension smallest = UIScale.scale(SMALLEST_DIALOG);
+        dialog.setMinimumSize(limit(smallest, new Rectangle(dialog.getSize())));
+        dialog.setLocationRelativeTo(owner);
+        keepOnScreen(dialog);
+    }
+
+    /**
+     * The size of a content for the room there is: its own if it fits, or else the height it needs
+     * in the width there is, with room for the scroll bar it gets when that height is not there.
+     */
+    static Dimension sizeWithin(JComponent content, Dimension available) {
+        int width = Math.min(Reflow.naturalSize(content).width, available.width);
+        int height = Reflow.sizeFor(content, width, false).height;
+        if (height > available.height) {
+            int scrollBar = new JScrollBar().getPreferredSize().width;
+            return new Dimension(Math.min(width + scrollBar, available.width), available.height);
+        }
+        return new Dimension(width, height);
+    }
+
+    /** A size no larger than an area, or as it is if the area is not known. */
+    static Dimension limit(Dimension size, Rectangle usable) {
+        return usable == null ? size
+                : new Dimension(Math.min(size.width, usable.width), Math.min(size.height, usable.height));
+    }
+
+    /** Bounds no larger than an area and entirely in it, moved as little as possible. */
+    static Rectangle within(Rectangle bounds, Rectangle usable) {
+        Dimension size = limit(bounds.getSize(), usable);
+        int x = Math.max(usable.x, Math.min(bounds.x, usable.x + usable.width - size.width));
+        int y = Math.max(usable.y, Math.min(bounds.y, usable.y + usable.height - size.height));
+        return new Rectangle(new Point(x, y), size);
     }
 }

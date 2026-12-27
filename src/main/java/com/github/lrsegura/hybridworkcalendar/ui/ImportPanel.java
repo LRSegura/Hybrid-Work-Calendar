@@ -24,7 +24,6 @@ import java.util.regex.Pattern;
 
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
-import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
 import javax.swing.DefaultCellEditor;
 import javax.swing.JButton;
@@ -38,6 +37,7 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -102,7 +102,9 @@ final class ImportPanel extends JPanel {
     private final JTextField lastYearField = new JTextField(5);
     private final JButton previewButton = new JButton();
     private final PreviewTableModel tableModel = new PreviewTableModel();
-    private final JTable table = new JTable();
+    private final JTable table = AdaptiveContent.table();
+    /** Everything but the buttons at the end. */
+    private FittingScrollPane body;
     private final JTextArea messageArea = new JTextArea(5, 0);
     private final JButton selectAllButton = new JButton();
     private final JButton clearButton = new JButton();
@@ -128,7 +130,6 @@ final class ImportPanel extends JPanel {
     ImportPanel(Messages messages, DayCategory category, HolidayCalendar registered, int year,
             PlannerDialogs.ImportAnalyzer analyzer, Supplier<Path> fileChooser, Consumer<List<RegisteredDay>> onImport,
             Runnable onCancel) {
-        super(new BorderLayout(0, CalendarStyle.scale(10)));
         this.messages = Objects.requireNonNull(messages, "Messages must not be null.");
         this.registered = Objects.requireNonNull(registered, "Registered days must not be null.");
         this.analyzer = Objects.requireNonNull(analyzer, "Analyzer must not be null.");
@@ -136,12 +137,10 @@ final class ImportPanel extends JPanel {
         this.onImport = Objects.requireNonNull(onImport, "Import handler must not be null.");
         this.onCancel = Objects.requireNonNull(onCancel, "Cancel handler must not be null.");
         setBorder(CalendarStyle.padding(16, 20, 16, 20));
-        add(createInput(), BorderLayout.NORTH);
-        add(createTable(), BorderLayout.CENTER);
-        JPanel south = new JPanel(new BorderLayout(0, CalendarStyle.scale(8)));
-        south.add(createMessageArea(), BorderLayout.CENTER);
-        south.add(createButtons(), BorderLayout.SOUTH);
-        add(south, BorderLayout.SOUTH);
+        JComponent input = createInput();
+        JComponent days = createTable();
+        body = AdaptiveContent.fill(this, AdaptiveContent.stack(10, days, input, days, createMessageArea()),
+                createButtons());
 
         categoryButtons.get(category).setSelected(true);
         sourceButtons.get(SourceKind.FILE).setSelected(true);
@@ -162,8 +161,7 @@ final class ImportPanel extends JPanel {
     // ---- Construction ----------------------------------------------------------------------
 
     private JComponent createInput() {
-        JPanel input = new JPanel();
-        input.setLayout(new BoxLayout(input, BoxLayout.PAGE_AXIS));
+        JPanel input = AdaptiveContent.stack(0, null);
         JPanel categories = row("import.category");
         ButtonGroup categoryGroup = new ButtonGroup();
         for (DayCategory category : DayCategory.values()) {
@@ -205,14 +203,11 @@ final class ImportPanel extends JPanel {
         firstYearField.addActionListener(event -> startPreview());
         lastYearField.addActionListener(event -> startPreview());
         input.add(years);
-        for (Component child : input.getComponents()) {
-            ((JComponent) child).setAlignmentX(LEFT_ALIGNMENT);
-        }
         return input;
     }
 
     private JPanel row(String key) {
-        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEADING, CalendarStyle.scale(8), CalendarStyle.scale(2)));
+        JPanel row = new JPanel(new WrapLayout(FlowLayout.LEADING, CalendarStyle.scale(8), CalendarStyle.scale(2)));
         row.getAccessibleContext().setAccessibleName(messages.text(key));
         JLabel caption = new JLabel(messages.text(key));
         caption.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_FIELD_CAPTION);
@@ -275,10 +270,8 @@ final class ImportPanel extends JPanel {
                 cancel();
             }
         }));
-        JScrollPane scrollPane = new JScrollPane(table);
-        scrollPane.setPreferredSize(new Dimension(Arrays.stream(widths).sum() + CalendarStyle.scale(16),
+        return AdaptiveContent.scrolling(table, new Dimension(Arrays.stream(widths).sum() + CalendarStyle.scale(16),
                 CalendarStyle.scale(190)));
-        return scrollPane;
     }
 
     private JComponent createMessageArea() {
@@ -304,15 +297,12 @@ final class ImportPanel extends JPanel {
         cancelButton.setText(messages.text("export.cancel"));
         cancelButton.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_SECONDARY_BUTTON);
         cancelButton.addActionListener(event -> cancel());
-        JPanel selection = new JPanel(new FlowLayout(FlowLayout.LEADING, CalendarStyle.scale(8), 0));
+        JPanel selection = AdaptiveContent.wrappingRow(FlowLayout.LEADING, 8);
         selection.add(selectAllButton);
         selection.add(clearButton);
-        JPanel outcome = new JPanel(new FlowLayout(FlowLayout.TRAILING, CalendarStyle.scale(8), 0));
-        outcome.add(importButton);
-        outcome.add(cancelButton);
-        JPanel buttons = new JPanel(new BorderLayout());
-        buttons.add(selection, BorderLayout.LINE_START);
-        buttons.add(outcome, BorderLayout.LINE_END);
+        JPanel buttons = new JPanel(new ActionRowLayout(CalendarStyle.scale(24), CalendarStyle.scale(6)));
+        buttons.add(selection);
+        buttons.add(AdaptiveContent.buttons(importButton, cancelButton), ActionRowLayout.ACTIONS);
         return buttons;
     }
 
@@ -578,6 +568,10 @@ final class ImportPanel extends JPanel {
                 error ? CalendarStyle.STATUS_ERROR_TEXT : CalendarStyle.STATUS_INFO_TEXT));
         messageArea.setText(messages.render(message));
         messageArea.setCaretPosition(0);
+        if (error && body != null) {
+            // Once it is laid out: it may be longer than the last one.
+            SwingUtilities.invokeLater(() -> body.scrollTo(messageArea));
+        }
     }
 
     JComponent getInitialFocus() {

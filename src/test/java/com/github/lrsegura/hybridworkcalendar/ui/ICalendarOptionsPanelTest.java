@@ -21,6 +21,7 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JRadioButton;
+import javax.swing.JScrollBar;
 import javax.swing.KeyStroke;
 import javax.swing.UIManager;
 
@@ -207,6 +208,9 @@ class ICalendarOptionsPanelTest {
     private static List<AbstractButton> buttonsInOrder(Container container) {
         List<AbstractButton> buttons = new ArrayList<>();
         for (Component child : container.getComponents()) {
+            if (child instanceof JScrollBar) {
+                continue;
+            }
             if (child instanceof AbstractButton button) {
                 buttons.add(button);
             } else if (child instanceof Container nested) {

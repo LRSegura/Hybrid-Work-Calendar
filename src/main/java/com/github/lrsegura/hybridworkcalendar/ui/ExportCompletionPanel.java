@@ -30,7 +30,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
-import javax.swing.plaf.basic.BasicHTML;
+
 import javax.swing.text.View;
 
 import com.formdev.flatlaf.FlatClientProperties;
@@ -58,8 +58,7 @@ final class ExportCompletionPanel extends JPanel {
     private static final int TEXT_WIDTH = 460;
     /** Lines of a text shown without scrolling, so that no path makes the dialog outgrow the screen. */
     private static final int VISIBLE_LINES = 4;
-    /** More than any screen, for the size without a limit; small enough to add to. */
-    private static final int UNLIMITED = Short.MAX_VALUE;
+
 
     private static final String CLOSE_ACTION = "closeExportConfirmation";
 
@@ -104,7 +103,7 @@ final class ExportCompletionPanel extends JPanel {
         this.onClose = Objects.requireNonNull(onClose, "Close handler must not be null.");
         this.messages = Objects.requireNonNull(messages, "Messages must not be null.");
 
-        Heading heading = new Heading(messages.text("export.done.message"));
+        WrappingLabel heading = new WrappingLabel(messages.text("export.done.message"));
         heading.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HEADING);
         JLabel caption = new JLabel(messages.text("export.done.savedTo"));
         caption.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HINT);
@@ -237,7 +236,7 @@ final class ExportCompletionPanel extends JPanel {
      * actions wrap to the width there is, and the information scrolls in the height there is.
      */
     Dimension sizeWithin(Dimension available) {
-        int natural = Math.max(actionRows.preferredSize(actions, UNLIMITED).width, information.preferredWidth());
+        int natural = Math.max(actionRows.sizeFor(actions, Reflow.UNLIMITED, false).width, information.preferredWidth());
         int width = Math.min(natural, available.width);
         int height = information.heightFor(width) + actionsHeight(width);
         if (height > available.height) {
@@ -248,7 +247,7 @@ final class ExportCompletionPanel extends JPanel {
     }
 
     private int actionsHeight(int width) {
-        return actionRows.preferredSize(actions, width).height;
+        return actionRows.sizeFor(actions, width, false).height;
     }
 
     private int scrollBarWidth() {
@@ -260,7 +259,7 @@ final class ExportCompletionPanel extends JPanel {
 
         @Override
         public Dimension preferredLayoutSize(Container parent) {
-            return sizeWithin(new Dimension(UNLIMITED, UNLIMITED));
+            return sizeWithin(new Dimension(Reflow.UNLIMITED, Reflow.UNLIMITED));
         }
 
         @Override
@@ -343,7 +342,7 @@ final class ExportCompletionPanel extends JPanel {
                 if (text.isVisible()) {
                     int height = switch (text) {
                         case TextBlock block -> block.heightFor(textWidth);
-                        case Heading heading -> heading.heightFor(textWidth);
+                        case WrappingLabel label -> label.sizeFor(textWidth, false).height;
                         default -> text.getPreferredSize().height;
                     };
                     y += entry.getValue();
@@ -402,23 +401,6 @@ final class ExportCompletionPanel extends JPanel {
         return closeButton;
     }
 
-    /**
-     * A label that wraps instead of being cut off, which Swing does for HTML only. For the
-     * application's own texts, never for a path or a reason.
-     */
-    private static final class Heading extends JLabel {
-
-        private Heading(String text) {
-            super("<html>" + text + "</html>");
-            getAccessibleContext().setAccessibleName(text);
-        }
-
-        private int heightFor(int width) {
-            View view = (View) getClientProperty(BasicHTML.propertyKey);
-            view.setSize(width, 0);
-            return (int) Math.ceil(view.getPreferredSpan(View.Y_AXIS));
-        }
-    }
 
     /**
      * Plain text that can be selected and copied, wrapped at the width it is given. It takes the

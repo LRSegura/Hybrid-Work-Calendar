@@ -378,6 +378,7 @@ public final class CalendarPanel extends JPanel {
             focusedDate = focusedDate.plusDays(days);
             applyGridTexts();
             gridPanel.repaint();
+            scrollTo(focusedDate);
         }
     }
 
@@ -397,6 +398,13 @@ public final class CalendarPanel extends JPanel {
         int targetRow = Math.clamp(currentRow + rowDelta, 0, CalendarMonth.WEEK_COUNT - 1);
         focusedWeekStart = visibleMonth.getWeekStart(targetRow);
         gridPanel.repaint();
+        scrollTo(focusedWeekStart);
+    }
+
+    /** Shows a date where the window is so small that its content scrolls. */
+    private void scrollTo(LocalDate date) {
+        DayCell cell = cellOf(date);
+        cell.scrollRectToVisible(new Rectangle(cell.getSize()));
     }
 
     /** Selects the week that currently has the keyboard focus. */
@@ -711,7 +719,7 @@ public final class CalendarPanel extends JPanel {
             if (plan.selectable()) {
                 LocalDate date = dateAt(toGrid(event));
                 if (date != null) {
-                    gridPanel.requestFocusInWindow();
+                    gridPanel.requestFocusInWindow(FocusEvent.Cause.MOUSE_EVENT);
                     focusedDate = date;
                     applyGridTexts();
                     gridPanel.repaint();
@@ -721,7 +729,7 @@ public final class CalendarPanel extends JPanel {
             }
             LocalDate weekStart = weekSelectable ? weekStartAt(toGrid(event)) : null;
             if (weekStart != null) {
-                gridPanel.requestFocusInWindow();
+                gridPanel.requestFocusInWindow(FocusEvent.Cause.MOUSE_EVENT);
                 focusedWeekStart = weekStart;
                 selectWeek(weekStart);
                 gridPanel.repaint();

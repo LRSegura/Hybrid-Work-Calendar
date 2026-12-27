@@ -221,6 +221,18 @@ final class VacationSummaryPanel extends JPanel {
         return size;
     }
 
+    /** Some lines; the others are reached by scrolling. */
+    @Override
+    public Dimension getMinimumSize() {
+        Dimension preferred = getPreferredSize();
+        return new Dimension(preferred.width, Math.min(preferred.height, CalendarStyle.scale(110)));
+    }
+
+    @Override
+    public boolean isMinimumSizeSet() {
+        return true;
+    }
+
     String getStateText() {
         return stateLabel.getText();
     }

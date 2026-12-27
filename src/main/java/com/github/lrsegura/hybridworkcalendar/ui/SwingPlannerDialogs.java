@@ -53,7 +53,8 @@ final class SwingPlannerDialogs implements PlannerDialogs {
     private boolean confirm(Messages messages, String questionKey, String confirmKey) {
         String cancel = messages.text("export.cancel");
         Object[] options = {messages.text(confirmKey), cancel};
-        return JOptionPane.showOptionDialog(parent, messages.text(questionKey), messages.text("planning.VACATION_PLANNER"),
+        return JOptionPane.showOptionDialog(parent, AdaptiveContent.message(messages.text(questionKey)),
+                messages.text("planning.VACATION_PLANNER"),
                 JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, cancel) == 0;
     }
 
@@ -110,7 +111,7 @@ final class SwingPlannerDialogs implements PlannerDialogs {
 
     /** Asks for an iCalendar file to open, or returns null if the user cancels. */
     private Path chooseCalendar(Component owner, Messages messages) {
-        JFileChooser chooser = lastImportFolder == null ? new JFileChooser() : new JFileChooser(lastImportFolder);
+        JFileChooser chooser = AdaptiveContent.fileChooser(lastImportFolder);
         chooser.setDialogTitle(messages.text("import.choose.title"));
         chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
         chooser.setMultiSelectionEnabled(false);
@@ -147,9 +148,7 @@ final class SwingPlannerDialogs implements PlannerDialogs {
     /** Modal: returns once the dialog is closed, in whichever way. */
     private static void show(JDialog dialog, JPanel content, Window owner) {
         dialog.setContentPane(content);
-        dialog.pack();
-        dialog.setMinimumSize(dialog.getSize());
-        dialog.setLocationRelativeTo(owner);
+        WindowPlacement.fit(dialog, content, owner);
         dialog.setVisible(true);
     }
 }

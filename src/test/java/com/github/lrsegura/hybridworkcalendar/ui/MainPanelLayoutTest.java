@@ -67,7 +67,7 @@ class MainPanelLayoutTest {
     private static final List<String> SINGLE_DAY_CAPTIONS = List.of("Schedule type", "On-site day", "Reference week");
     private static final List<String> CAPTIONS_ES =
             List.of("Tipo de modalidad", "Semanas remotas", "Semanas presenciales", "Primera semana presencial");
-    /** The window minimum width (MainFrame), at 100%. */
+    /** The minimum width of the window before RF-24, at 100%. {@link AdaptiveLayoutTest} covers the narrower ones. */
     private static final int MINIMUM_WIDTH = 1000;
 
     @TempDir
@@ -446,6 +446,10 @@ class MainPanelLayoutTest {
                 String text = component instanceof JLabel label ? label.getText()
                         : component instanceof AbstractButton button ? button.getText() : null;
                 if (text == null || text.isEmpty() || !isShowingIn(component, panel)) {
+                    continue;
+                }
+                if (component.getParent() instanceof DayCell && component.getWidth() == 0) {
+                    // Left out on purpose where the date has one line, never cut (RF-24).
                     continue;
                 }
                 if (component.getWidth() < component.getPreferredSize().width) {

@@ -3,7 +3,6 @@ package com.github.lrsegura.hybridworkcalendar.ui;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
 import java.awt.FontMetrics;
 import java.awt.KeyboardFocusManager;
 import java.awt.event.ActionEvent;
@@ -27,7 +26,6 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.KeyStroke;
@@ -97,13 +95,13 @@ final class VacationSearchPanel extends JPanel {
     private final DateField firstField;
     private final DateField lastField;
     private final JComboBox<VacationObjective> objectiveComboBox = new JComboBox<>();
-    private final JLabel noScheduleLabel = new JLabel();
+    private final WrappingLabel noScheduleLabel = new WrappingLabel("");
     private final JButton searchButton = new JButton();
     private final JButton useButton = new JButton();
     private final JButton cancelButton = new JButton();
     private final JTextArea messageArea = new JTextArea(2, 0);
     private final ResultTableModel tableModel = new ResultTableModel();
-    private final JTable table = new JTable();
+    private final JTable table = AdaptiveContent.table();
     /** The columns about work modes, which are not shown while the active schedule is not hybrid. */
     private final List<TableColumn> modeColumns = new ArrayList<>();
 
@@ -123,7 +121,6 @@ final class VacationSearchPanel extends JPanel {
      */
     VacationSearchPanel(Messages messages, int days, LocalDate first, LocalDate last, Supplier<Inputs> inputs,
             Consumer<VacationRequest> onUse, Runnable onCancel) {
-        super(new BorderLayout(0, CalendarStyle.scale(10)));
         this.messages = Objects.requireNonNull(messages, "Messages must not be null.");
         this.days = days;
         this.inputs = Objects.requireNonNull(inputs, "Inputs must not be null.");
@@ -135,9 +132,10 @@ final class VacationSearchPanel extends JPanel {
         lastField.setDate(last);
 
         setBorder(CalendarStyle.padding(16, 20, 16, 20));
-        add(createForm(), BorderLayout.NORTH);
-        add(createTable(), BorderLayout.CENTER);
-        add(createButtons(), BorderLayout.SOUTH);
+        JComponent form = createForm();
+        JComponent results = createTable();
+        createMessageArea();
+        AdaptiveContent.fill(this, AdaptiveContent.stack(10, results, form, messageArea, results), createButtons());
         showObjectives(inputs.get());
 
         firstField.onChange(this::discardResults);
@@ -160,7 +158,7 @@ final class VacationSearchPanel extends JPanel {
                         index, isSelected, cellHasFocus);
             }
         });
-        JPanel fields = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+        JPanel fields = new JPanel(new ActionRowLayout(0, CalendarStyle.scale(6)));
         fields.add(field("search.first", firstField, firstField.getDayField()));
         fields.add(field("search.last", lastField, lastField.getDayField()));
         fields.add(field("search.objective", objectiveComboBox, objectiveComboBox));
@@ -169,21 +167,14 @@ final class VacationSearchPanel extends JPanel {
         searchCell.add(searchButton, BorderLayout.SOUTH);
         fields.add(searchCell);
 
-        JLabel explanation = hint(messages.format("search.explanation",
+        WrappingLabel explanation = hint(messages.format("search.explanation",
                 messages.plural("search.days", days), VacationSearch.MAX_RANGE_DAYS));
         noScheduleLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HINT);
-        JPanel hints = new JPanel(new BorderLayout(0, CalendarStyle.scale(2)));
-        hints.add(explanation, BorderLayout.NORTH);
-        hints.add(noScheduleLabel, BorderLayout.SOUTH);
-
-        JPanel form = new JPanel(new BorderLayout(0, CalendarStyle.scale(8)));
-        form.add(hints, BorderLayout.NORTH);
-        form.add(fields, BorderLayout.CENTER);
-        return form;
+        return AdaptiveContent.stack(8, null, AdaptiveContent.stack(2, null, explanation, noScheduleLabel), fields);
     }
 
-    private static JLabel hint(String text) {
-        JLabel label = new JLabel(text);
+    private static WrappingLabel hint(String text) {
+        WrappingLabel label = new WrappingLabel(text);
         label.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HINT);
         return label;
     }
@@ -242,10 +233,11 @@ final class VacationSearchPanel extends JPanel {
                 }
             }
         });
-        JScrollPane scrollPane = new JScrollPane(table);
-        scrollPane.setPreferredSize(new Dimension(width + CalendarStyle.scale(20),
+        return AdaptiveContent.scrolling(table, new Dimension(width + CalendarStyle.scale(20),
                 table.getRowHeight() * MAX_RESULTS + CalendarStyle.scale(36)));
+    }
 
+    private void createMessageArea() {
         messageArea.setEditable(false);
         messageArea.setFocusable(false);
         messageArea.setOpaque(false);
@@ -254,10 +246,6 @@ final class VacationSearchPanel extends JPanel {
         messageArea.setFont(UIManager.getFont("Label.font"));
         messageArea.setBorder(BorderFactory.createEmptyBorder());
         messageArea.getAccessibleContext().setAccessibleName(messages.text("status.accessibleName"));
-        JPanel content = new JPanel(new BorderLayout(0, CalendarStyle.scale(8)));
-        content.add(messageArea, BorderLayout.NORTH);
-        content.add(scrollPane, BorderLayout.CENTER);
-        return content;
     }
 
     /** The headings of the theme, aligned like the cells below them. */
@@ -278,10 +266,7 @@ final class VacationSearchPanel extends JPanel {
         cancelButton.setText(messages.text("export.cancel"));
         cancelButton.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_SECONDARY_BUTTON);
         cancelButton.addActionListener(event -> onCancel.run());
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, CalendarStyle.scale(8), 0));
-        buttons.add(useButton);
-        buttons.add(cancelButton);
-        return buttons;
+        return AdaptiveContent.buttons(useButton, cancelButton);
     }
 
     private void configure(JButton button, String key, String style, Runnable action) {
@@ -309,7 +294,7 @@ final class VacationSearchPanel extends JPanel {
      */
     private void showObjectives(Inputs current) {
         boolean hasCycle = current.hasCycle();
-        noScheduleLabel.setText(messages.text(current.schedule() == null ? "search.noSchedule" : "search.notHybrid"));
+        noScheduleLabel.showText(messages.text(current.schedule() == null ? "search.noSchedule" : "search.notHybrid"));
         noScheduleLabel.setVisible(!hasCycle);
         showModeColumns(hasCycle || current.schedule() == null);
         if (objectiveComboBox.getItemCount() == (hasCycle ? 3 : 2)) {
@@ -455,7 +440,7 @@ final class VacationSearchPanel extends JPanel {
     }
 
     String getNoScheduleText() {
-        return noScheduleLabel.getText();
+        return noScheduleLabel.getPlainText();
     }
 
     private final class ResultTableModel extends AbstractTableModel {
