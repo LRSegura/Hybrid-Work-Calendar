@@ -21,6 +21,7 @@ import javax.swing.KeyStroke;
 import javax.swing.SwingWorker;
 
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay;
+import com.github.lrsegura.hybridworkcalendar.domain.DayCategory;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.export.CalendarExportRequest;
 import com.github.lrsegura.hybridworkcalendar.export.EventCategory;
@@ -85,8 +86,8 @@ final class ICalendarExportAction extends AbstractAction {
 
         Snapshot {
             Objects.requireNonNull(plan, "Plan must not be null.");
-            if (WorkSchedule.hybridCycleOf(schedule) == null && !plan.hasVacation() && !plan.hasHolidays()) {
-                throw new IllegalArgumentException("Nothing to export without a hybrid schedule, a vacation or holidays.");
+            if (WorkSchedule.hybridCycleOf(schedule) == null && plan.isEmpty()) {
+                throw new IllegalArgumentException("Nothing to export without a hybrid schedule, a vacation or registered days.");
             }
             Objects.requireNonNull(cursor, "Cursor must not be null.");
             Objects.requireNonNull(view, "View must not be null.");
@@ -120,17 +121,25 @@ final class ICalendarExportAction extends AbstractAction {
                 case WORK_SCHEDULE -> WorkSchedule.hybridCycleOf(schedule) != null;
                 case VACATION -> plan.hasVacation();
                 case HOLIDAYS -> plan.hasHolidays();
+                case COMPANY_DAYS_OFF -> plan.hasCompanyDays();
             };
+        }
+
+        /** Whether a category can be included in the export of a period; company days off, only if it has any. */
+        boolean isAvailable(EventCategory category, ExportScope scope) {
+            return category == EventCategory.COMPANY_DAYS_OFF ? period(scope).hasDays(DayCategory.COMPANY_DAY_OFF)
+                    : isAvailable(category);
         }
 
         /**
          * The options offered first: the period of the view shown, and on-site days only. From the
-         * vacation planner, or without a hybrid schedule, the vacation and the holidays instead.
+         * vacation planner, or without a hybrid schedule, the vacation, the holidays and the company
+         * days off instead.
          */
         Options defaultOptions() {
             Set<EventCategory> categories = EnumSet.noneOf(EventCategory.class);
             if (plan.planning() || !isAvailable(EventCategory.WORK_SCHEDULE)) {
-                for (EventCategory category : new EventCategory[] {EventCategory.VACATION, EventCategory.HOLIDAYS}) {
+                for (EventCategory category : EnumSet.complementOf(EnumSet.of(EventCategory.WORK_SCHEDULE))) {
                     if (isAvailable(category)) {
                         categories.add(category);
                     }
@@ -160,7 +169,16 @@ final class ICalendarExportAction extends AbstractAction {
         }
 
         boolean hasHolidays() {
-            return !overlay.holidays().isEmpty();
+            return !overlay.holidays().getHolidays().isEmpty();
+        }
+
+        boolean hasCompanyDays() {
+            return !overlay.holidays().getCompanyDays().isEmpty();
+        }
+
+        /** Whether it adds anything to a calendar without a cycle. */
+        boolean isEmpty() {
+            return !hasVacation() && !hasHolidays() && !hasCompanyDays();
         }
     }
 

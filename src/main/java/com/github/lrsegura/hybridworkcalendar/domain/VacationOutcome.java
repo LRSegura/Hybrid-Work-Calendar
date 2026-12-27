@@ -9,8 +9,10 @@ public sealed interface VacationOutcome permits VacationResult, VacationOutcome.
     enum Problem {
         /** The start is a Saturday or Sunday, registered as a holiday or not. */
         START_ON_WEEKEND,
-        /** The start is a registered holiday from Monday to Friday. */
+        /** The start is a registered holiday from Monday to Friday, also a company day off or not. */
         START_ON_HOLIDAY,
+        /** The start is only a company day off, from Monday to Friday. */
+        START_ON_COMPANY_DAY,
         /** The end, the return to work or the days off around it fall outside the supported years. */
         OUTSIDE_SUPPORTED_DATES
     }

@@ -21,6 +21,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import com.github.lrsegura.hybridworkcalendar.domain.CompanyDayOff;
 import com.github.lrsegura.hybridworkcalendar.domain.Holiday;
 import com.github.lrsegura.hybridworkcalendar.domain.HolidayCalendar;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationRequest;
@@ -218,5 +219,41 @@ class ApplicationConfigStorePlannerTest {
         Files.delete(blocker);
         store.saveHolidays(HOLIDAYS);
         assertEquals(HOLIDAYS, store.load().planner().holidays());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {WEEKLY_V1, WEEKLY_V2})
+    @DisplayName("RF-22 company days off have their own entries, saved with the holidays, without a new schema")
+    void companyDays(String cycle) throws IOException {
+        LocalDate both = LocalDate.of(2027, 1, 21);
+        HolidayCalendar days = HolidayCalendar.of(List.of(new Holiday(both, "Example"),
+                new CompanyDayOff(both, "Cierre = año"), new CompanyDayOff(LocalDate.of(2027, 12, 24), "")));
+        ApplicationConfigStore store = storeWith(cycle);
+        store.saveHolidays(days);
+        String saved = content();
+        store.saveVacation(VACATION);
+        store.saveTheme(ThemePreference.DARK);
+        store.saveSchedule(new WorkSchedule(LocalDate.of(2027, 1, 17), 3, 1));
+        assertAll(
+                () -> assertTrue(saved.startsWith(cycle), "the version and the other entries stay"),
+                () -> assertTrue(saved.contains("companyDayOff.2027-12-24=\n")),
+                () -> assertEquals(days, store().load().planner().holidays(), "every other save keeps them"));
+        store.saveHolidays(HOLIDAYS);
+        assertFalse(content().contains("companyDayOff"));
+    }
+
+    @Test
+    @DisplayName("RF-22 invalid company days off are reported apart, without their names, and kept; the rest loads")
+    void invalidCompanyDays() throws IOException {
+        String original = WEEKLY_V2 + PLANNER + "companyDayOff.2027-02-30=Secret\ncompanyDayOff.2027-12-24=Closing\n";
+        StoredPlanner planner = storeWith(original).load().planner();
+        String warning = Messages.english().render(planner.companyDayWarning().orElseThrow());
+        store().saveHolidays(HolidayCalendar.empty());
+        assertAll(
+                () -> assertTrue(warning.contains("companyDayOff.2027-02-30") && !warning.contains("Secret"), warning),
+                () -> assertEquals(Optional.empty(), planner.holidayWarning()),
+                () -> assertEquals(HOLIDAYS.getHolidays(), planner.holidays().getHolidays()),
+                () -> assertEquals(List.of(new CompanyDayOff(LocalDate.of(2027, 12, 24), "Closing")), planner.holidays().getCompanyDays()),
+                () -> assertTrue(content().contains("companyDayOff.2027-02-30=Secret") && !content().contains("2027-12-24")));
     }
 }

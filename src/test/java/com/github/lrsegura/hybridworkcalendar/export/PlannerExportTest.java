@@ -28,6 +28,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay;
+import com.github.lrsegura.hybridworkcalendar.domain.CompanyDayOff;
 import com.github.lrsegura.hybridworkcalendar.domain.Holiday;
 import com.github.lrsegura.hybridworkcalendar.domain.HolidayCalendar;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationCalculator;
@@ -176,6 +177,62 @@ class PlannerExportTest {
                     // Apart from that line, the document is the one without a schedule.
                     () -> assertEquals(none.size(), words.size()),
                     () -> assertEquals(1, none.stream().filter(word -> count(words, word.text()) == 0).count()));
+        }
+    }
+
+    /** January 19 is a company day off, the 21st a holiday and one too, and the 23rd one on a Saturday. */
+    private static final HolidayCalendar BOTH = HolidayCalendar.of(List.of(new Holiday(LocalDate.of(2027, 1, 21), "Eve"),
+            new CompanyDayOff(LocalDate.of(2027, 1, 19), "Closing, site"), new CompanyDayOff(LocalDate.of(2027, 1, 21), "Bridge"),
+            new CompanyDayOff(LocalDate.of(2027, 1, 23), "")));
+
+    private static CalendarExportRequest withCompanyDays(ExportScope scope, WorkSchedule schedule) {
+        return CalendarExportRequest.of(scope, JANUARY, schedule).withOverlay(new CalendarOverlay(BOTH, Optional.of((VacationResult)
+                VacationCalculator.calculate(new VacationRequest(LocalDate.of(2027, 1, 18), 2), BOTH, schedule))), false);
+    }
+
+    @Test
+    @DisplayName("RF-22 iCalendar: one event for a date, with both reasons if both are included; company days go before the workday")
+    void companyDayEvents() throws IOException {
+        ICalendarExportRequest all = ICalendarExportRequest.of(withCompanyDays(ExportScope.MONTH, WEEKLY_3X1),
+                WorkdayFilter.ON_SITE_AND_REMOTE, Set.of(EventCategory.values()));
+        ICalendarExportRequest companyOnly = ICalendarExportRequest.of(withCompanyDays(ExportScope.MONTH, WEEKLY_3X1),
+                WorkdayFilter.ON_SITE_ONLY, Set.of(EventCategory.COMPANY_DAYS_OFF));
+        ICalendarExportRequest workOnly = ICalendarExportRequest.of(withCompanyDays(ExportScope.MONTH, WEEKLY_3X1), WorkdayFilter.ON_SITE_ONLY);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        new ICalendarExporter().writeTo(all, output);
+        Map<String, String> summaries = new java.util.HashMap<>();
+        ICalendarReader.read(output.toByteArray()).events().forEach(event -> summaries.merge(
+                ICalendarReader.value(event, "DTSTART;VALUE=DATE"), ICalendarReader.value(event, "SUMMARY"), (one, other) -> "twice"));
+        assertAll(
+                () -> assertEquals("Vacation", summaries.get("20270118")),
+                () -> assertEquals("Company day off: Closing\\, site", summaries.get("20270119")),
+                () -> assertEquals("Vacation", summaries.get("20270120")),
+                () -> assertEquals("Public holiday: Eve / Company day off: Bridge", summaries.get("20270121")),
+                () -> assertEquals("On-site Work", summaries.get("20270122")),
+                () -> assertEquals("Company day off", summaries.get("20270123")),
+                () -> assertEquals(List.of(19, 21, 23), days(companyOnly, ICalendarExportRequest.EventKind.COMPANY_DAY_OFF)),
+                () -> assertEquals(3, companyOnly.getEvents().size()),
+                () -> assertEquals(ICalendarExportRequest.of(CalendarExportRequest.forMonth(JANUARY, WEEKLY_3X1),
+                        WorkdayFilter.ON_SITE_ONLY).getEvents(), workOnly.getEvents(), "the schedule alone is as before"));
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({"ENGLISH, MONTH, Company day off", "ENGLISH, YEAR, Company day off",
+            "SPANISH, MONTH, Día libre de empresa", "SPANISH, YEAR, Día libre de empresa"})
+    @DisplayName("RF-22 PDF: legend and pink marks only with company days off in the period, no names, on one page")
+    void companyDayDocument(ApplicationLanguage language, ExportScope scope, String legend) throws IOException {
+        for (WorkSchedule schedule : java.util.Arrays.asList(WEEKLY_3X1, null, WorkSchedule.fullyRemote())) {
+            CalendarExportRequest request = withCompanyDays(scope, schedule).inLanguage(language);
+            List<Word> words = words(request);
+            List<Word> without = words(period(scope, JANUARY, schedule).inLanguage(language));
+            assertAll(
+                    () -> assertEquals(1, count(words, legend)),
+                    () -> assertEquals(0, count(without, legend)),
+                    () -> assertTrue(words.stream().noneMatch(word -> word.text().contains("Closing") || word.text().contains("Bridge"))));
+            try (PDDocument with = Loader.loadPDF(PdfCalendarExporterTest.render(request))) {
+                var image = new PDFRenderer(with).renderImage(0, 3);
+                assertTrue(pixels(image, 0xBE185D) > 20 && pixels(image, 0x0F766E) > 20, "both reasons are marked");
+            }
         }
     }
 

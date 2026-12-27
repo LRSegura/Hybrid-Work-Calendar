@@ -119,7 +119,7 @@ final class CompactDayCell extends JLabel {
         applyThemeColors();
     }
 
-    /** Marks the date as a holiday, vacation day or day off, or as none of them. */
+    /** Marks the date as a holiday, company day off, vacation day or day off, or as none of them. */
     void showStatus(DayStatus status) {
         this.status = Objects.requireNonNull(status, "Status must not be null.");
         if (date != null) {
@@ -246,6 +246,10 @@ final class CompactDayCell extends JLabel {
             if (status.holiday().isPresent()) {
                 float size = CalendarStyle.scale(6f);
                 PlanMarks.paintHoliday(marks, getWidth() - size, 0f, size);
+            }
+            if (status.companyDay().isPresent()) {
+                // In the other corner, so that a date with both reasons shows both marks.
+                PlanMarks.paintCompanyDay(marks, 0f, 0f, CalendarStyle.scale(6f));
             }
         } finally {
             marks.dispose();

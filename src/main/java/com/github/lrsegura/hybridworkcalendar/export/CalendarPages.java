@@ -12,6 +12,7 @@ import org.apache.pdfbox.pdmodel.font.PDFont;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay.DayStatus;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay.VacationDay;
+import com.github.lrsegura.hybridworkcalendar.domain.DayCategory;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationResult;
 import com.github.lrsegura.hybridworkcalendar.export.PdfCanvas.Box;
 import com.github.lrsegura.hybridworkcalendar.export.PdfStyle.Rgb;
@@ -24,9 +25,10 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
  * same {@link PrintedMonth} classification and the same colors and labels, in the language of the
  * {@link Messages} given: only the application name is never translated.
  *
- * <p>Holidays and vacation days (RF-17) are marks over the classification: a filled strip for a
- * vacation day, a hollow one for a day off that spends none, and a diamond for a holiday. The names
- * the user gave the holidays are not printed: the standard fonts cannot write every character.
+ * <p>Holidays, vacation days (RF-17) and company days off (RF-22) are marks over the
+ * classification: a filled strip for a vacation day, a hollow one for a day off that spends none, a
+ * diamond for a holiday and a square for a company day off; a date may have both of the last two.
+ * The names the user gave them are not printed: the standard fonts cannot write every character.
  *
  * <p>The sizes are fixed, so every text is measured against the room it gets. A text that would
  * not fit is a layout error and fails the export rather than overflowing a cell or the page.
@@ -101,20 +103,19 @@ final class CalendarPages {
 
         float strip = PdfStyle.MONTH_STRIP_WIDTH;
         drawVacation(new Box(cell.x() + 1.5f, cell.y() + 2, strip, cell.height() - 4), day.status().vacation());
-        String plan = planLabel(day.status());
-        if (plan != null) {
-            float labelWidth = PdfCanvas.width(plan, regular, PdfStyle.MONTH_MODE_LABEL_SIZE);
-            float numberWidth = PdfCanvas.width(number, bold, PdfStyle.MONTH_DAY_NUMBER_SIZE);
-            boolean holiday = day.status().holiday().isPresent();
-            float markWidth = holiday ? PdfStyle.MONTH_HOLIDAY_SIZE + 3 : 0;
-            requireFit(plan, numberWidth + 4 + markWidth + labelWidth, cell.width() - 2 * padding);
-            float baseline = cell.y() + padding + PdfCanvas.capHeight(regular, PdfStyle.MONTH_MODE_LABEL_SIZE);
-            canvas.textEndingAt(plan, regular, PdfStyle.MONTH_MODE_LABEL_SIZE, PdfStyle.TEXT, cell.right() - padding, baseline);
-            if (holiday) {
+        float top = cell.y() + padding;
+        float available = cell.width() - 2 * padding - PdfCanvas.width(number, bold, PdfStyle.MONTH_DAY_NUMBER_SIZE) - 4;
+        for (PlanLabel plan : planLabels(day.status())) {
+            float labelWidth = PdfCanvas.width(plan.text(), regular, PdfStyle.MONTH_MODE_LABEL_SIZE);
+            float markWidth = plan.category() == null ? 0 : PdfStyle.MONTH_HOLIDAY_SIZE + 3;
+            requireFit(plan.text(), markWidth + labelWidth, available);
+            canvas.textEndingAt(plan.text(), regular, PdfStyle.MONTH_MODE_LABEL_SIZE, PdfStyle.TEXT, cell.right() - padding,
+                    top + PdfCanvas.capHeight(regular, PdfStyle.MONTH_MODE_LABEL_SIZE));
+            if (plan.category() != null) {
                 float size = PdfStyle.MONTH_HOLIDAY_SIZE;
-                canvas.fillDiamond(new Box(cell.right() - padding - labelWidth - markWidth, cell.y() + padding, size, size),
-                        PdfStyle.HOLIDAY);
+                drawDayMark(new Box(cell.right() - padding - labelWidth - markWidth, top, size, size), plan.category());
             }
+            top += 1.3f * PdfStyle.MONTH_MODE_LABEL_SIZE;
         }
         if (day.kind() == PrintedMonth.Kind.UNSCHEDULED) {
             return;
@@ -130,10 +131,31 @@ final class CalendarPages {
                 labelBaseline);
     }
 
-    /** The word for a holiday or a vacation day, or null. A date is never both. */
-    private String planLabel(DayStatus status) {
-        return status.holiday().isPresent() ? messages.text("pdf.label.holiday")
-                : status.vacation() == VacationDay.CHARGED ? messages.text("pdf.label.vacation") : null;
+    /** A word of a large cell, and the category whose mark goes before it, or null for a vacation day. */
+    private record PlanLabel(String text, DayCategory category) {
+    }
+
+    /** The words for the registered days of a date, one below the other, or for its vacation day. A date never has both. */
+    private List<PlanLabel> planLabels(DayStatus status) {
+        List<PlanLabel> labels = new ArrayList<>();
+        status.holiday().ifPresent(day -> labels.add(new PlanLabel(messages.text("pdf.label.holiday"), day.category())));
+        status.companyDay().ifPresent(day -> labels.add(new PlanLabel(messages.text("pdf.label.companyDay"), day.category())));
+        if (status.vacation() == VacationDay.CHARGED) {
+            labels.add(new PlanLabel(messages.text("pdf.label.vacation"), null));
+        }
+        return labels;
+    }
+
+    /** A diamond for a public holiday, and a square that looks as large for a company day off. */
+    private void drawDayMark(Box box, DayCategory category) throws IOException {
+        switch (category) {
+            case PUBLIC_HOLIDAY -> canvas.fillDiamond(box, PdfStyle.HOLIDAY);
+            case COMPANY_DAY_OFF -> {
+                float inset = box.width() / 8;
+                canvas.fill(new Box(box.x() + inset, box.y() + inset, box.width() - 2 * inset, box.height() - 2 * inset),
+                        PdfStyle.COMPANY_DAY);
+            }
+        }
     }
 
     /** A filled strip for a vacation day, a hollow one for a day off that spends none. */
@@ -215,9 +237,14 @@ final class CalendarPages {
         // Below the digits and in a corner, which the number and the mark leave free.
         float strip = PdfStyle.YEAR_STRIP_HEIGHT;
         drawVacation(new Box(cell.x() + 1, cell.bottom() - 1 - strip, cell.width() - 2, strip), day.status().vacation());
+        float size = PdfStyle.YEAR_HOLIDAY_SIZE;
         if (day.status().holiday().isPresent()) {
-            float size = PdfStyle.YEAR_HOLIDAY_SIZE;
-            canvas.fillDiamond(new Box(cell.right() - size - 0.5f, cell.y() + 0.5f, size, size), PdfStyle.HOLIDAY);
+            drawDayMark(new Box(cell.right() - size - 0.5f, cell.y() + 0.5f, size, size), DayCategory.PUBLIC_HOLIDAY);
+        }
+        if (day.status().companyDay().isPresent()) {
+            // Its visible edge, inside its box, is at the corner, away from the day number.
+            float corner = 0.5f - size / 8;
+            drawDayMark(new Box(cell.x() + corner, cell.y() + corner, size, size), DayCategory.COMPANY_DAY_OFF);
         }
         String mark = mark(day.kind());
         if (mark == null) {
@@ -288,22 +315,44 @@ final class CalendarPages {
         for (VacationDay vacation : List.of(VacationDay.CHARGED, VacationDay.DAY_OFF)) {
             days.stream().map(PrintedMonth.Day::status).filter(status -> status.vacation() == vacation).findFirst()
                     .ifPresent(status -> entries.add(new LegendEntry(PdfStyle.BLANK, null,
-                            new DayStatus(Optional.empty(), vacation), messages.text("pdf.legend." + vacation.name()))));
+                            new DayStatus(Optional.empty(), Optional.empty(), vacation),
+                            messages.text("pdf.legend." + vacation.name()))));
         }
         days.stream().map(PrintedMonth.Day::status).filter(status -> status.holiday().isPresent()).findFirst()
                 .ifPresent(status -> entries.add(new LegendEntry(PdfStyle.BLANK, null,
-                        new DayStatus(status.holiday(), VacationDay.NONE), messages.text("pdf.legend.holiday"))));
+                        new DayStatus(status.holiday(), Optional.empty(), VacationDay.NONE),
+                        messages.text("pdf.legend.holiday"))));
+        days.stream().map(PrintedMonth.Day::status).filter(status -> status.companyDay().isPresent()).findFirst()
+                .ifPresent(status -> entries.add(new LegendEntry(PdfStyle.BLANK, null,
+                        new DayStatus(Optional.empty(), status.companyDay(), VacationDay.NONE),
+                        messages.text("pdf.legend.companyDay"))));
 
+        float bottom = PdfStyle.PAGE.getHeight() - PdfStyle.MARGIN;
         float available = PdfStyle.PAGE.getWidth() - 2 * PdfStyle.MARGIN;
-        float used = 0;
+        if (legendWidth(entries) + (entries.size() - 1) * LEGEND_MINIMUM_GAP <= available) {
+            return drawLegendRow(entries, bottom, available);
+        }
+        // With every entry they do not fit side by side: the marks go below the classifications.
+        List<LegendEntry> marks = entries.stream().filter(entry -> !entry.status().equals(DayStatus.NONE)).toList();
+        float marksTop = drawLegendRow(marks, bottom, available);
+        return drawLegendRow(entries.subList(0, entries.size() - marks.size()), marksTop - PdfStyle.LEGEND_ROW_GAP, available);
+    }
+
+    private float legendWidth(List<LegendEntry> entries) throws IOException {
+        float width = 0;
         for (LegendEntry entry : entries) {
-            used += PdfStyle.LEGEND_SWATCH_WIDTH + LEGEND_LABEL_GAP
+            width += PdfStyle.LEGEND_SWATCH_WIDTH + LEGEND_LABEL_GAP
                     + PdfCanvas.width(entry.label(), regular, PdfStyle.LEGEND_SIZE);
         }
-        // With every entry, Spanish needs the gaps a little closer.
-        float gap = Math.min(LEGEND_ENTRY_GAP, (available - used) / (entries.size() - 1));
+        return width;
+    }
+
+    /** @return the top of the row */
+    private float drawLegendRow(List<LegendEntry> entries, float bottom, float available) throws IOException {
+        float used = legendWidth(entries);
         requireFit("legend", used + (entries.size() - 1) * LEGEND_MINIMUM_GAP, available);
-        float bottom = PdfStyle.PAGE.getHeight() - PdfStyle.MARGIN;
+        // With many entries, Spanish needs the gaps a little closer.
+        float gap = Math.min(LEGEND_ENTRY_GAP, (available - used) / Math.max(1, entries.size() - 1));
         float top = bottom - PdfStyle.LEGEND_SWATCH_HEIGHT;
         float x = PdfStyle.MARGIN;
         for (LegendEntry entry : entries) {
@@ -326,10 +375,10 @@ final class CalendarPages {
         float strip = PdfStyle.YEAR_STRIP_HEIGHT;
         drawVacation(new Box(swatch.x() + 2, swatch.y() + (swatch.height() - strip) / 2, swatch.width() - 4, strip),
                 entry.status().vacation());
-        if (entry.status().holiday().isPresent()) {
+        if (entry.status().holiday().isPresent() || entry.status().companyDay().isPresent()) {
             float size = PdfStyle.MONTH_HOLIDAY_SIZE;
-            canvas.fillDiamond(new Box(swatch.x() + (swatch.width() - size) / 2, swatch.y() + (swatch.height() - size) / 2,
-                    size, size), PdfStyle.HOLIDAY);
+            drawDayMark(new Box(swatch.x() + (swatch.width() - size) / 2, swatch.y() + (swatch.height() - size) / 2,
+                    size, size), entry.status().holiday().isPresent() ? DayCategory.PUBLIC_HOLIDAY : DayCategory.COMPANY_DAY_OFF);
         }
         if (mark != null) {
             canvas.textCenteredIn(swatch, mark, bold, PdfStyle.YEAR_MODE_MARK_SIZE, PdfStyle.TEXT,

@@ -4,11 +4,13 @@ import java.time.LocalDate;
 import java.time.Month;
 import java.time.Year;
 import java.time.YearMonth;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay;
+import com.github.lrsegura.hybridworkcalendar.domain.DayCategory;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
 import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedValue;
@@ -153,10 +155,14 @@ public final class CalendarExportRequest {
                 && !vacation.restEnd().isBefore(getFirstDate())).isPresent();
     }
 
-    /** False for a completely neutral calendar: no hybrid cycle, and no holiday or vacation in the period. */
+    /** False for a completely neutral calendar: no hybrid cycle, and no registered day or vacation in the period. */
     public boolean hasContent() {
-        return getHybridCycle().isPresent() || showsVacation() || overlay.holidays().getHolidays().stream()
-                .anyMatch(holiday -> !holiday.date().isBefore(getFirstDate()) && !holiday.date().isAfter(getLastDate()));
+        return getHybridCycle().isPresent() || showsVacation() || Arrays.stream(DayCategory.values()).anyMatch(this::hasDays);
+    }
+
+    /** Whether a registered day of a category is in the period, on a weekend too. */
+    public boolean hasDays(DayCategory category) {
+        return overlay.holidays().hasDaysBetween(category, getFirstDate(), getLastDate());
     }
 
     private LocalDate getLastDate() {

@@ -1,6 +1,7 @@
 package com.github.lrsegura.hybridworkcalendar.export;
 
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay;
+import com.github.lrsegura.hybridworkcalendar.domain.CompanyDayOff;
 import com.github.lrsegura.hybridworkcalendar.domain.Holiday;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
@@ -26,9 +27,10 @@ import java.util.Set;
  * {@link WorkSchedule#getWorkMode} gives it, if the filter includes that mode. They are computed
  * once, when the request is created, from at most 366 dates.
  *
- * <p>It can include the vacation days and the holidays too (RF-17). Each date has at most one
- * event: an included vacation day or holiday takes the place of the workday on its date, and one
- * that is not included leaves the workday as the schedule has it. Without a hybrid cycle there are
+ * <p>It can include the vacation days, the public holidays (RF-17) and the company days off
+ * (RF-22) too. Each date has at most one event: an included vacation day, holiday or company day
+ * off takes the place of the workday on its date, a date with both of the last two has one event
+ * that names both, and one that is not included leaves the workday as the schedule has it. Without a hybrid cycle there are
  * no workdays to export, whatever categories are asked for (RF-18).
  *
  * <p>An iCalendar date has four digits for its year, so the period and the day after it must fall
@@ -49,7 +51,7 @@ public final class ICalendarExportRequest {
 
     /** What an event of the export is about. */
     public enum EventKind {
-        ON_SITE, REMOTE, VACATION, HOLIDAY
+        ON_SITE, REMOTE, VACATION, HOLIDAY, COMPANY_DAY_OFF, HOLIDAY_AND_COMPANY_DAY_OFF
     }
 
     /**
@@ -57,14 +59,22 @@ public final class ICalendarExportRequest {
      *
      * @param date the date, in the period
      * @param kind what it is about
-     * @param name the name the user gave the holiday; empty without one and for any other event
+     * @param name the name the user gave the holiday or the company day off; empty without one and
+     *             for any other event
+     * @param companyDayName the name of the company day off, if the event is about a holiday too
      */
-    public record Event(LocalDate date, EventKind kind, String name) {
+    public record Event(LocalDate date, EventKind kind, String name, String companyDayName) {
 
         public Event {
             Objects.requireNonNull(date, "Date must not be null.");
             Objects.requireNonNull(kind, "Kind must not be null.");
             Objects.requireNonNull(name, "Name must not be null.");
+            Objects.requireNonNull(companyDayName, "Company day name must not be null.");
+        }
+
+        /** An event about one thing. */
+        public Event(LocalDate date, EventKind kind, String name) {
+            this(date, kind, name, "");
         }
     }
 
@@ -177,8 +187,14 @@ public final class ICalendarExportRequest {
         LocalDate end = period.getEndExclusive();
         for (LocalDate date = period.getFirstDate(); date.isBefore(end); date = date.plusDays(1)) {
             CalendarOverlay.DayStatus status = period.getOverlay().statusOf(date);
-            if (categories.contains(EventCategory.HOLIDAYS) && status.holiday().isPresent()) {
-                selected.add(new Event(date, EventKind.HOLIDAY, status.holiday().map(Holiday::name).orElse("")));
+            Optional<String> holiday = status.holiday().map(Holiday::name)
+                    .filter(name -> categories.contains(EventCategory.HOLIDAYS));
+            Optional<String> companyDay = status.companyDay().map(CompanyDayOff::name)
+                    .filter(name -> categories.contains(EventCategory.COMPANY_DAYS_OFF));
+            if (holiday.isPresent() || companyDay.isPresent()) {
+                selected.add(holiday.isEmpty() ? new Event(date, EventKind.COMPANY_DAY_OFF, companyDay.get())
+                        : companyDay.isEmpty() ? new Event(date, EventKind.HOLIDAY, holiday.get())
+                        : new Event(date, EventKind.HOLIDAY_AND_COMPANY_DAY_OFF, holiday.get(), companyDay.get()));
                 continue;
             }
             if (categories.contains(EventCategory.VACATION)

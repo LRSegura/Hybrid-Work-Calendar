@@ -16,11 +16,13 @@ import java.util.UUID;
 
 /**
  * Creates the iCalendar 2.0 file (RFC 5545) of an {@link ICalendarExportRequest} (RF-15): one
- * calendar with one all-day event per exported workday, vacation day or holiday, in date order.
+ * calendar with one all-day event per exported workday, vacation day, holiday or company day off,
+ * in date order.
  *
  * <p>Each event has a new random identifier, the moment of the export in UTC, its date as the
  * start and the next day as its exclusive end, a summary such as {@code On-site Work}, {@code Remote
- * Work}, {@code Vacation} or {@code Public holiday: }and the name the user gave it, and is transparent, so it does not mark the user busy. The events are independent:
+ * Work}, {@code Vacation}, or {@code Public holiday: } or {@code Company day off: } and the name the
+ * user gave it, and is transparent, so it does not mark the user busy. The events are independent:
  * no recurrence rule, time zone, alarm, attendee, organizer or location. The file is UTF-8 without
  * a byte order mark, with CRLF line breaks.
  *
@@ -98,8 +100,19 @@ public final class ICalendarExporter {
     }
 
     private static String summary(ICalendarExportRequest.Event event, Messages messages) {
-        return event.name().isEmpty() ? messages.text("ics.summary." + event.kind().name())
-                : messages.format("ics.summary.HOLIDAY.named", event.name());
+        return switch (event.kind()) {
+            case ON_SITE, REMOTE, VACATION -> messages.text("ics.summary." + event.kind().name());
+            case HOLIDAY, COMPANY_DAY_OFF -> summary(event.kind(), event.name(), messages);
+            // One event for the date, which tells both reasons.
+            case HOLIDAY_AND_COMPANY_DAY_OFF -> messages.format("ics.summary.both",
+                    summary(ICalendarExportRequest.EventKind.HOLIDAY, event.name(), messages),
+                    summary(ICalendarExportRequest.EventKind.COMPANY_DAY_OFF, event.companyDayName(), messages));
+        };
+    }
+
+    private static String summary(ICalendarExportRequest.EventKind kind, String name, Messages messages) {
+        String key = "ics.summary." + kind.name();
+        return name.isEmpty() ? messages.text(key) : messages.format(key + ".named", name);
     }
 
     private static void requireEvents(ICalendarExportRequest request) {

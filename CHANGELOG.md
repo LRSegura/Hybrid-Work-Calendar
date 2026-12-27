@@ -23,15 +23,24 @@ with its files; see "Releasing a new version" in the README.
 - The mouse wheel, or the same gesture on a touchpad, over the calendar goes to the previous or next
   month, or year in the **Annual** view, as the arrows do. In **Annual** it no longer scrolls: the
   scroll bar moves within the year when the months do not fit.
+- **Company days off**, apart from public holidays: dates on which your company does not work. They spend
+  no vacation days, cannot start a vacation, have a pink square in both calendars and a line in the
+  summary, and can be included in both exports.
+- **Import...** adds public holidays or company days off from a local iCalendar file (`.ics`) or pasted
+  text. You review the dates first, and nothing already registered is replaced. Whole-day events are
+  read, and those that repeat every year; the rest are left out with the reason.
+- Several consecutive days can be added at once with **Through**.
 
 ### Changed
 
 - **Reset** also removes that last hybrid cycle. Its tooltip now says what it removes and what it keeps.
+- **Manage holidays...** is now **Non-working days...**, with a tab for each kind of day. **Apply** saves both.
 - The configuration file has a new version (`schemaVersion=3`), written by **Generate** and **Reset**.
   Files of earlier versions keep working and are not rewritten at startup, but versions 0.1.0 to 0.3.0
   cannot use a file of the new version.
-- Keyboard shortcuts: **Schedule type** is now `Alt+T` instead of `Alt+S` in English, and **Gestionar
-  feriados...** `Alt+F` instead of `Alt+G` in Spanish, so that they do not clash with other controls.
+- Keyboard shortcuts: **Schedule type** is now `Alt+T` instead of `Alt+S` in English, and
+  the button of the holidays, now **Días no laborables...**, is `Alt+L` instead of `Alt+G` in Spanish,
+  so that they do not clash with other controls.
 
 ## [0.3.0] - 2026-12-26
 

@@ -57,10 +57,10 @@ public record VacationSearch(LocalDate first, LocalDate last, int days, Vacation
     }
 
     /**
-     * Returns every possible vacation, the best first. A start on a weekend or holiday is not
+     * Returns every possible vacation, the best first. A start on a non-working day is not
      * moved to another date, and is no candidate.
      *
-     * @param holidays the registered holidays
+     * @param holidays the registered holidays and company days off
      * @param schedule the active schedule, or null
      * @throws IllegalArgumentException if the objective is on-site days and there is no hybrid
      *                                  schedule, without which they distinguish no start

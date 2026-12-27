@@ -21,6 +21,8 @@ final class ScriptedPlannerDialogs implements PlannerDialogs {
     String holidayFailure;
     int holidaysSaved;
     LocalDate proposed;
+    /** Reads calendars for the import dialog, as the planner gave it. */
+    ImportAnalyzer analyzer;
     /** What the user chooses with the search dialog's range and inputs. */
     Function<Search, Optional<VacationRequest>> search = shown -> Optional.empty();
 
@@ -40,7 +42,9 @@ final class ScriptedPlannerDialogs implements PlannerDialogs {
     }
 
     @Override
-    public void manageHolidays(Messages messages, HolidayCalendar holidays, LocalDate proposed, HolidaySaver saver) {
+    public void manageHolidays(Messages messages, HolidayCalendar holidays, LocalDate proposed, HolidaySaver saver,
+            ImportAnalyzer analyzer) {
+        this.analyzer = analyzer;
         asked.add("holidays");
         this.proposed = proposed;
         if (applied != null) {

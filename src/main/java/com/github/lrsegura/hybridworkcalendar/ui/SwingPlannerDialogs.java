@@ -4,18 +4,26 @@ import java.awt.Component;
 import java.awt.Window;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.io.File;
+import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
 import javax.swing.JDialog;
+import javax.swing.JFileChooser;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
+import javax.swing.filechooser.FileNameExtensionFilter;
 
+import com.github.lrsegura.hybridworkcalendar.domain.DayCategory;
 import com.github.lrsegura.hybridworkcalendar.domain.HolidayCalendar;
+import com.github.lrsegura.hybridworkcalendar.domain.RegisteredDay;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationRequest;
 import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
@@ -23,6 +31,8 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 final class SwingPlannerDialogs implements PlannerDialogs {
 
     private final Component parent;
+    /** Folder of the last imported file of this session, or null to start in the platform default. */
+    private File lastImportFolder;
 
     SwingPlannerDialogs(Component parent) {
         this.parent = Objects.requireNonNull(parent, "Parent must not be null.");
@@ -48,10 +58,13 @@ final class SwingPlannerDialogs implements PlannerDialogs {
     }
 
     @Override
-    public void manageHolidays(Messages messages, HolidayCalendar holidays, LocalDate proposed, HolidaySaver saver) {
+    public void manageHolidays(Messages messages, HolidayCalendar holidays, LocalDate proposed, HolidaySaver saver,
+            ImportAnalyzer analyzer) {
         Window owner = SwingUtilities.getWindowAncestor(parent);
         JDialog dialog = new JDialog(owner, messages.text("holidays.title"), JDialog.ModalityType.APPLICATION_MODAL);
-        HolidayManagerPanel panel = new HolidayManagerPanel(messages, holidays, proposed, saver, dialog::dispose);
+        HolidayManagerPanel panel = new HolidayManagerPanel(messages, holidays, proposed, saver,
+                (category, registered, year) -> importDays(dialog, messages, category, registered, year, analyzer),
+                dialog::dispose);
         // While a save is under way the window stays, so that its outcome is seen.
         dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         dialog.addWindowListener(new WindowAdapter() {
@@ -66,6 +79,47 @@ final class SwingPlannerDialogs implements PlannerDialogs {
             }
         });
         show(dialog, panel, owner);
+    }
+
+    /** Shows the import dialog over the manager, which waits for it. */
+    private List<RegisteredDay> importDays(JDialog manager, Messages messages, DayCategory category,
+            HolidayCalendar registered, int year, ImportAnalyzer analyzer) {
+        JDialog dialog = new JDialog(manager, messages.text("import.title"), JDialog.ModalityType.APPLICATION_MODAL);
+        List<RegisteredDay> chosen = new ArrayList<>();
+        ImportPanel panel = new ImportPanel(messages, category, registered, year, analyzer,
+                () -> chooseCalendar(dialog, messages), days -> {
+                    chosen.addAll(days);
+                    dialog.dispose();
+                }, dialog::dispose);
+        dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowOpened(WindowEvent event) {
+                panel.getInitialFocus().requestFocusInWindow();
+            }
+
+            @Override
+            public void windowClosing(WindowEvent event) {
+                // An analysis under way is given up.
+                panel.cancel();
+            }
+        });
+        show(dialog, panel, manager);
+        return List.copyOf(chosen);
+    }
+
+    /** Asks for an iCalendar file to open, or returns null if the user cancels. */
+    private Path chooseCalendar(Component owner, Messages messages) {
+        JFileChooser chooser = lastImportFolder == null ? new JFileChooser() : new JFileChooser(lastImportFolder);
+        chooser.setDialogTitle(messages.text("import.choose.title"));
+        chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
+        chooser.setMultiSelectionEnabled(false);
+        chooser.setFileFilter(new FileNameExtensionFilter(messages.text("export.ics.dialog.filter"), "ics"));
+        if (chooser.showOpenDialog(owner) != JFileChooser.APPROVE_OPTION || chooser.getSelectedFile() == null) {
+            return null;
+        }
+        lastImportFolder = chooser.getSelectedFile().getParentFile();
+        return chooser.getSelectedFile().toPath();
     }
 
     @Override

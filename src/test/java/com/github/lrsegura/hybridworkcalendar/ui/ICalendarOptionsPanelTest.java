@@ -144,7 +144,8 @@ class ICalendarOptionsPanelTest {
             JRadioButton both = panel.getFilterButton(WorkdayFilter.ON_SITE_AND_REMOTE);
             List<AbstractButton> expected = List.of(panel.getPeriodButton(ExportScope.MONTH), panel.getPeriodButton(ExportScope.YEAR),
                     panel.getCategoryButton(EventCategory.WORK_SCHEDULE), panel.getCategoryButton(EventCategory.VACATION),
-                    panel.getCategoryButton(EventCategory.HOLIDAYS), panel.getFilterButton(WorkdayFilter.ON_SITE_ONLY), panel.getFilterButton(WorkdayFilter.REMOTE_ONLY), both,
+                    panel.getCategoryButton(EventCategory.HOLIDAYS), panel.getCategoryButton(EventCategory.COMPANY_DAYS_OFF),
+                    panel.getFilterButton(WorkdayFilter.ON_SITE_ONLY), panel.getFilterButton(WorkdayFilter.REMOTE_ONLY), both,
                     panel.getExportButton(), panel.getCancelButton());
             assertAll(
                     () -> assertEquals(KeyEvent.VK_M, panel.getPeriodButton(ExportScope.MONTH).getMnemonic()),
@@ -156,9 +157,9 @@ class ICalendarOptionsPanelTest {
                     () -> assertEquals(KeyEvent.VK_E, panel.getExportButton().getMnemonic()),
                     () -> assertEquals(expected, buttonsInOrder(panel)),
                     () -> assertTrue(expected.stream().allMatch(AbstractButton::isFocusable)),
-                    // This snapshot has no vacation and no holidays to include.
+                    // This snapshot has no vacation and no registered days to include.
                     () -> assertEquals(List.of(panel.getCategoryButton(EventCategory.VACATION),
-                            panel.getCategoryButton(EventCategory.HOLIDAYS)),
+                            panel.getCategoryButton(EventCategory.HOLIDAYS), panel.getCategoryButton(EventCategory.COMPANY_DAYS_OFF)),
                             expected.stream().filter(button -> !button.isEnabled()).toList()),
                     () -> assertEquals(ICalendarOptionsPanel.PERIOD_HEADING,
                             panel.getPeriodButton(ExportScope.YEAR).getAccessibleContext().getAccessibleDescription()),

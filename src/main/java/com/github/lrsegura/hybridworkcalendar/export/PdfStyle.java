@@ -22,9 +22,10 @@ final class PdfStyle {
     static final Rgb REMOTE = new Rgb(0xDDF2E4);
     static final Rgb ON_SITE = new Rgb(0xFFE7C2);
     static final Rgb NON_WORKING = new Rgb(0xEDF0F3);
-    /** The marks of vacation days and days off, and of holidays (RF-17), as in the Light theme. */
+    /** The marks of vacation days and days off, holidays (RF-17) and company days off (RF-22), as in the Light theme. */
     static final Rgb VACATION = new Rgb(0x7C3AED);
     static final Rgb HOLIDAY = new Rgb(0x0F766E);
+    static final Rgb COMPANY_DAY = new Rgb(0xBE185D);
     static final Rgb CELL_BORDER = new Rgb(0xC9D1DB);
     static final Rgb BLANK = new Rgb(0xFFFFFF);
     static final float BORDER_WIDTH = 0.6f;
@@ -34,6 +35,7 @@ final class PdfStyle {
     static final float LEGEND_SIZE = 9.5f;
     static final float LEGEND_SWATCH_WIDTH = 16;
     static final float LEGEND_SWATCH_HEIGHT = 11;
+    static final float LEGEND_ROW_GAP = 5;
 
     // Monthly document.
     static final float MONTH_TITLE_SIZE = 22;

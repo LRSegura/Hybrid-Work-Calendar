@@ -21,8 +21,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import com.github.lrsegura.hybridworkcalendar.domain.CompanyDayOff;
+import com.github.lrsegura.hybridworkcalendar.domain.DayCategory;
 import com.github.lrsegura.hybridworkcalendar.domain.Holiday;
 import com.github.lrsegura.hybridworkcalendar.domain.HolidayCalendar;
+import com.github.lrsegura.hybridworkcalendar.domain.RegisteredDay;
 import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
 import com.github.lrsegura.hybridworkcalendar.i18n.Localizable;
 import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
@@ -40,6 +43,9 @@ class HolidayManagerPanelTest {
     private Runnable succeed;
     private Consumer<Localizable> fail;
     private int closed;
+    private final List<String> importAsked = new ArrayList<>();
+    /** What the user chooses in the import dialog. */
+    private List<RegisteredDay> imported = List.of();
 
     private HolidayManagerPanel create(HolidayCalendar holidays, ApplicationLanguage language) {
         return onEdt(() -> new HolidayManagerPanel(Messages.of(language), holidays, LocalDate.of(2027, 5, 3),
@@ -47,6 +53,10 @@ class HolidayManagerPanelTest {
                     saved.add(edited);
                     succeed = onSaved;
                     fail = onFailed;
+                }, (category, registered, year) -> {
+                    importAsked.add(category + " " + registered.getHolidays().size() + "+"
+                            + registered.getCompanyDays().size() + " " + year);
+                    return imported;
                 }, () -> closed++));
     }
 
@@ -141,7 +151,7 @@ class HolidayManagerPanelTest {
             fail.accept(LocalizedMessage.of("export.closing"));
             assertAll(
                     () -> assertEquals(0, closed),
-                    () -> assertTrue(panel.getMessageText().startsWith("Could not save the holidays (the application is closing)")),
+                    () -> assertTrue(panel.getMessageText().startsWith("Could not save the non-working days (the application is closing)")),
                     () -> assertEquals(HolidayCalendar.of(List.of(SECOND)), panel.getEditedHolidays()),
                     () -> assertTrue(panel.getApplyButton().isEnabled()));
             panel.getApplyButton().doClick(0);
@@ -177,6 +187,144 @@ class HolidayManagerPanelTest {
                     () -> assertEquals("<html><b>Año</b>", cell.getText()),
                     () -> assertEquals(null, cell.getClientProperty(javax.swing.plaf.basic.BasicHTML.propertyKey), "not rendered"),
                     () -> assertEquals("Aplicar", panel.getApplyButton().getText()));
+        });
+    }
+
+    private static void showCompanyDays(HolidayManagerPanel panel) {
+        panel.getTabbedPane().setSelectedIndex(DayCategory.COMPANY_DAY_OFF.ordinal());
+    }
+
+    private static void enterRange(HolidayManagerPanel panel, String first, String last, Month month, String name) {
+        enter(panel, first, month, "2027", name);
+        if (!panel.getRangeCheckBox().isSelected()) {
+            panel.getRangeCheckBox().doClick(0);
+        }
+        panel.getLastDateField().getDayField().setText(last);
+        panel.getLastDateField().getMonthComboBox().setSelectedItem(month);
+        panel.getLastDateField().getYearField().setText("2027");
+    }
+
+    @Test
+    @DisplayName("RF-22: each tab edits its own category, a date may be in both, and one Apply saves both")
+    void bothCategories() {
+        HolidayManagerPanel panel = create(BOTH);
+        onEdt(() -> {
+            panel.getTable().setRowSelectionInterval(0, 0);
+            showCompanyDays(panel);
+            assertAll(
+                    () -> assertEquals("No company days off are registered. Enter a date and press Add.", panel.getMessageText()),
+                    () -> assertEquals("Reason (optional)", panel.getTable().getColumnName(1)),
+                    () -> assertFalse(panel.getRemoveButton().isEnabled(), "the selected holiday is on the other tab"));
+            enter(panel, "20", Month.JANUARY, "2027", "Bridge");
+            panel.getAddButton().doClick(0);
+            enter(panel, "22", Month.JANUARY, "2027", "Closing");
+            panel.getUpdateButton().doClick(0);
+            enter(panel, "20", Month.JANUARY, "2027", "Again");
+            panel.getAddButton().doClick(0);
+            panel.getTabbedPane().setSelectedIndex(0);
+            assertAll(
+                    () -> assertEquals(2, panel.getTable().getRowCount()),
+                    () -> assertEquals("First sample", panel.getNameField().getText(), "the fields are about the tab shown"));
+            panel.getRemoveButton().doClick(0);
+            panel.getApplyButton().doClick(0);
+            assertEquals(List.of(HolidayCalendar.of(List.of(SECOND, new CompanyDayOff(LocalDate.of(2027, 1, 20), "Again"),
+                    new CompanyDayOff(LocalDate.of(2027, 1, 22), "Closing")))), saved);
+        });
+    }
+
+    @Test
+    @DisplayName("RF-22: a range adds every date, tells the registered ones first and never replaces them")
+    void range() {
+        HolidayManagerPanel panel = create(HolidayCalendar.of(List.of(new CompanyDayOff(LocalDate.of(2027, 12, 24), "Kept"))));
+        onEdt(() -> {
+            showCompanyDays(panel);
+            assertFalse(panel.getLastDateField().getDayField().isEnabled(), "one date unless asked");
+            enterRange(panel, "23", "27", Month.DECEMBER, "Closing");
+            assertFalse(panel.getUpdateButton().isEnabled());
+            panel.getAddButton().doClick(0);
+            assertAll(
+                    () -> assertEquals("Of the 5 dates, 1 are already registered and will stay as they are: Fri, Dec 24, 2027. "
+                            + "Press Add again to add the others.", panel.getMessageText()),
+                    () -> assertEquals(1, panel.getTable().getRowCount()));
+            // Other input is told about again.
+            panel.getLastDateField().getDayField().setText("26");
+            panel.getAddButton().doClick(0);
+            assertEquals(1, panel.getTable().getRowCount());
+            panel.getAddButton().doClick(0);
+            assertAll(
+                    () -> assertEquals(4, panel.getTable().getRowCount()),
+                    () -> assertEquals("Kept", panel.getEditedHolidays().findCompanyDay(LocalDate.of(2027, 12, 24)).orElseThrow().name()),
+                    () -> assertEquals("Closing", panel.getEditedHolidays().findCompanyDay(LocalDate.of(2027, 12, 26)).orElseThrow().name()),
+                    () -> assertTrue(panel.getEditedHolidays().getHolidays().isEmpty()));
+            enterRange(panel, "23", "26", Month.DECEMBER, "x");
+            panel.getAddButton().doClick(0);
+            assertEquals("Every date of the range is already registered.", panel.getMessageText());
+        });
+    }
+
+    @Test
+    @DisplayName("RF-22: a reversed range, one of more than 366 days and a last date that does not exist are refused")
+    void refusedRanges() {
+        HolidayManagerPanel panel = create(HolidayCalendar.empty());
+        onEdt(() -> {
+            enterRange(panel, "10", "9", Month.MARCH, "");
+            panel.getAddButton().doClick(0);
+            assertEquals("The last date is before the first one.", panel.getMessageText());
+            panel.getLastDateField().getYearField().setText("2028");
+            panel.getLastDateField().getDayField().setText("10");
+            panel.getAddButton().doClick(0);
+            assertEquals("A range can have at most 366 days.", panel.getMessageText());
+            panel.getLastDateField().getDayField().setText("32");
+            panel.getAddButton().doClick(0);
+            assertEquals("Enter a date that exists, in the years 0001 to 9999.", panel.getMessageText());
+            assertTrue(panel.getEditedHolidays().isEmpty());
+            panel.getLastDateField().getDayField().setText("9");
+            panel.getAddButton().doClick(0);
+            assertEquals(366, panel.getTable().getRowCount());
+        });
+    }
+
+    @Test
+    @DisplayName("RF-21: an import proposes the year of the calendar, whatever day is selected or typed, in both categories")
+    void importYear() {
+        LocalDate other = LocalDate.of(2028, 6, 1);
+        HolidayManagerPanel panel = create(HolidayCalendar.of(List.of(new Holiday(other, "a"), new CompanyDayOff(other, "b"))));
+        onEdt(() -> {
+            panel.getTable().setRowSelectionInterval(0, 0);
+            assertEquals("2028", panel.getDateField().getYearField().getText());
+            panel.getImportButton().doClick(0);
+            enter(panel, "1", Month.MAY, "2031", "");
+            panel.getImportButton().doClick(0);
+            enter(panel, "", Month.MAY, "", "");
+            panel.getImportButton().doClick(0);
+            showCompanyDays(panel);
+            panel.getTable().setRowSelectionInterval(0, 0);
+            panel.getImportButton().doClick(0);
+        });
+        assertEquals(List.of("PUBLIC_HOLIDAY 1+1 2027", "PUBLIC_HOLIDAY 1+1 2027", "PUBLIC_HOLIDAY 1+1 2027",
+                "COMPANY_DAY_OFF 1+1 2027"), importAsked);
+    }
+
+    @Test
+    @DisplayName("RF-21: imported days join the draft of their category, never replace a day, and are saved only by Apply")
+    void imports() {
+        HolidayManagerPanel panel = create(BOTH);
+        onEdt(() -> {
+            panel.getImportButton().doClick(0);
+            assertAll(
+                    () -> assertEquals(BOTH, panel.getEditedHolidays(), "nothing chosen"),
+                    () -> assertFalse(panel.getApplyButton().isEnabled()));
+            showCompanyDays(panel);
+            imported = List.of(new Holiday(FIRST.date(), "Other"), new Holiday(LocalDate.of(2027, 5, 1), "New"));
+            panel.getImportButton().doClick(0);
+            assertAll(
+                    () -> assertEquals(List.of("PUBLIC_HOLIDAY 2+0 2027", "COMPANY_DAY_OFF 2+0 2027"), importAsked),
+                    () -> assertEquals(0, panel.getTabbedPane().getSelectedIndex(), "the category chosen in the import"),
+                    () -> assertEquals(List.of(FIRST, SECOND, new Holiday(LocalDate.of(2027, 5, 1), "New")),
+                            panel.getEditedHolidays().getHolidays()),
+                    () -> assertEquals(List.of(), saved));
+            panel.getCancelButton().doClick(0);
+            assertEquals(List.of(), saved);
         });
     }
 }
