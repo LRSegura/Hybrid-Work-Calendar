@@ -30,9 +30,15 @@ with its files; see "Releasing a new version" in the README.
   text. You review the dates first, and nothing already registered is replaced. Whole-day events are
   read, and those that repeat every year; the rest are left out with the reason.
 - Several consecutive days can be added at once with **Through**.
+- After exporting to PDF or iCalendar, a small window shows where the file was saved, with **Open file**
+  and **Show in folder**. Nothing is opened unless you ask for it. Where the system cannot show a file in
+  its folder, the folder is opened.
 
 ### Changed
 
+- Exports suggest a file name that tells where they started: `work-calendar-2027-01.pdf` from **Work
+  Schedule** and `vacation-calendar-2027-01.pdf` from **Vacation Planner**, or `calendario-laboral-` and
+  `calendario-vacaciones-` in Spanish, instead of `hybrid-work-calendar-`. You can still type any name.
 - **Reset** also removes that last hybrid cycle. Its tooltip now says what it removes and what it keeps.
 - **Manage holidays...** is now **Non-working days...**, with a tab for each kind of day. **Apply** saves both.
 - The configuration file has a new version (`schemaVersion=3`), written by **Generate** and **Reset**.

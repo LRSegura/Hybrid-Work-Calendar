@@ -1295,7 +1295,8 @@ class VacationPlannerTest {
             assertTrue(failure.startsWith("Could not save the vacation plan ("), failure);
             show(PlanningMode.WORK_SCHEDULE);
             assertEquals(failure, status());
-            onEdt(() -> panel.showExportSucceeded(LocalizedMessage.of("status.languageSaved")));
+            onEdt(() -> panel.showExportSucceeded(new ExportCompletion(
+                    configFile(), Optional.empty(), LocalizedMessage.of("status.languageSaved"))));
             show(PlanningMode.VACATION_PLANNER);
             show(PlanningMode.WORK_SCHEDULE);
             assertEquals("Your language preference was saved.", status());

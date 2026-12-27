@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javax.swing.AbstractAction;
@@ -48,7 +49,7 @@ final class PdfExportAction extends AbstractAction {
     private final Dialogs dialogs;
     private final Exporter exporter;
     private final Executor executor;
-    private final Consumer<LocalizedMessage> onSuccess;
+    private final Consumer<ExportCompletion> onSuccess;
     private final Consumer<LocalizedMessage> onFailure;
 
     /** Held from the moment the action runs until its dialog is closed or its document written. */
@@ -78,7 +79,7 @@ final class PdfExportAction extends AbstractAction {
      * @see #PdfExportAction(Supplier, Dialogs, Exporter, Executor, ExportGuard, Consumer, Consumer)
      */
     PdfExportAction(Supplier<Optional<CalendarExportRequest>> requests, Dialogs dialogs, Exporter exporter,
-            Executor executor, Consumer<LocalizedMessage> onSuccess, Consumer<LocalizedMessage> onFailure) {
+            Executor executor, Consumer<ExportCompletion> onSuccess, Consumer<LocalizedMessage> onFailure) {
         this(requests, dialogs, exporter, executor, new ExportGuard(), onSuccess, onFailure);
     }
 
@@ -89,13 +90,13 @@ final class PdfExportAction extends AbstractAction {
      *                  for a completely neutral calendar
      * @param executor  runs file operations one at a time, off the Event Dispatch Thread
      * @param guard     the export under way, shared with the other export actions
-     * @param onSuccess receives a message that tells which document was saved where, and, if
-     *                  its temporary file could not be removed, which file the user can delete;
-     *                  it is shown in the language of the window when it arrives
+     * @param onSuccess receives, once and only after the document is published, where it was saved
+     *                  and the message that tells it; it is shown in the language of the window
+     *                  when it arrives. The next export can start already.
      * @param onFailure receives a message that tells why no document was saved
      */
     PdfExportAction(Supplier<Optional<CalendarExportRequest>> requests, Dialogs dialogs, Exporter exporter,
-            Executor executor, ExportGuard guard, Consumer<LocalizedMessage> onSuccess,
+            Executor executor, ExportGuard guard, Consumer<ExportCompletion> onSuccess,
             Consumer<LocalizedMessage> onFailure) {
         super(NAME_TEXT);
         this.requests = Objects.requireNonNull(requests, "Request source must not be null.");
@@ -159,8 +160,7 @@ final class PdfExportAction extends AbstractAction {
                     Path.of(request.getDefaultFileName()), ExportFiles::withPdfExtension, "export.pdf.document",
                     request.getMessages());
             if (destination != null) {
-                queue(request, destination);
-                queued = true;
+                queued = queue(request, destination);
             }
         } finally {
             if (!queued) {
@@ -169,19 +169,23 @@ final class PdfExportAction extends AbstractAction {
         }
     }
 
-    private void queue(CalendarExportRequest request, ExportDestinations.Destination destination) {
-        SwingWorker<ExportFiles.Publication, Void> worker = new SwingWorker<>() {
+    /** Queues the export; false, after reporting it, if the executor no longer accepts work. */
+    private boolean queue(CalendarExportRequest request, ExportDestinations.Destination destination) {
+        SwingWorker<ExportCompletion, Void> worker = new SwingWorker<>() {
             @Override
-            protected ExportFiles.Publication doInBackground() throws IOException {
-                return exporter.export(request, destination.file(), destination.replaceExisting());
+            protected ExportCompletion doInBackground() throws IOException {
+                // The document is saved whatever happened to its temporary file, so the export is a
+                // success; a temporary file left behind is mentioned so that the user can delete it.
+                return ExportCompletion.of(exporter.export(request, destination.file(), destination.replaceExisting()),
+                        file -> LocalizedMessage.of("export.pdf.success", request.getPeriodName(), file));
             }
 
             @Override
             protected void done() {
                 guard.release();
-                ExportFiles.Publication publication;
+                ExportCompletion completion;
                 try {
-                    publication = get();
+                    completion = get();
                 } catch (InterruptedException exception) {
                     Thread.currentThread().interrupt();
                     return;
@@ -189,20 +193,18 @@ final class PdfExportAction extends AbstractAction {
                     onFailure.accept(failureMessage(request, exception.getCause()));
                     return;
                 }
-                onSuccess.accept(successMessage(request, destination.file(), publication));
+                onSuccess.accept(completion);
             }
         };
-        executor.execute(worker);
-    }
-
-    /**
-     * The document is saved whatever happened to its temporary file, so the export is reported as
-     * a success; a temporary file left behind is mentioned so that the user can delete it.
-     */
-    private static LocalizedMessage successMessage(CalendarExportRequest request, Path file,
-            ExportFiles.Publication publication) {
-        return ExportDestinations.withCleanupNote(
-                LocalizedMessage.of("export.pdf.success", request.getPeriodName(), file), publication);
+        try {
+            executor.execute(worker);
+        } catch (RejectedExecutionException closing) {
+            // Only once the window is closing: nothing was written.
+            onFailure.accept(LocalizedMessage.of("export.pdf.failure", request.getPeriodName(),
+                    LocalizedMessage.of("export.closing")));
+            return false;
+        }
+        return true;
     }
 
     private static LocalizedMessage failureMessage(CalendarExportRequest request, Throwable cause) {

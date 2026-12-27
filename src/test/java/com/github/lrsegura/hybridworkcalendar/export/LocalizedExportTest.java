@@ -228,14 +228,17 @@ class LocalizedExportTest {
         }
 
         @Test
-        @DisplayName("The file name and the dates do not depend on the language")
-        void languageIndependentFileNames() {
+        @DisplayName("The suggested file name is in the language of the export; its period and the schedule do not depend on it")
+        void fileNames() {
             for (CalendarExportRequest request : List.of(CalendarExportRequest.forMonth(YearMonth.of(2027, 1), WEEKLY_3X1),
                     CalendarExportRequest.forYear(Year.of(2027), WEEKLY_3X1))) {
                 CalendarExportRequest inSpanish = spanish(request);
                 assertAll(
-                        () -> assertEquals(request.getDefaultFileName(), inSpanish.getDefaultFileName()),
-                        () -> assertEquals(request.getDefaultFileName(ICalendarExportRequest.EXTENSION),
+                        () -> assertTrue(request.getDefaultFileName().startsWith("work-calendar-2027")),
+                        () -> assertEquals(request.getDefaultFileName().replace("work-calendar-", "calendario-laboral-"),
+                                inSpanish.getDefaultFileName()),
+                        () -> assertEquals(request.getDefaultFileName(ICalendarExportRequest.EXTENSION)
+                                .replace("work-calendar-", "calendario-laboral-"),
                                 inSpanish.getDefaultFileName(ICalendarExportRequest.EXTENSION)),
                         () -> assertEquals(request.getSchedule(), inSpanish.getSchedule()),
                         () -> assertNotEquals(request, inSpanish, "the language is part of the request"));

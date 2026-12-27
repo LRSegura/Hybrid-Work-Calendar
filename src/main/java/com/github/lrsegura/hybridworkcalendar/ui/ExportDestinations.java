@@ -15,6 +15,7 @@ import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.function.UnaryOperator;
 
 /**
@@ -88,11 +89,13 @@ final class ExportDestinations {
      * second sentence so that the user can delete it.
      */
     static LocalizedMessage withCleanupNote(LocalizedMessage success, ExportFiles.Publication publication) {
-        if (publication.cleanupFailure().isEmpty()) {
-            return success;
-        }
-        ExportFiles.CleanupFailure leftover = publication.cleanupFailure().get();
-        return LocalizedMessage.of("status.twoSentences", success, LocalizedMessage.of("export.cleanupNote",
+        return cleanupNote(publication).map(note -> LocalizedMessage.of("status.twoSentences", success, note))
+                .orElse(success);
+    }
+
+    /** Which temporary file was left behind and why, or empty if it was removed. */
+    static Optional<LocalizedMessage> cleanupNote(ExportFiles.Publication publication) {
+        return publication.cleanupFailure().map(leftover -> LocalizedMessage.of("export.cleanupNote",
                 leftover.temporaryFile(), cleanupReason(leftover.cause())));
     }
 

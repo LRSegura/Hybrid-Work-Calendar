@@ -81,7 +81,7 @@ class PdfExportActionTest {
             ExportFiles.CleanupFailure cleanupFailure = nextCleanupFailure;
             nextCleanupFailure = null;
             return new ExportFiles.Publication(file, Optional.ofNullable(cleanupFailure));
-        }, executor, message -> successes.add(english(message)), message -> failures.add(english(message))));
+        }, executor, completion -> successes.add(english(completion.status())), message -> failures.add(english(message))));
     }
 
     @Test
@@ -119,7 +119,7 @@ class PdfExportActionTest {
         dialogs.cancel();
         onEdt(action::start);
         assertAll(
-                () -> assertEquals(List.of(Path.of("hybrid-work-calendar-2027-01.pdf")), dialogs.suggestions()),
+                () -> assertEquals(List.of(Path.of("work-calendar-2027-01.pdf")), dialogs.suggestions()),
                 () -> assertEquals(0, executor.pendingCount()),
                 () -> assertEquals(List.of(), successes),
                 () -> assertEquals(List.of(), failures),
@@ -211,7 +211,7 @@ class PdfExportActionTest {
                 () -> assertEquals(1, dialogs.problems().size()),
                 () -> assertTrue(dialogs.problems().getFirst().contains("\"notes.txt\" is not a PDF file name"),
                         dialogs.problems().getFirst()),
-                () -> assertEquals(List.of(Path.of("hybrid-work-calendar-2027-01.pdf"), folder.resolve("notes.txt")),
+                () -> assertEquals(List.of(Path.of("work-calendar-2027-01.pdf"), folder.resolve("notes.txt")),
                         dialogs.suggestions()));
         executor.runNext();
         waitOnEdtUntil(() -> !action.isBusy(), "the export finishes");
@@ -318,7 +318,7 @@ class PdfExportActionTest {
     void unexpectedError() {
         PdfExportAction action = onEdt(() -> new PdfExportAction(current::get, dialogs, (request, file, replace) -> {
             throw new IllegalStateException("layout bug");
-        }, executor, message -> successes.add(english(message)), message -> failures.add(english(message))));
+        }, executor, completion -> successes.add(english(completion.status())), message -> failures.add(english(message))));
         dialogs.choose(folder.resolve("january.pdf"));
         onEdt(action::start);
         executor.runNext();
@@ -340,7 +340,7 @@ class PdfExportActionTest {
                         onEventThread.add(SwingUtilities.isEventDispatchThread());
                         return new ExportFiles.Publication(file, Optional.empty());
                     },
-                    realExecutor, message -> successes.add(english(message)), message -> failures.add(english(message))));
+                    realExecutor, completion -> successes.add(english(completion.status())), message -> failures.add(english(message))));
             dialogs.choose(folder.resolve("january.pdf"));
             onEdt(action::start);
             waitOnEdtUntil(() -> !action.isBusy(), "the export finishes");

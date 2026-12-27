@@ -1,6 +1,6 @@
 # Hybrid Work Calendar — Functional and Technical Specification
 
-- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). The vacation planner (RF-17, section 11.25) is included in version 0.3.0, published on 2026-12-26 (tag `v0.3.0`, section 11.26). The source now uses the development version `0.4.0-SNAPSHOT` (section 11.27), whose first two stages add work that is not hybrid, 100% on-site or 100% remote (RF-18, section 11.28), and the selection of the reference week in the annual view (RF-19, section 11.29), whose third stage adds navigation with the mouse wheel (RF-20, section 11.30), and whose fourth stage adds the import of days from iCalendar (RF-21) and company days off (RF-22, both in section 11.31), not yet released.
+- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). The vacation planner (RF-17, section 11.25) is included in version 0.3.0, published on 2026-12-26 (tag `v0.3.0`, section 11.26). The source now uses the development version `0.4.0-SNAPSHOT` (section 11.27), whose first two stages add work that is not hybrid, 100% on-site or 100% remote (RF-18, section 11.28), and the selection of the reference week in the annual view (RF-19, section 11.29), whose third stage adds navigation with the mouse wheel (RF-20, section 11.30), whose fourth stage adds the import of days from iCalendar (RF-21) and company days off (RF-22, both in section 11.31), and whose fifth stage adds suggested names and a confirmation for exports (RF-23, section 11.32), not yet released.
 - **Application type:** desktop, Java Swing.
 - **Objective:** visualize a hybrid work calendar based on a configurable cycle of on-site and remote weeks, or on one on-site day every four weeks (RF-11), and plan a vacation, also for work that is not hybrid (RF-18).
 - **Persistence:** local properties file; no database.
@@ -37,6 +37,7 @@ After the 0.3.0 release, the user requested support for people who do not work a
 - As of RF-19, select the reference week in the annual view as well as in the monthly one.
 - As of RF-20, go to the previous or next period with the mouse wheel over the calendar.
 - As of RF-21, add days to the planner from a local iCalendar file or pasted text, after reviewing them.
+- As of RF-23, open a file just exported, or its folder, from a confirmation.
 - As of RF-22, register company days off, which are not working days either, apart from public holidays.
 - Restore the last applied cycle when the application restarts (and, as of RF-10, the last saved theme).
 - Calculate the work mode for any date before or after the reference.
@@ -315,7 +316,7 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 
 **Save dialog and file names.**
 
-- A standard save dialog titled `Export calendar to PDF`, with a `PDF documents (*.pdf)` filter, suggests `hybrid-work-calendar-2027-01.pdf` for a month and `hybrid-work-calendar-2027.pdf` for a year (zero-padded month, independent of the locale).
+- A standard save dialog titled `Export calendar to PDF`, with a `PDF documents (*.pdf)` filter, suggests `work-calendar-2027-01.pdf` for a month and `work-calendar-2027.pdf` for a year (zero-padded month, independent of the locale), or the name of RF-23 for the vacation planner and for Spanish.
 - Cancelling it does nothing. A name without an extension receives `.pdf`; `.pdf` in any letter case is kept; another extension (`notes.txt`) is refused with an explanation and the dialog opens again, rather than writing a PDF under a misleading name.
 - An existing file is replaced only after an explicit `Replace` confirmation (`Cancel` is the default); refusing reopens the dialog. A missing folder or a folder chosen as the file is explained and the dialog opens again; folders are never created.
 
@@ -450,7 +451,7 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 
 **Save dialog and file safety.**
 
-- A standard save dialog titled `Export calendar to iCalendar`, with an `iCalendar files (*.ics)` filter, suggests `hybrid-work-calendar-2027-01.ics` for a month and `hybrid-work-calendar-2027.ics` for a year, from the chosen period only (not the filter, theme, or current date). The PDF rules apply with `.ics`: a name without extension receives `.ics`; `.ics` in any case is kept; another extension (`.pdf`, `.txt`) is refused with an explanation; a missing folder or a folder chosen as the file is explained; an existing file is replaced only after an explicit `Replace` (`Cancel` is the default); each of these reopens the save dialog, not the options. Cancelling the save dialog ends the export without writing anything.
+- A standard save dialog titled `Export calendar to iCalendar`, with an `iCalendar files (*.ics)` filter, suggests `work-calendar-2027-01.ics` for a month and `work-calendar-2027.ics` for a year, or the name of RF-23 for the vacation planner and for Spanish, from the chosen period and where the export started (not the filter, what is included, theme, or current date). The PDF rules apply with `.ics`: a name without extension receives `.ics`; `.ics` in any case is kept; another extension (`.pdf`, `.txt`) is refused with an explanation; a missing folder or a folder chosen as the file is explained; an existing file is replaced only after an explicit `Replace` (`Cancel` is the default); each of these reopens the save dialog, not the options. Cancelling the save dialog ends the export without writing anything.
 - The file is written by `ExportFiles` exactly as RF-13 describes: completely to a private temporary file in the destination folder, then published by a hard link (new file; refused on file systems without hard links, without fallback) or an atomic move (confirmed replacement); a failure leaves an existing file intact and no temporary file; a temporary file left after publication is reported with the success; on POSIX the file is owner-only and a private file stays private.
 
 **Execution and messages.**
@@ -469,7 +470,7 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 | Spanish | `SPANISH` | `es` | `Español` |
 
 - Spanish is neutral, for Latin American users; there is no country variant, third language, or system-language option. English is the default even on a Spanish or other operating system: the language is never detected from the host, and the host's default locale never selects the application's texts or a standard dialog's.
-- Application branding (`Hybrid Work Calendar`), technical names (Java, FlatLaf, PDFBox, iCalendar, GitHub), versions, addresses, the author, the copyright line, `MIT License`, enum values, saved values, and file names are never translated.
+- Application branding (`Hybrid Work Calendar`), technical names (Java, FlatLaf, PDFBox, iCalendar, GitHub), versions, addresses, the author, the copyright line, `MIT License`, enum values, and saved values are never translated. The suggested names of exported files are (RF-23).
 
 **Menu.**
 
@@ -488,7 +489,7 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 **Texts and formats.**
 
 - All texts are in two UTF-8 resource bundles with identical keys, `messages.properties` (English, the base) and `messages_es.properties`, loaded without falling back to the host's locale; a missing key is a test failure, never a partially English Spanish window. Messages are formatted with `MessageFormat` in the chosen locale.
-- Month and weekday names are in the bundles, not taken from the JDK's locale data: `January 2027` / `Enero de 2027`, `Sun`–`Sat` / `Dom`–`Sáb`, `Su`–`Sa` / `Do`–`Sá`; a month after a preposition is lowercase in Spanish (`Se exportó enero de 2027 a ...`). Weeks still start on Sunday in both languages. Saved values, the ISO reference date, technical timestamps, and file names are formatted independently of the language.
+- Month and weekday names are in the bundles, not taken from the JDK's locale data: `January 2027` / `Enero de 2027`, `Sun`–`Sat` / `Dom`–`Sáb`, `Su`–`Sa` / `Do`–`Sá`; a month after a preposition is lowercase in Spanish (`Se exportó enero de 2027 a ...`). Weeks still start on Sunday in both languages. Saved values, the ISO reference date, technical timestamps, and the dates in file names are formatted independently of the language.
 - Expected failures carry a reason that is rendered in the language shown (for example `permiso denegado`); an operating system's own message, a path, or a library's detail is shown as it is. Technical logs and exception messages stay in English.
 
 **Exports.**
@@ -496,7 +497,7 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 - The language shown is captured with the rest of the export's snapshot on the EDT, before the first dialog (RF-13, RF-15): the export's dialogs and its document use that language, whatever language is shown when the file is written. The outcome on the status line is rendered in the language shown when it is displayed, and again after a later switch.
 - PDF: title (also the document's metadata title), month and weekday names, schedule and reference lines, labels, and legend in the captured language; annual marks `R`/`O` in English and `R` (`Remoto`) / `P` (`Presencial`) in Spanish, chosen by work mode. Standard Helvetica and Helvetica-Bold (WinAnsi) hold every Spanish character used; layout, margins, palette, and the one A4 landscape page are unchanged, and no font is scanned or embedded.
 - iCalendar: only `SUMMARY` is translated, `On-site Work` / `Trabajo presencial` and `Remote Work` / `Trabajo remoto`; `PRODID:-//Hybrid Work Calendar//EN` and every other property, rule, and byte format of RF-15 are unchanged. Exporting again in another language does not change events imported before, and may duplicate them.
-- Default file names do not depend on the language.
+- The suggested file names are in the captured language (RF-23); their dates are the same digits in every language.
 
 **About.** The dialog opened after a switch is in the new language: its labels, section states, messages, and the copied system information (`Versión de la aplicación: ...`, `Desconocido` for an unknown version), with the same fields in the same order and no personal data.
 
@@ -745,6 +746,47 @@ Worked examples, with illustrative dates, from Monday 2027-12-20:
 - iCalendar: `Include` adds `Company days off`, available when the chosen period has any, and selected at first when the public holidays are. An included one replaces the workday of its date, with the summary `Company day off`, or `Company day off: <name>`. With both categories included, a date in both is one event, such as `Public holiday: <name> / Company day off: <name>`. The work schedule alone is the file of RF-15.
 
 **Persistence.** `companyDayOff.<ISO date>=<name or empty>`, with the rules of `holiday.` entries: optional, without a new schema version or a rewrite at startup, validated one by one, and with invalid ones reported, not used, and kept. `Generate`, `Reset`, and every other save keep them. An earlier version ignores them and would count those dates as working days, so going back is not supported.
+
+### RF-23. Suggested names and confirmation of an export
+
+Requirement added after RF-22 at the user's explicit request, for version 0.4.0. It supersedes the names of RF-13 and RF-15, which began with `hybrid-work-calendar-`, the rule of RF-16 that they do not depend on the language, and the exclusion of opening the file in 11.19. What is exported, when an export is available, the format of the files, and their safe publication do not change.
+
+**Suggested names.** The name tells the planning mode the export started in, in the language shown then, and the period:
+
+| Started in | Language | Month | Year |
+| --- | --- | --- | --- |
+| Work Schedule | English | `work-calendar-2027-01` | `work-calendar-2027` |
+| Vacation Planner | English | `vacation-calendar-2027-01` | `vacation-calendar-2027` |
+| Work Schedule | Spanish | `calendario-laboral-2027-01` | `calendario-laboral-2027` |
+| Vacation Planner | Spanish | `calendario-vacaciones-2027-01` | `calendario-vacaciones-2027` |
+
+- PDF adds `.pdf` and iCalendar `.ics`. The digits are ASCII, with four for the year and two for the month, whatever the locale of the computer.
+- The mode and the language are captured with the rest of the export, before its first dialog. The mode is not deduced from what is exported: from Work Schedule, an export with the saved vacation is a work calendar, and from the planner one with holidays only is a vacation calendar. It is neither the view (Monthly or Annual) nor the schedule type.
+- In the iCalendar options, the period changes the date of the name, and what is included changes nothing. The save dialog suggests the name the options show.
+- It is only a suggestion: any name and folder can be chosen, with the rules of RF-13 for the extension and for existing files. No file is renamed, and earlier ones are not touched.
+
+**Confirmation.** Once the file is published, the status line tells it as before, and an application-modal dialog of the main window, the same for both formats, titled `Export completed` (Spanish `Exportación completada`), shows:
+
+- `Calendar exported successfully.`, `Saved to:`, and the absolute path of the published file as plain text that can be selected and copied. A long text wraps, up to four lines, and then scrolls, so no path makes the dialog outgrow the screen.
+- On a small screen, or with a large scale, the dialog takes the room there is inside its title bar and borders. The texts scroll together, and the buttons, outside what scrolls, take the rows they need, so they are always whole. The outcome of a request is scrolled into view. With enough room there is one row of buttons and no scroll bar.
+- The note about a temporary file that could not be removed, if any.
+- `Open file` (`O`), `Show in folder` (`S`), and `Close` (`C`); in Spanish, `Abrir archivo` (`A`), `Mostrar en carpeta` (`M`), and `Cerrar` (`C`).
+
+`Close` is the default button and has the focus at first, so Enter alone opens nothing; Enter on another button presses that one. Escape and the window's own button close it. It is in the language shown when it opens. Nothing is opened or imported by itself.
+
+There is no confirmation after a cancellation, a refused replacement, a choice without events, or a failure, nor once the window is closed, when an accepted export is still written. If another dialog is open, such as About, the confirmation waits until it closes. Confirmations are shown one at a time. While one is open no export is in progress.
+
+**Opening.** The desktop is asked through `java.awt.Desktop`, only when a button is pressed, on a short-lived thread apart from the file executor. No command or address is built.
+
+- `Open file` gives the file to the application associated with it. Nothing else is opened in its place.
+- `Show in folder` asks the file manager to show the file. Where the system cannot (many Linux desktops), it opens the folder instead, once, and says that the file may not be selected in it.
+- If the file is gone, it is told, and `Show in folder` becomes `Open folder`, for the folder it was in, if that can be opened.
+- A success only says that the system was asked: what the other application does is not known. An unsupported action or a failure is told in the dialog, never as a failure of the export, and can be tried again.
+- One request runs at a time; more clicks meanwhile do nothing. The dialog can be closed without waiting, and an answer that arrives later is ignored. Both actions stay available after a success.
+
+The dialog changes no file and no state, and nothing about it is saved.
+
+**Out of scope:** preview, printing, opening or importing by itself, remembering or listing exported files, and a preference to hide the confirmation.
 
 ## 5. Business rules and algorithm
 
@@ -1027,6 +1069,7 @@ hybrid-work-calendar/
     │           ├── export/
     │           │   ├── CalendarExportRequest.java
     │           │   ├── ExportScope.java
+    │           │   ├── ExportOrigin.java                 (RF-23)
     │           │   ├── WorkdayFilter.java
     │           │   ├── EventCategory.java
     │           │   ├── ICalendarExportRequest.java
@@ -1066,6 +1109,11 @@ hybrid-work-calendar/
     │               ├── ExportFileDialogs.java
     │               ├── ExportDestinations.java
     │               ├── FileChooserExportDialogs.java
+    │               ├── ExportCompletion.java             (RF-23, with the files below)
+    │               ├── ExportConfirmations.java
+    │               ├── {ExportCompletionPanel,ExportCompletionDialog}.java
+    │               ├── {ExportedFileLauncher,DesktopService}.java
+    │               ├── WindowPlacement.java
     │               ├── AboutPanel.java
     │               ├── AboutDialog.java
     │               ├── CalendarStyle.java
@@ -1112,6 +1160,7 @@ hybrid-work-calendar/
                 │   └── DiagnosticReportTest.java
                 ├── export/
                 │   ├── CalendarExportRequestTest.java
+                │   ├── ExportFileNameTest.java
                 │   ├── PrintedMonthTest.java
                 │   ├── ExportFilesTest.java
                 │   ├── PdfCalendarExporterTest.java
@@ -1139,6 +1188,9 @@ hybrid-work-calendar/
                     ├── MainMenuBarTest.java
                     ├── MainPanelPersistenceTest.java
                     ├── PdfExportActionTest.java
+                    ├── {ExportCompletionTest,ExportCompletionPanelTest,ExportCompletionLayoutTest}.java
+                    ├── ExportedFileLauncherTest.java
+                    ├── FakeDesktop.java
                     ├── ICalendarExportActionTest.java
                     ├── ICalendarOptionsPanelTest.java
                     ├── LanguageSwitchTest.java
@@ -1201,11 +1253,15 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | `ICalendarOptionsPanel` / `ICalendarExportDialogs` | The options content (period and workday radio groups, suggested file name, `Export...`, `Cancel`, Escape), testable headless, and its application-modal dialog, with the iCalendar file dialogs and the no-match message. |
 | `ExportGuard` | The export in progress shared by both formats: acquired when an action starts, released when it is cancelled or its file is written; tells both actions to update their enabled state. |
 | `ExportFileDialogs` / `ExportDestinations` | The file dialogs every export uses, and the shared save dialog loop (extension, folder, and replacement checks), cleanup note, and menu shortcut key. |
+| `ExportCompletion` | A published export: its file, the note about a temporary file, and the status message (RF-23). Both actions give it to their success handler; a failure is another handler. |
+| `ExportConfirmations` | Shows one confirmation for each completion, one at a time, once no other dialog of the window is open, and none after it closes (RF-23). |
+| `ExportCompletionPanel` / `ExportCompletionDialog` | The content of the confirmation, testable headless, and its application-modal dialog, with the thread of the requests to the desktop (RF-23). |
+| `ExportedFileLauncher` / `DesktopService` | Open file, Show in folder, and Open folder with their checks, fallback, and outcome, and the calls to `java.awt.Desktop`, replaceable in tests (RF-23). They block, so never on the EDT. |
 | `FileChooserExportDialogs` | The Swing file dialogs of an export, with its title and filter (one for PDF, one for iCalendar): `JFileChooser` save dialog, replacement confirmation, and problem messages; remembers the last folder for the session. |
 | `ApplicationLanguage` / `Messages` | The two languages (locale, autonym, saved value), and the checked texts of one language: lookup, `MessageFormat` formatting, month, weekday, date, and week names, and rendering of a `Localizable`. Immutable and safe on any thread (RF-16). |
 | `LocalizedMessage` / `LocalizedValue` / `LocalizedReason` | A message key with typed arguments, rendered only when shown, so a status, warning, or reason can be shown again in another language; `LocalizedReason` exceptions keep an English `getMessage()` for logs. `FileProblems` turns file exceptions into reasons. |
 | `SavedPreferences` | The theme, language, and last hybrid cycle (RF-18) a configuration save leaves in the file, so the window knows what is durable. |
-| `CalendarExportRequest` | Immutable export request: scope (`ExportScope.MONTH` or `YEAR`), period, the captured active `WorkSchedule`, and the captured language (RF-16); period title in that language, first day and exclusive end, and default file name with `.pdf` or another extension. |
+| `CalendarExportRequest` | Immutable export request: scope (`ExportScope.MONTH` or `YEAR`), period, the captured active `WorkSchedule`, the captured language (RF-16), and where the export started (`ExportOrigin`, RF-23); period title in that language, first day and exclusive end, and the only builder of the suggested file name, with `.pdf` or another extension. |
 | `WorkdayFilter` / `ICalendarExportRequest` | Which workdays an iCalendar export holds, and the immutable request: a `CalendarExportRequest` and a filter, with its workdays (Monday to Friday of the period, classified by `WorkSchedule`, filtered) computed once; refuses periods outside the years 0001 to 9999. |
 | `ICalendarExporter` / `ICalendarContentWriter` | Write the RFC 5545 file of a request (one all-day event per workday, UTC stamp from an injected clock, random UIDs) to a stream or, through `ExportFiles`, to a file, refusing a request without events; UTF-8, CRLF, folding at 75 octets, and TEXT escaping. No Swing, no configuration access. |
 | `PdfCalendarExporter` | Writes the one-page A4 landscape document of a request with PDFBox, to a stream or, through `ExportFiles`, to a file. No Swing, no configuration access. |
@@ -1499,7 +1555,7 @@ Headless, with `@TempDir` configuration files, scripted dialogs, and no real cli
 | T66 | Menus and switching | Spanish menus, mnemonics unique and present in their texts, autonyms, accelerators, one handler per item, exact selection; the saved language is a no-op; a failed load or presentation shows the previous language again and saves nothing. |
 | T67 | State and status | Repeated switches keep the cycle, selection, hover, uncommitted spinner text, single-day drafts, view, cursor, and annual scroll, and change the file only in its language line; status and warnings rendered again with their severity; save failure, retry, rapid switches, and a cycle save after a failed language save. |
 | T68 | Themes | Every theme and language combination keeps the texts and state; the standard Swing texts follow the language after a theme change. |
-| T69 | Exports | Spanish PDF title, metadata, schedule lines, names, labels, marks counted against `WorkSchedule`, margins and overlaps, Helvetica in WinAnsi; Spanish `SUMMARY` with the same dates and properties; file names independent of the language; an export keeps the language it began in while the window switches. |
+| T69 | Exports | Spanish PDF title, metadata, schedule lines, names, labels, marks counted against `WorkSchedule`, margins and overlaps, Helvetica in WinAnsi; Spanish `SUMMARY` with the same dates and properties; suggested names in the language with the same dates; an export keeps the language it began in while the window switches. |
 | T70 | Dialogs and About | Spanish destination problems, options labels and mnemonics, no-match and unsupported-year messages, cleanup note; About labels, copied report, `Desconocido`, clipboard and browser failures in Spanish. |
 
 ### 9.10. Vacation planner tests (RF-17)
@@ -1567,6 +1623,18 @@ Expected dates come from the worked examples of RF-22 and from calendars counted
 | T101 | Preview and import dialog | Every status, one name for a date, valid and invalid names of one date, corrections and choices, an editor left untouched, invalidation by any change, late outcomes ignored, reading off the EDT, no file write, keyboard, both languages; the year of the calendar proposed. |
 | T102 | Marks and exports | Both marks on a date, legend and measure only when relevant, contrast in both themes; PDF in both languages and scopes; events of one or both categories, and the schedule alone unchanged. |
 | T103 | Names of a calendar | Line breaks and control characters at the ends and inside, spaces, folds, and escapes; 120 and 121 characters of two units; a name of 450,000 characters on 3,653 dates checked once, and shown short. |
+
+### 9.15. Tests of the end of an export (RF-23)
+
+The desktop is replaced by one that only records what it is asked, and the dialog by a list: no test starts an application or shows a window.
+
+| ID | Case | Expected result |
+| --- | --- | --- |
+| T104 | Names | Every mode, language, period, and format; years 1 and 9999; several locales of the computer; copies of a request; neither the filter nor what is included changes them. |
+| T105 | Origin in the window | Both modes with both hybrid types, work that is not hybrid, no schedule, and a saved, unsaved, or missing vacation or holidays only; the options show what the save dialog suggests; changes of mode, view, period, and language after the start change nothing. |
+| T106 | One confirmation | For each published file, once, on the EDT, with the path the user chose and the status; none after a cancellation, a refused replacement, no events, a failure, a refused task, or a closed window; another dialog or confirmation is waited for. |
+| T107 | Desktop | The exact path once; every capability present or missing; the fallback to the folder only when showing the file is not supported; missing file and folder; failures of every kind, and a retry. |
+| T108 | Content of the dialog | Both languages and themes, names, mnemonics, Tab order, Enter, Escape; long paths; requests off the EDT and one at a time; dismissal during one. In constrained areas such as 800 × 600 and 1024 × 550, at 100%, 150%, and 200% scaling: every button whole, every text shown or reachable by scrolling, a stable layout; with enough room, one row of buttons and no scroll bar. |
 
 ## 10. MVP acceptance criteria
 
@@ -1640,7 +1708,7 @@ Acceptance criteria for RF-16 (post-MVP, included in the published version 0.2.0
 - [x] Switching is immediate and in place, keeps every state and pending setting, and saves only the language; the saved language is restored at startup.
 - [x] Missing or invalid language values give English without invalidating the cycle or theme or rewriting the file; `Generate`, `Reset`, and theme saves keep the language.
 - [x] A failed switch keeps the previous language and saves nothing; a failed save keeps the language for the session and can be retried.
-- [x] Exports keep the language they began in; file names, `PRODID`, saved values, and the schedule rules are the same in both languages.
+- [x] Exports keep the language they began in, as do their suggested names (RF-23); `PRODID`, saved values, and the schedule rules are the same in both languages.
 - [x] Both bundles are in the executable JAR, unfiltered; the packaged runtime shows Spanish standard Swing texts.
 - [ ] Manual graphical verification (section 9.4) in a desktop session, in both languages.
 
@@ -1691,6 +1759,15 @@ Acceptance criteria for RF-21 and RF-22 (post-MVP, in development for version 0.
 - [x] Existing files work unchanged, and failed saves, repeated imports, and cancellations change nothing.
 - [x] Both languages and themes, both views and modes, all schedule types, and no schedule.
 - [ ] Manual verification on a desktop (checklist in section 11.31).
+
+Acceptance criteria for RF-23 (post-MVP, in development for version 0.4.0; see 11.32):
+
+- [x] The suggested name tells the mode the export started in, its language, and its period, in both formats and in the iCalendar options, and can be changed.
+- [x] Each published file, and nothing else, is confirmed once with its real path, next to the message on the status line.
+- [x] Nothing is opened unless the user asks for it; an unsupported or failed request is told in the confirmation and never as a failure of the export.
+- [x] Requests to the desktop block neither the window nor the file executor.
+- [x] Eligibility, content, safe publication, configuration, and dependencies are unchanged.
+- [ ] Manual verification on a desktop (checklist in section 11.32).
 
 ## 11. Incremental development plan
 
@@ -2043,7 +2120,7 @@ At that time, the contents of version 0.2.0 were not defined: any new functional
 - [x] Documentation: this specification, `AGENTS.md`, `README.md`, and `CHANGELOG.md`.
 - [ ] Manual graphical verification (section 9.4) in a desktop session.
 
-**Out of scope:** printing or print dialogs, PDF preview or opening the file, CSV, ICS (added later as RF-15), or other formats, custom periods, paper sizes, orientations, or styles, export preferences or history, password protection or PDF/A, statistics, and new schedule types.
+**Out of scope:** printing or print dialogs, PDF preview or opening the file (opening it was added later as RF-23), CSV, ICS (added later as RF-15), or other formats, custom periods, paper sizes, orientations, or styles, export preferences or history, password protection or PDF/A, statistics, and new schedule types.
 
 ### 11.20. Post-0.1.0 iteration — About dialog
 
@@ -2230,7 +2307,7 @@ The vacation planner had been merged with [pull request #19](https://github.com/
 - [x] Align README.md, AGENTS.md, and SPECIFICATION.md with the published 0.3.0 and the current development build.
 - [x] Run automated validation and review the changes, with JDK 25: `mvn clean verify` (1,436 tests, no failures, errors, or skips); release notes regression checks (10 of 10); `project-version.sh` reports `0.4.0-SNAPSHOT`; `validate-release-version.sh v0.4.0` rejects the SNAPSHOT, as intended; the development `.deb` (`0.4.0~SNAPSHOT`), `.tar.gz`, and JAR built and verified with their checksums; the release notes say `No changes documented yet. This is a development build.`; and About, opened from the JAR in a desktop session with an isolated configuration, shows `0.4.0-SNAPSHOT` and `Development build`.
 
-At that time, no feature scope or release date for version 0.4.0 had been defined. The maintainer later requested work that is not hybrid (RF-18, section 11.28), the reference week in the annual view (RF-19, section 11.29), the mouse wheel (RF-20, section 11.30), and the import of days and company days off (RF-21 and RF-22, section 11.31); any other functionality requires an explicit request (section 12).
+At that time, no feature scope or release date for version 0.4.0 had been defined. The maintainer later requested work that is not hybrid (RF-18, section 11.28), the reference week in the annual view (RF-19, section 11.29), the mouse wheel (RF-20, section 11.30), the import of days and company days off (RF-21 and RF-22, section 11.31), and suggested names and a confirmation for exports (RF-23, section 11.32); any other functionality requires an explicit request (section 12).
 
 ### 11.28. Post-0.3.0 iteration — Work that is not hybrid (stage 1 of 0.4.0)
 
@@ -2308,6 +2385,26 @@ At that time, no feature scope or release date for version 0.4.0 had been define
 - [x] Reader and recurrence, preview, import dialog, and dialog with both categories and ranges.
 - [x] Automated tests (section 9.14) and documentation.
 - [ ] Manual verification by the maintainer, with a disposable configuration and illustrative dates: add, change, and remove days in both tabs, and ranges with registered dates; import real files of a few providers and pasted text, in both categories, twice, and cancel at each step; the file dialog, and a file without permission; Tab order, Space, Escape, and the focus after each dialog; both marks on one date in both views and themes, at the minimum size and at 100% to 200% scales; the worked examples of RF-22; a holiday and a company day off on the saved start; restart; both exports with every combination of `Include`, opened in other applications, and a PDF printed in gray; both languages.
+
+### 11.32. Post-0.3.0 iteration — End of an export (stage 5 of 0.4.0)
+
+**Objective:** suggest a name that tells what was exported, and let the user open the file or its folder once it is saved (RF-23).
+
+**Decisions:**
+
+- The English names are the equivalents of the Spanish ones the maintainer asked for.
+- `ExportOrigin` is in `export`, which cannot use `PlanningMode` of `ui`. It is captured in the request, so one method builds every name.
+- The actions give an `ExportCompletion` to their success handler instead of a message, so no path is ever taken from a text. `ExportGuard` is released first, as before: a confirmation that stays open is not an export in progress.
+- The confirmation is shown in an event of its own. It is modal, and the end of an export may arrive in the same event as the end of a configuration save, which would otherwise wait for the user.
+- Capabilities are asked when a button is pressed rather than when the dialog opens: the answer is current, and an unavailable action can say why where it can be read, instead of being disabled.
+- A path is shown without `..` only if it is still the same file, which a symbolic link may change.
+- `PdfExportAction` now handles an executor that is shutting down as `ICalendarExportAction` did, and releases the guard.
+
+**Tasks:**
+
+- [x] Names, completion, confirmation, and requests to the desktop, in English and Spanish.
+- [x] Automated tests (section 9.15) and documentation; `mvn clean verify` (1,792 tests, no failures, errors, or skips) and release notes regression checks (10 of 10), run locally.
+- [ ] Manual verification by the maintainer, with a disposable configuration and a temporary folder, and never importing into a real calendar: names from both modes, languages, formats, and periods, also with a saved vacation in Work Schedule and without a schedule; a custom name in a folder with spaces and accents; `Close`, Escape, and the window's button; `Open file` for a PDF, and for iCalendar with and without an associated application; `Show in folder` on the Linux desktop; a cancelled, refused, confirmed, and failed save; long paths, both themes, 100–200% scaling, Tab order, Enter, and the focus afterwards; changes of mode and language during an export; About open when an export ends; closing the application during an export; and the JAR and the Debian package.
 
 ## 12. Possible future enhancements (not committed)
 

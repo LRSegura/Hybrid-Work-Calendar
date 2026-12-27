@@ -1,12 +1,7 @@
 package com.github.lrsegura.hybridworkcalendar.ui;
 
-import java.awt.Dimension;
 import java.awt.Frame;
-import java.awt.GraphicsConfiguration;
-import java.awt.Insets;
-import java.awt.Point;
 import java.awt.Rectangle;
-import java.awt.Toolkit;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.concurrent.Executor;
@@ -64,26 +59,12 @@ final class AboutDialog extends JDialog {
 
     /** No larger than the usable screen area of the dialog's screen, and entirely on it. */
     private void keepOnScreen() {
-        GraphicsConfiguration configuration = getGraphicsConfiguration();
-        if (configuration == null) {
-            return;
-        }
-        Rectangle screen = configuration.getBounds();
-        Insets reserved = Toolkit.getDefaultToolkit().getScreenInsets(configuration);
-        Rectangle usable = new Rectangle(screen.x + reserved.left, screen.y + reserved.top,
-                screen.width - reserved.left - reserved.right, screen.height - reserved.top - reserved.bottom);
-        Dimension size = getSize();
-        if (size.height > usable.height) {
+        Rectangle usable = WindowPlacement.usableScreen(this);
+        if (usable != null && getHeight() > usable.height) {
             // The content will scroll vertically: room for the scroll bar, so that it needs no
             // horizontal one as well.
-            size.width += panel.getScrollPane().getVerticalScrollBar().getPreferredSize().width;
+            setSize(getWidth() + panel.getScrollPane().getVerticalScrollBar().getPreferredSize().width, getHeight());
         }
-        size.width = Math.min(size.width, usable.width);
-        size.height = Math.min(size.height, usable.height);
-        setSize(size);
-        Point location = getLocation();
-        location.x = Math.max(usable.x, Math.min(location.x, usable.x + usable.width - size.width));
-        location.y = Math.max(usable.y, Math.min(location.y, usable.y + usable.height - size.height));
-        setLocation(location);
+        WindowPlacement.keepOnScreen(this);
     }
 }

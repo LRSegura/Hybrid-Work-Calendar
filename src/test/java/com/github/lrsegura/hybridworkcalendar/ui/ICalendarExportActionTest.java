@@ -95,7 +95,7 @@ class ICalendarExportActionTest {
             ExportFiles.CleanupFailure cleanupFailure = nextCleanupFailure;
             nextCleanupFailure = null;
             return new ExportFiles.Publication(file, Optional.ofNullable(cleanupFailure));
-        }, runner, guard, message -> successes.add(english(message)), message -> failures.add(english(message))));
+        }, runner, guard, completion -> successes.add(english(completion.status())), message -> failures.add(english(message))));
     }
 
     private static ICalendarExportRequest request(ICalendarExportAction.Snapshot snapshot, ExportScope scope,
@@ -186,7 +186,7 @@ class ICalendarExportActionTest {
         dialogs.files().cancel();
         onEdt(action::start);
         assertAll(
-                () -> assertEquals(List.of(Path.of("hybrid-work-calendar-2027-01.ics")), dialogs.files().suggestions()),
+                () -> assertEquals(List.of(Path.of("work-calendar-2027-01.ics")), dialogs.files().suggestions()),
                 () -> assertEquals(0, executor.pendingCount()),
                 () -> assertFalse(onEdt(action::isBusy)),
                 () -> assertTrue(onEdt(action::isEnabled)));
@@ -293,7 +293,7 @@ class ICalendarExportActionTest {
                         onEdt(() -> successes.getFirst())),
                 () -> assertEquals(CalendarExportRequest.forYear(java.time.Year.of(2027), wednesdays),
                         exports.get(1).request().getPeriod()),
-                () -> assertEquals(Path.of("hybrid-work-calendar-2027.ics"), dialogs.files().suggestions().get(1)),
+                () -> assertEquals(Path.of("work-calendar-2027.ics"), dialogs.files().suggestions().get(1)),
                 () -> assertEquals("Exported 13 workdays for 2027 to " + folder.resolve("year.ics") + ".",
                         onEdt(() -> successes.get(1))));
     }

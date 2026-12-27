@@ -26,7 +26,7 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
  */
 public final class CalendarExportRequest {
 
-    private static final String FILE_NAME_PREFIX = "hybrid-work-calendar-";
+
     private static final String PDF_EXTENSION = ".pdf";
 
     private final ExportScope scope;
@@ -38,9 +38,11 @@ public final class CalendarExportRequest {
     private final CalendarOverlay overlay;
     private final boolean simulation;
     private final ApplicationLanguage language;
+    /** Where the export started, which only the suggested file name shows. */
+    private final ExportOrigin origin;
 
     private CalendarExportRequest(ExportScope scope, Year year, Month month, WorkSchedule schedule,
-            CalendarOverlay overlay, boolean simulation, ApplicationLanguage language) {
+            CalendarOverlay overlay, boolean simulation, ApplicationLanguage language, ExportOrigin origin) {
         this.scope = scope;
         this.year = year;
         this.month = month;
@@ -48,6 +50,7 @@ public final class CalendarExportRequest {
         this.overlay = Objects.requireNonNull(overlay, "Overlay must not be null.");
         this.simulation = simulation && overlay.vacation().isPresent();
         this.language = Objects.requireNonNull(language, "Language must not be null.");
+        this.origin = Objects.requireNonNull(origin, "Origin must not be null.");
     }
 
     /**
@@ -86,7 +89,7 @@ public final class CalendarExportRequest {
     public static CalendarExportRequest of(ExportScope scope, YearMonth cursor, WorkSchedule schedule) {
         return new CalendarExportRequest(scope, Year.of(cursor.getYear()),
                 scope == ExportScope.MONTH ? cursor.getMonth() : null, schedule, CalendarOverlay.NONE, false,
-                ApplicationLanguage.DEFAULT);
+                ApplicationLanguage.DEFAULT, ExportOrigin.WORK_SCHEDULE);
     }
 
     /**
@@ -95,7 +98,7 @@ public final class CalendarExportRequest {
      * @param simulation true if the vacation is not the saved plan, which the document then says
      */
     public CalendarExportRequest withOverlay(CalendarOverlay overlay, boolean simulation) {
-        return new CalendarExportRequest(scope, year, month, schedule, overlay, simulation, language);
+        return new CalendarExportRequest(scope, year, month, schedule, overlay, simulation, language, origin);
     }
 
     /**
@@ -104,7 +107,16 @@ public final class CalendarExportRequest {
      * are in English.
      */
     public CalendarExportRequest inLanguage(ApplicationLanguage language) {
-        return new CalendarExportRequest(scope, year, month, schedule, overlay, simulation, language);
+        return new CalendarExportRequest(scope, year, month, schedule, overlay, simulation, language, origin);
+    }
+
+    /**
+     * The same request started from another part of the application (RF-23), for the suggested file
+     * name. The requests of {@link #forMonth}, {@link #forYear} and {@link #of} start from the work
+     * schedule.
+     */
+    public CalendarExportRequest startedFrom(ExportOrigin origin) {
+        return new CalendarExportRequest(scope, year, month, schedule, overlay, simulation, language, origin);
     }
 
     public ExportScope getScope() {
@@ -172,6 +184,11 @@ public final class CalendarExportRequest {
         };
     }
 
+    /** The part of the application the export started from, whatever it holds. */
+    public ExportOrigin getOrigin() {
+        return origin;
+    }
+
     /** The language of the document. */
     public ApplicationLanguage getLanguage() {
         return language;
@@ -226,25 +243,27 @@ public final class CalendarExportRequest {
     }
 
     /**
-     * The suggested PDF file name, from the period only, whatever the locale or the current date:
-     * {@code hybrid-work-calendar-2027-01.pdf} or {@code hybrid-work-calendar-2027.pdf}.
+     * The suggested PDF file name, from where the export started, its language and its period, and
+     * nothing else: {@code work-calendar-2027-01.pdf}, {@code vacation-calendar-2027.pdf} or
+     * {@code calendario-laboral-2027-01.pdf}. The digits do not depend on any language or locale.
      */
     public String getDefaultFileName() {
         return getDefaultFileName(PDF_EXTENSION);
     }
 
     /**
-     * The suggested file name with another extension, from the period only, as
-     * {@link #getDefaultFileName()} builds it: {@code hybrid-work-calendar-2027-01.ics}.
+     * The suggested file name with another extension, as {@link #getDefaultFileName()} builds it:
+     * {@code work-calendar-2027-01.ics}.
      *
      * @param extension the extension with its dot, such as {@code .ics}
      */
     public String getDefaultFileName(String extension) {
         Objects.requireNonNull(extension, "Extension must not be null.");
+        String prefix = origin.fileNamePrefix(getMessages());
         return switch (scope) {
-            case MONTH -> String.format(Locale.ROOT, "%s%04d-%02d%s", FILE_NAME_PREFIX, year.getValue(),
+            case MONTH -> String.format(Locale.ROOT, "%s%04d-%02d%s", prefix, year.getValue(),
                     month.getValue(), extension);
-            case YEAR -> String.format(Locale.ROOT, "%s%04d%s", FILE_NAME_PREFIX, year.getValue(), extension);
+            case YEAR -> String.format(Locale.ROOT, "%s%04d%s", prefix, year.getValue(), extension);
         };
     }
 
@@ -258,16 +277,16 @@ public final class CalendarExportRequest {
         }
         return scope == that.scope && year.equals(that.year) && month == that.month
                 && Objects.equals(schedule, that.schedule) && overlay.equals(that.overlay) && simulation == that.simulation
-                && language == that.language;
+                && language == that.language && origin == that.origin;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(scope, year, month, schedule, overlay, simulation, language);
+        return Objects.hash(scope, year, month, schedule, overlay, simulation, language, origin);
     }
 
     @Override
     public String toString() {
-        return "CalendarExportRequest[" + getPeriodTitle() + ", " + schedule + ", " + language + "]";
+        return "CalendarExportRequest[" + getPeriodTitle() + ", " + schedule + ", " + language + ", " + origin + "]";
     }
 }

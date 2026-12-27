@@ -743,13 +743,13 @@ months' days are left blank, and today is not marked.
   schedule. Without one, or with 100% on-site or 100% remote, it is available only when the period
   shown has a holiday, a company day off or part of the vacation. It always exports the **active** schedule:
   changes not yet applied with **Generate** are never exported.
-- The save dialog suggests `hybrid-work-calendar-2027-01.pdf` for January 2027 or
-  `hybrid-work-calendar-2027.pdf` for 2027. A name without an extension gets `.pdf`; a name with
-  another extension, such as `.txt`, is refused so that you can correct it.
+- The save dialog suggests a [name](#file-names-and-confirmation) such as `work-calendar-2027-01.pdf`.
+  A name without an extension gets `.pdf`; a name with another extension, such as `.txt`, is refused so
+  that you can correct it.
 - Choosing an existing file asks whether to **Replace** it; the default is **Cancel**, which lets
   you pick another name. Cancelling the save dialog does nothing.
-- The document is written in the background; the message below the settings says where it was
-  saved, or why it could not be saved. The file appears under its name only once complete: if
+- The document is written in the background; a [confirmation](#file-names-and-confirmation) and the
+  message below the settings say where it was saved, or the message says why it could not be saved. The file appears under its name only once complete: if
   saving fails, no partial file is left behind and a replaced document stays as it was, so you
   can simply try again.
 - A new file is created as a hard link to the finished document, which most Linux, macOS and
@@ -758,7 +758,7 @@ months' days are left blank, and today is not marked.
   file system cannot create the file safely" and saves nothing. Export to another folder and copy
   the file there instead.
 - The document is written first to a hidden file named after it, such as
-  `.hybrid-work-calendar-2027-01.pdf.1234.tmp`, which is removed afterwards. If that removal fails
+  `.work-calendar-2027-01.pdf.1234.tmp`, which is removed afterwards. If that removal fails
   after the document is saved, the message still reports the export and names the hidden file,
   which you can delete.
 - Exporting changes nothing in the application and saves nothing in the configuration file; the
@@ -799,8 +799,8 @@ events do not repeat by themselves: export a longer period, or export again, whe
 - If the choice has no matching workday, for example a month inside a long remote block with
   **On-site days only**, the dialog says so and opens again so that you can pick another period or
   filter; no file is created.
-- The save dialog suggests `hybrid-work-calendar-2027-01.ics` for January 2027 or
-  `hybrid-work-calendar-2027.ics` for 2027. A name without an extension gets `.ics`, a name with
+- The save dialog suggests the [name](#file-names-and-confirmation) shown in the dialog, such as
+  `work-calendar-2027-01.ics`. A name without an extension gets `.ics`, a name with
   another extension is refused, and an existing file is replaced only after you confirm. The file
   is written safely, exactly like a PDF export (see above, including the note on FAT and exFAT
   drives), and on Linux it is readable only by you.
@@ -820,6 +820,32 @@ connect to any calendar service. In Google Calendar, use **Settings → Import &
   the separate calendar) and import a new file.
 - Reminders and notifications are not included; set them up in your calendar application if you
   want them.
+
+### File names and confirmation
+
+Both exports suggest a file name that tells where you started the export and the period (in development
+for 0.4.0):
+
+| Export started in | English | Spanish |
+| --- | --- | --- |
+| **Work Schedule**, January 2027 | `work-calendar-2027-01` | `calendario-laboral-2027-01` |
+| **Work Schedule**, 2027 | `work-calendar-2027` | `calendario-laboral-2027` |
+| **Vacation Planner**, January 2027 | `vacation-calendar-2027-01` | `calendario-vacaciones-2027-01` |
+| **Vacation Planner**, 2027 | `vacation-calendar-2027` | `calendario-vacaciones-2027` |
+
+The extension is `.pdf` or `.ics`. What the file contains does not change the name: an export from Work
+Schedule that shows your saved vacation is still a work calendar. You can type any other name.
+
+Once the file is saved, a small window shows where it is, with three buttons:
+
+- **Open file** opens it with the application your system uses for that type of file.
+- **Show in folder** asks your file manager to show it. Many Linux desktops cannot select a file from
+  another application; the folder is opened instead, and the window says so.
+- **Close**, which Enter and Escape also press, opens nothing.
+
+Nothing is opened or imported unless you press one of the first two buttons. Opening an iCalendar file
+may make your calendar application offer to import it; to keep the events apart, import it by hand as
+described above. If the system cannot open the file, the window says so; the file is still saved.
 
 ### About
 
@@ -916,7 +942,8 @@ opens **Archivo** and Alt+Y **Ayuda**).
   If the saved language cannot be used at startup, the application starts in English and leaves
   the saved preference as it is.
 - Exports use the language shown when they start: a PDF or iCalendar export that is still being
-  written when you switch keeps its language. File names never change with the language.
+  written when you switch keeps its language. So does the file name it suggests; the date in it is
+  written in the same way in both languages.
 - The application name, technical names such as Java, FlatLaf or iCalendar, versions, the author,
   the copyright line and the `MIT License` name are not translated; neither is this documentation.
 - Texts that come from the operating system or Java itself, such as the window's title bar
