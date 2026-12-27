@@ -31,8 +31,9 @@ with its files; see "Releasing a new version" in the README.
   read, and those that repeat every year; the rest are left out with the reason.
 - Several consecutive days can be added at once with **Through**.
 - After exporting to PDF or iCalendar, a small window shows where the file was saved, with **Open file**
-  and **Show in folder**. Nothing is opened unless you ask for it. Where the system cannot show a file in
-  its folder, the folder is opened.
+  and **Show in folder**, which selects the file in your file manager, also on Linux desktops such as
+  GNOME. Nothing is opened unless you ask for it. Where the system cannot select a file, its folder is
+  opened.
 
 ### Changed
 

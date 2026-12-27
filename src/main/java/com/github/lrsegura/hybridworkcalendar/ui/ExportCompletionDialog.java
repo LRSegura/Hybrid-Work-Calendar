@@ -3,6 +3,7 @@ package com.github.lrsegura.hybridworkcalendar.ui;
 import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.Frame;
+import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.Window;
 import java.awt.event.ComponentAdapter;
@@ -28,6 +29,8 @@ final class ExportCompletionDialog extends JDialog {
     private static final Executor LAUNCH_EXECUTOR = command -> Thread.ofVirtual().name("export-desktop").start(command);
 
     private final ExportCompletionPanel panel;
+    /** The title bar and borders the current size was worked out with. */
+    private Insets fittedFrame;
 
     private ExportCompletionDialog(Frame owner, ExportCompletion completion, Messages messages) {
         super(owner, messages.text("export.done.title"), ModalityType.APPLICATION_MODAL);
@@ -41,7 +44,6 @@ final class ExportCompletionDialog extends JDialog {
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowOpened(WindowEvent event) {
-                // Some systems tell the size of the title bar and borders only now.
                 fitToContent();
                 panel.getCloseButton().requestFocusInWindow();
             }
@@ -49,6 +51,16 @@ final class ExportCompletionDialog extends JDialog {
             @Override
             public void windowClosed(WindowEvent event) {
                 panel.dismiss();
+            }
+        });
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent event) {
+                // The system tells the title bar and borders when it likes, also after the window
+                // has opened. Only another frame asks for another size, so this ends by itself.
+                if (!getInsets().equals(fittedFrame)) {
+                    fitToContent();
+                }
             }
         });
         pack();
@@ -59,23 +71,38 @@ final class ExportCompletionDialog extends JDialog {
 
     /**
      * Gives the content the size it asks for in the room the screen leaves inside the title bar
-     * and borders, at first and for the outcome of each request. The dialog stays where it is if
-     * it fits there.
+     * and borders, at first, for the outcome of each request, and when the frame changes. The
+     * dialog stays where it is if it fits there.
+     *
+     * <p>It is always {@link #pack()} that sizes it. A window sized by its content keeps that
+     * content when the title bar turns out to be another, and grows; after {@code setSize} or
+     * {@code setBounds} it keeps its outer size, and the title bar is taken from the content.
      */
     private void fitToContent() {
         if (!isDisplayable()) {
             return;
         }
-        Dimension preferred = panel.getPreferredSize();
-        Dimension whole = getPreferredSize();
-        int frameWidth = whole.width - preferred.width;
-        int frameHeight = whole.height - preferred.height;
-        Rectangle usable = WindowPlacement.usableScreen(this);
-        Dimension content = usable == null ? preferred : panel.sizeWithin(
-                new Dimension(usable.width - frameWidth, usable.height - frameHeight));
-        setSize(content.width + frameWidth, content.height + frameHeight);
-        validate();
+        fittedFrame = getInsets();
+        panel.setPreferredSize(contentSize(panel, WindowPlacement.usableScreen(this), fittedFrame));
+        pack();
+        // The next time the content is asked again.
+        panel.setPreferredSize(null);
         WindowPlacement.keepOnScreen(this);
+    }
+
+    /**
+     * The size of the content on a screen: what it asks for, whatever the frame, unless that and
+     * the frame do not fit.
+     *
+     * @param usable the usable area of the screen, or null if it is not known
+     */
+    static Dimension contentSize(ExportCompletionPanel panel, Rectangle usable, Insets frame) {
+        if (usable == null) {
+            return panel.getPreferredSize();
+        }
+        return panel.sizeWithin(new Dimension(
+                usable.width - Math.max(0, frame.left) - Math.max(0, frame.right),
+                usable.height - Math.max(0, frame.top) - Math.max(0, frame.bottom)));
     }
 
     /**

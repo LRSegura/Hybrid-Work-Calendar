@@ -770,6 +770,7 @@ Requirement added after RF-22 at the user's explicit request, for version 0.4.0.
 
 - `Calendar exported successfully.`, `Saved to:`, and the absolute path of the published file as plain text that can be selected and copied. A long text wraps, up to four lines, and then scrolls, so no path makes the dialog outgrow the screen.
 - On a small screen, or with a large scale, the dialog takes the room there is inside its title bar and borders. The texts scroll together, and the buttons, outside what scrolls, take the rows they need, so they are always whole. The outcome of a request is scrolled into view. With enough room there is one row of buttons and no scroll bar.
+- The system may tell the size of the title bar only once the dialog is open. The dialog then grows; the title bar never takes room from the texts. A new outcome gives the dialog the size it needs, larger or smaller.
 - The note about a temporary file that could not be removed, if any.
 - `Open file` (`O`), `Show in folder` (`S`), and `Close` (`C`); in Spanish, `Abrir archivo` (`A`), `Mostrar en carpeta` (`M`), and `Cerrar` (`C`).
 
@@ -777,10 +778,15 @@ Requirement added after RF-22 at the user's explicit request, for version 0.4.0.
 
 There is no confirmation after a cancellation, a refused replacement, a choice without events, or a failure, nor once the window is closed, when an accepted export is still written. If another dialog is open, such as About, the confirmation waits until it closes. Confirmations are shown one at a time. While one is open no export is in progress.
 
-**Opening.** The desktop is asked through `java.awt.Desktop`, only when a button is pressed, on a short-lived thread apart from the file executor. No command or address is built.
+**Opening.** The desktop is asked through `java.awt.Desktop`, only when a button is pressed, on a short-lived thread apart from the file executor. The only exception is the selection of the file on a Linux desktop, described below.
 
 - `Open file` gives the file to the application associated with it. Nothing else is opened in its place.
-- `Show in folder` asks the file manager to show the file. Where the system cannot (many Linux desktops), it opens the folder instead, once, and says that the file may not be selected in it.
+- `Show in folder` asks the file manager to show the folder with the exported file selected, in the first of these ways that exists:
+  1. `Desktop.browseFileDirectory`, where Java supports it.
+  2. On a Linux desktop, the method `ShowItems` of the service `org.freedesktop.FileManager1` of the session bus, which GNOME Files and other file managers offer. It is called once with `/usr/bin/gdbus`, a fixed program with separate arguments and no shell; the only one that varies is the address (URI) of the file. The file manager has 5 seconds to answer and the program 8 to end, or it is ended; its words are never shown or logged.
+  3. Where neither exists (another system, no display, no `gdbus`, no session bus, or no such service or method), the folder is opened instead, once, and the dialog says that the file may not be selected in it.
+- If the file manager was asked and refused, or did not answer in time, that is told, and nothing else is opened: it may still have opened a window. The same holds for a failure of Java's own way.
+- `gdbus` is optional: it is neither a dependency of the build nor of the packages.
 - If the file is gone, it is told, and `Show in folder` becomes `Open folder`, for the folder it was in, if that can be opened.
 - A success only says that the system was asked: what the other application does is not known. An unsupported action or a failure is told in the dialog, never as a failure of the export, and can be tried again.
 - One request runs at a time; more clicks meanwhile do nothing. The dialog can be closed without waiting, and an answer that arrives later is ignored. Both actions stay available after a success.
@@ -1134,7 +1140,7 @@ hybrid-work-calendar/
     │               ├── ExportCompletion.java             (RF-23, with the files below)
     │               ├── ExportConfirmations.java
     │               ├── {ExportCompletionPanel,ExportCompletionDialog}.java
-    │               ├── {ExportedFileLauncher,DesktopService}.java
+    │               ├── {ExportedFileLauncher,DesktopService,FileRevealer,LinuxFileManager}.java
     │               ├── WindowPlacement.java
     │               ├── {Reflow,StackLayout,ActionRowLayout,ToolbarLayout,MainLayout}.java (RF-24)
     │               ├── {FittingScrollPane,Reveal,WrappingLabel,AdaptiveContent,MessageBox}.java (RF-24)
@@ -1215,6 +1221,7 @@ hybrid-work-calendar/
                     ├── {ExportCompletionTest,ExportCompletionPanelTest,ExportCompletionLayoutTest}.java
                     ├── ExportedFileLauncherTest.java
                     ├── FakeDesktop.java
+                    ├── {FileSelectionTest,FakeProcess}.java
                     ├── ICalendarExportActionTest.java
                     ├── ICalendarOptionsPanelTest.java
                     ├── LanguageSwitchTest.java
@@ -1281,6 +1288,7 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | `ExportConfirmations` | Shows one confirmation for each completion, one at a time, once no other dialog of the window is open, and none after it closes (RF-23). |
 | `ExportCompletionPanel` / `ExportCompletionDialog` | The content of the confirmation, testable headless, and its application-modal dialog, with the thread of the requests to the desktop (RF-23). |
 | `ExportedFileLauncher` / `DesktopService` | Open file, Show in folder, and Open folder with their checks, fallback, and outcome, and the calls to `java.awt.Desktop`, replaceable in tests (RF-23). They block, so never on the EDT. |
+| `FileRevealer` / `LinuxFileManager` | The ways to select the file in its folder: Java's own, or else the file manager of a Linux desktop through `gdbus`, bounded in time and output (RF-23). The program is replaced in tests. |
 | `Reflow` | The size a component needs in a given width (RF-24), asked to the layouts and components that adapt to it. |
 | `StackLayout` / `ActionRowLayout` / `ToolbarLayout` / `MainLayout` / `WrapLayout` / `LegendLayout` | The arrangements of RF-24. They keep no state about what they lay out, so a size does not depend on the ones before it. |
 | `FittingScrollPane` | Content as wide and as high as the room there is, which scrolls only below its minimum, and follows the keyboard focus. |
@@ -1663,8 +1671,8 @@ The desktop is replaced by one that only records what it is asked, and the dialo
 | T104 | Names | Every mode, language, period, and format; years 1 and 9999; several locales of the computer; copies of a request; neither the filter nor what is included changes them. |
 | T105 | Origin in the window | Both modes with both hybrid types, work that is not hybrid, no schedule, and a saved, unsaved, or missing vacation or holidays only; the options show what the save dialog suggests; changes of mode, view, period, and language after the start change nothing. |
 | T106 | One confirmation | For each published file, once, on the EDT, with the path the user chose and the status; none after a cancellation, a refused replacement, no events, a failure, a refused task, or a closed window; another dialog or confirmation is waited for. |
-| T107 | Desktop | The exact path once; every capability present or missing; the fallback to the folder only when showing the file is not supported; missing file and folder; failures of every kind, and a retry. |
-| T108 | Content of the dialog | Both languages and themes, names, mnemonics, Tab order, Enter, Escape; long paths; requests off the EDT and one at a time; dismissal during one. In constrained areas such as 800 × 600 and 1024 × 550, at 100%, 150%, and 200% scaling: every button whole, every text shown or reachable by scrolling, a stable layout; with enough room, one row of buttons and no scroll bar. |
+| T107 | Desktop | The exact path once; every capability present or missing; the fallback to the folder only when showing the file is not supported; missing file and folder; failures of every kind, and a retry. Selection: Java's own way first and alone; on Linux, one call with the exact address and an empty startup identifier; names with spaces, accents, quotes, `%`, `#`, backslashes, and line breaks; no client, bus, service, or method opens the folder once; an error, a timeout, an interruption, and endless output open nothing else and leave no program running. |
+| T108 | Content of the dialog | Both languages and themes, names, mnemonics, Tab order, Enter, Escape; long paths; requests off the EDT and one at a time; dismissal during one. In constrained areas such as 800 × 600 and 1024 × 550, at 100%, 150%, and 200% scaling: every button whole, every text shown or reachable by scrolling, a stable layout; with enough room, one row of buttons and no scroll bar. The content is the same with any title bar and borders, known or not, on screens with any origin, and follows each outcome. |
 
 ### 9.16. Tests of the adaptive layout (RF-24)
 
@@ -1813,6 +1821,8 @@ Acceptance criteria for RF-23 (post-MVP, in development for version 0.4.0; see 1
 - [x] Each published file, and nothing else, is confirmed once with its real path, next to the message on the status line.
 - [x] Nothing is opened unless the user asks for it; an unsupported or failed request is told in the confirmation and never as a failure of the export.
 - [x] Requests to the desktop block neither the window nor the file executor.
+- [x] The confirmation shows its message and an ordinary path without scrolling, whenever the system tells its title bar.
+- [x] `Show in folder` selects the exported file where the desktop offers it, and never says so when only the folder was opened.
 - [x] Eligibility, content, safe publication, configuration, and dependencies are unchanged.
 - [ ] Manual verification on a desktop (checklist in section 11.32).
 
@@ -2456,6 +2466,8 @@ At that time, no feature scope or release date for version 0.4.0 had been define
 - Capabilities are asked when a button is pressed rather than when the dialog opens: the answer is current, and an unavailable action can say why where it can be read, instead of being disabled.
 - A path is shown without `..` only if it is still the same file, which a symbolic link may change.
 - `PdfExportAction` now handles an executor that is shutting down as `ICalendarExportAction` did, and releases the guard.
+- Correction, after the maintainer saw the dialog too short to read on Ubuntu: the dialog was packed and then given the same size again with `setSize`. AWT keeps the content of a packed window when the window manager tells the title bar later, but keeps the outer size of a window whose size was set, so 37 pixels of title bar were taken from the texts. `WINDOW_OPENED` comes from Java, not from the window manager, so adjusting there could be too early. The dialog is now always sized with `pack()`, only moved afterwards, and measured again when its title bar or borders change.
+- The file is selected through `gdbus` rather than a D-Bus library, which would be another runtime dependency for one call. What tells that nobody took the request is the name of the D-Bus error, never the text of a message.
 
 **Tasks:**
 

@@ -72,7 +72,7 @@ final class ExportedFileLauncher {
      * and says so; it does not when showing the file was possible but failed.
      */
     Outcome showInFolder(Path file) {
-        return attempt("export.done.folder.failed", () -> {
+        return attempt("export.done.reveal.failed", () -> {
             if (!Files.isRegularFile(file)) {
                 return missingFile(file);
             }

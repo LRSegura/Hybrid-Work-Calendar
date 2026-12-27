@@ -40,7 +40,14 @@ final class WindowPlacement {
     static void keepOnScreen(Window window) {
         Rectangle usable = usableScreen(window);
         if (usable != null) {
-            window.setBounds(within(window.getBounds(), usable));
+            Rectangle bounds = within(window.getBounds(), usable);
+            if (bounds.getSize().equals(window.getSize())) {
+                // Setting the same size again would not be the same: a packed window keeps its
+                // content whole if the title bar is known later, and one with a set size does not.
+                window.setLocation(bounds.getLocation());
+            } else {
+                window.setBounds(bounds);
+            }
         }
     }
 

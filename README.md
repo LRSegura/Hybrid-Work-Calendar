@@ -852,8 +852,10 @@ Schedule that shows your saved vacation is still a work calendar. You can type a
 Once the file is saved, a small window shows where it is, with three buttons:
 
 - **Open file** opens it with the application your system uses for that type of file.
-- **Show in folder** asks your file manager to show it. Many Linux desktops cannot select a file from
-  another application; the folder is opened instead, and the window says so.
+- **Show in folder** asks your file manager to open the folder with the file selected. On Linux this works
+  with file managers that offer it to other applications, such as GNOME Files, and uses the `gdbus`
+  program, which most desktops already have (package `libglib2.0-bin` on Ubuntu and Debian). Without
+  them the folder is opened instead, and the window says that the file may not be selected.
 - **Close**, which Enter and Escape also press, opens nothing.
 
 Nothing is opened or imported unless you press one of the first two buttons. Opening an iCalendar file
