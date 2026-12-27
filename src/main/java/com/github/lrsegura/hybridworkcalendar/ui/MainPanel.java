@@ -922,7 +922,7 @@ final class MainPanel extends JPanel {
         updateSelectedWeekLegend();
     }
 
-    /** The selected week is drawn only in the monthly calendar and while weeks are selected. */
+    /** Both calendars draw the selected week, while weeks can be selected. */
     private void updateSelectedWeekLegend() {
         legendEntries.get(LegendItem.SELECTED_WEEK).setVisible(
                 mode == PlanningMode.WORK_SCHEDULE && selectedScheduleType().isHybrid());

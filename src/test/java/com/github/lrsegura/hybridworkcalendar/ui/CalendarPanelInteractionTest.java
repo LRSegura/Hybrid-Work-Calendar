@@ -225,6 +225,37 @@ class CalendarPanelInteractionTest {
     }
 
     @Test
+    @DisplayName("A hidden calendar selects nothing with the keyboard or the mouse, but shows the week it is given")
+    void hiddenCalendarSelectsNothing() {
+        JComponent grid = onEdt(panel::getGrid);
+        press(cell(ROW_OF_DECEMBER_13, 1));
+        pressKey(grid, KeyEvent.VK_DOWN);
+        LocalDate focused = onEdt(panel::getFocusedWeekStart);
+        assertEquals(WEEK_OF_DECEMBER_13.plusWeeks(1), focused, "another week than the selected one");
+
+        onEdt(() -> panel.setVisible(false));
+        pressKey(grid, KeyEvent.VK_ENTER);
+        pressKey(grid, KeyEvent.VK_SPACE);
+        press(cell(4, 3));
+        press(cell(4, 3).getDayLabel());
+        assertAll(
+                () -> assertEquals(WEEK_OF_DECEMBER_13, onEdt(panel::getSelectedWeekStart)),
+                () -> assertEquals(focused, onEdt(panel::getFocusedWeekStart), "a press does not move the focus either"),
+                () -> assertEquals(List.of(WEEK_OF_DECEMBER_13), notifiedSelections));
+
+        LocalDate given = LocalDate.of(2026, 12, 6);
+        onEdt(() -> panel.setSelectedWeekStart(given));
+        assertAll(
+                () -> assertEquals(given, onEdt(panel::getSelectedWeekStart)),
+                () -> assertEquals(List.of(WEEK_OF_DECEMBER_13), notifiedSelections));
+
+        onEdt(() -> panel.setVisible(true));
+        pressKey(grid, KeyEvent.VK_ENTER);
+        press(cell(4, 3));
+        assertEquals(List.of(WEEK_OF_DECEMBER_13, focused, LocalDate.of(2026, 12, 27)), notifiedSelections);
+    }
+
+    @Test
     @DisplayName("Keyboard focus stays within the six visible rows")
     void keyboardFocusIsClamped() {
         JComponent grid = onEdt(panel::getGrid);

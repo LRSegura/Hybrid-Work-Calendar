@@ -360,9 +360,9 @@ public final class CalendarPanel extends JPanel {
         }
     }
 
-    /** Reports the date that has the keyboard focus, in the vacation planner. */
+    /** Reports the date that has the keyboard focus, in the vacation planner. Nothing is chosen in a hidden view. */
     void chooseFocusedDate() {
-        if (focusedDate != null) {
+        if (focusedDate != null && isVisible()) {
             dateListener.accept(focusedDate);
         }
     }
@@ -385,8 +385,9 @@ public final class CalendarPanel extends JPanel {
         }
     }
 
+    /** Selects a week for the user, which a hidden view does not: the annual one is shown then. */
     private void selectWeek(LocalDate weekStart) {
-        if (weekStart.equals(selectedWeekStart)) {
+        if (!isVisible() || weekStart.equals(selectedWeekStart)) {
             return;
         }
         selectedWeekStart = weekStart;
@@ -682,7 +683,8 @@ public final class CalendarPanel extends JPanel {
 
         @Override
         public void mousePressed(MouseEvent event) {
-            if (!SwingUtilities.isLeftMouseButton(event)) {
+            // A press that reaches a hidden view does not move its focus either.
+            if (!isVisible() || !SwingUtilities.isLeftMouseButton(event)) {
                 return;
             }
             if (plan.selectable()) {

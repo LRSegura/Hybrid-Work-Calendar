@@ -148,7 +148,10 @@ class AnnualWeekSelectionTest {
     }
 
     private void key(int keyCode) {
-        JComponent grid = onEdt(annual::getMonthGrid);
+        key(onEdt(annual::getMonthGrid), keyCode);
+    }
+
+    private static void key(JComponent grid, int keyCode) {
         onEdt(() -> grid.getActionMap().get(grid.getInputMap(JComponent.WHEN_FOCUSED)
                 .get(KeyStroke.getKeyStroke(keyCode, 0))).actionPerformed(new ActionEvent(grid, 0, "")));
     }
@@ -504,6 +507,60 @@ class AnnualWeekSelectionTest {
             assertAll(() -> assertEquals(List.of(), outlined()), () -> assertEquals(weekStart, selected()));
             goToYear(2027);
             assertEquals(7, outlined().size());
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = ScheduleType.class, names = {"WEEKLY", "SINGLE_DAY_EVERY_FOUR_WEEKS"})
+        @DisplayName("While Annual is shown the hidden monthly view follows its week and selects none; shown again, it does")
+        void hiddenMonthly(ScheduleType type) throws IOException {
+            open(CYCLE);
+            choose(type);
+            press(JULY_1);
+            CalendarPanel monthly = onEdt(panel::getCalendarPanel);
+            LocalDate focused = onEdt(monthly::getFocusedWeekStart);
+            assertNotEquals(JUNE_27, focused, "the attempts are about another week");
+            assertEquals(JUNE_27, onEdt(monthly::getSelectedWeekStart), "the hidden view follows");
+
+            JComponent grid = onEdt(monthly::getGrid);
+            key(grid, KeyEvent.VK_ENTER);
+            key(grid, KeyEvent.VK_SPACE);
+            DayCell friday = onEdt(monthly::getCells).get(12);
+            send(friday, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, new Point(3, 3));
+            assertAll(
+                    () -> assertEquals(JUNE_27, selected()),
+                    () -> assertEquals(JUNE_27, onEdt(monthly::getSelectedWeekStart)),
+                    () -> assertEquals(dates("2027-06-27", "2027-07-03"), outlined()),
+                    () -> assertEquals(focused, onEdt(monthly::getFocusedWeekStart)),
+                    () -> assertEquals(ACTIVE, onEdt(panel::getActiveSchedule)),
+                    () -> assertColors(ACTIVE),
+                    () -> assertEquals(CYCLE, config()));
+
+            click(panel.getMonthlyViewButton());
+            assertEquals(JUNE_27, onEdt(monthly::getSelectedWeekStart));
+            key(grid, KeyEvent.VK_ENTER);
+            assertEquals(focused, selected());
+            layOut(698);
+            send(friday, MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, new Point(3, 3));
+            LocalDate week = onEdt(() -> WorkSchedule.weekStartOf(friday.getDate()));
+            assertAll(
+                    () -> assertNotEquals(focused, week),
+                    () -> assertEquals(week, selected()));
+            click(panel.getAnnualViewButton());
+            assertEquals(week.datesUntil(week.plusDays(7)).toList(), outlined());
+        }
+
+        @Test
+        @DisplayName("A hidden monthly view chooses no vacation start either")
+        void hiddenMonthlyInThePlanner() throws IOException {
+            open(CYCLE);
+            click(panel.getModeButton(PlanningMode.VACATION_PLANNER));
+            LocalDate start = LocalDate.of(2027, 8, 4);
+            press(start);
+            CalendarPanel monthly = onEdt(panel::getCalendarPanel);
+            assertNotEquals(start, onEdt(monthly::getFocusedDate));
+            key(onEdt(monthly::getGrid), KeyEvent.VK_ENTER);
+            send(onEdt(monthly::getCells).get(12), MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, new Point(3, 3));
+            assertEquals(start, onEdt(() -> panel.getPlanner().getState().getDraftStart()));
         }
 
         @Test
