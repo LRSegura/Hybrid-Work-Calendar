@@ -44,7 +44,7 @@ final class DayCell extends JPanel {
     private final JLabel modeLabel = new JLabel();
     /** Names the holiday or vacation day, at the end of the row of the day number. */
     private final JLabel planLabel = new JLabel();
-    /** The diamond of a holiday, before its name, or alone where the name has no room. */
+    /** The marks of a holiday and a company day off, before the word, or alone where it has no room. */
     private final JLabel holidayLabel = new JLabel();
     private final JPanel header = new DayHeader();
     // Both borders have the same insets, so marking today never shifts the cell content. They hold
@@ -102,7 +102,7 @@ final class DayCell extends JPanel {
         applyTexts();
     }
 
-    /** Marks the date as a holiday, vacation day or day off, or as none of them. */
+    /** Marks the date as a holiday, company day off, vacation day or day off, or as none of them. */
     void showStatus(DayStatus status) {
         this.status = Objects.requireNonNull(status, "Status must not be null.");
         applyThemeColors();
@@ -121,6 +121,7 @@ final class DayCell extends JPanel {
     private void applyTexts() {
         modeLabel.setText(workMode == null ? " " : modeName(workMode, messages));
         planLabel.setText(status.holiday().isPresent() ? messages.text("day.mark.holiday")
+                : status.companyDay().isPresent() ? messages.text("day.mark.companyDay")
                 : status.vacation() == VacationDay.CHARGED ? messages.text("day.mark.vacation") : "");
         String description = describe(date, workMode, today, null, status, messages);
         setToolTipText(description);
@@ -155,7 +156,7 @@ final class DayCell extends JPanel {
         modeLabel.setForeground(CalendarStyle.color(
                 inVisibleMonth ? CalendarStyle.MODE_TEXT : CalendarStyle.ADJACENT_MONTH_MODE_TEXT));
         planLabel.setForeground(modeLabel.getForeground());
-        holidayLabel.setIcon(status.holiday().isPresent() ? new PlanMarks.HolidayIcon(10) : null);
+        holidayLabel.setIcon(PlanMarks.dayIcon(status, 10));
         setBackground(backgroundColor());
         setBorder(today ? todayBorder : regularBorder);
     }
@@ -277,7 +278,7 @@ final class DayCell extends JPanel {
      * @param workMode     its work mode, or null for a non-working day or when no hybrid cycle is active
      * @param today        whether the date is the current system date
      * @param noCycleLabel what a working day without a work mode is called, or null to name nothing
-     * @param status       the holiday, vacation day or day off on the date
+     * @param status       the holiday, company day off, vacation day or day off on the date
      * @param messages     the language of the description
      */
     static String describe(LocalDate date, WorkMode workMode, boolean today, String noCycleLabel, DayStatus status,
@@ -294,6 +295,11 @@ final class DayCell extends JPanel {
             String name = status.holiday().get().name();
             description = name.isEmpty() ? messages.format("day.holiday", description)
                     : messages.format("day.holiday.named", description, name);
+        }
+        if (status.companyDay().isPresent()) {
+            String name = status.companyDay().get().name();
+            description = name.isEmpty() ? messages.format("day.companyDay", description)
+                    : messages.format("day.companyDay.named", description, name);
         }
         description = switch (status.vacation()) {
             case NONE -> description;

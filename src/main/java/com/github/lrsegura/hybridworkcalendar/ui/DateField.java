@@ -86,6 +86,15 @@ final class DateField extends JPanel {
         }
     }
 
+    /** Whether the date can be edited. */
+    @Override
+    public void setEnabled(boolean enabled) {
+        super.setEnabled(enabled);
+        dayField.setEnabled(enabled);
+        monthComboBox.setEnabled(enabled);
+        yearField.setEnabled(enabled);
+    }
+
     /** Runs an action at every change of the date. */
     void onChange(Runnable action) {
         DocumentListener listener = new DocumentListener() {

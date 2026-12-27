@@ -24,9 +24,11 @@ import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult.StoredPreferences;
+import com.github.lrsegura.hybridworkcalendar.domain.DayCategory;
 import com.github.lrsegura.hybridworkcalendar.domain.Holiday;
 import com.github.lrsegura.hybridworkcalendar.domain.HolidayCalendar;
 import com.github.lrsegura.hybridworkcalendar.domain.PlannerDates;
+import com.github.lrsegura.hybridworkcalendar.domain.RegisteredDay;
 import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationRequest;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
@@ -87,9 +89,12 @@ import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
  * <p>The vacation planner (RF-17) adds optional entries to any version, which change nothing in
  * the meaning of the others: one {@code holiday.<ISO date>} entry per registered holiday, whose
  * value is its name or empty, and {@code vacation.start} with {@code vacation.days}, both or none,
- * for the one saved plan. Only what the user entered is stored, never a calculated date.
+ * for the one saved plan. Only what the user entered is stored, never a calculated date. Company
+ * days off (RF-22) are {@code companyDayOff.<ISO date>} entries of the same form, independent of
+ * the holidays: a date may have both.
  *
  * <pre>
+ * companyDayOff.2027-12-24=Example company break
  * holiday.2027-01-21=Example holiday
  * vacation.days=10
  * vacation.start=2027-01-11
@@ -119,6 +124,8 @@ public final class ApplicationConfigStore {
     static final String LANGUAGE_KEY = "language";
     /** Followed by the ISO date of the holiday. */
     static final String HOLIDAY_KEY_PREFIX = "holiday.";
+    /** Followed by the ISO date of the company day off. */
+    static final String COMPANY_DAY_KEY_PREFIX = "companyDayOff.";
     static final String VACATION_START_KEY = "vacation.start";
     static final String VACATION_DAYS_KEY = "vacation.days";
 
@@ -291,12 +298,12 @@ public final class ApplicationConfigStore {
     }
 
     /**
-     * Saves the registered holidays, replacing those in the file, and keeps every other entry
-     * exactly as the file holds it: the schema version, the cycle, the preferences and the saved
-     * vacation plan, invalid ones included. A holiday entry that is not valid is kept too, unless
-     * its date is among the saved ones.
+     * Saves the registered holidays and company days off together, replacing those in the file, and
+     * keeps every other entry exactly as the file holds it: the schema version, the cycle, the
+     * preferences and the saved vacation plan, invalid ones included. An entry of these days that is
+     * not valid is kept too, unless its date is among the saved ones of its category.
      *
-     * @param holidays the complete collection to save
+     * @param holidays the complete collection to save, of both categories
      * @throws IOException if the file could not be read or written, or if it cannot be kept as it
      *                     is (it is not a properties file or has an unknown schema); the file is then
      *                     left unchanged
@@ -304,11 +311,21 @@ public final class ApplicationConfigStore {
     public synchronized void saveHolidays(HolidayCalendar holidays) throws IOException {
         Objects.requireNonNull(holidays, "Holidays must not be null.");
         Map<String, String> entries = plannerEntries();
-        entries.entrySet().removeIf(entry -> parseHoliday(entry.getKey(), entry.getValue()).isPresent());
-        for (Holiday holiday : holidays.getHolidays()) {
-            entries.put(HOLIDAY_KEY_PREFIX + holiday.date(), holiday.name());
+        for (DayCategory category : DayCategory.values()) {
+            entries.entrySet().removeIf(entry -> parseDay(category, entry.getKey(), entry.getValue()).isPresent());
+            for (RegisteredDay day : holidays.getDays(category)) {
+                entries.put(keyPrefix(category) + day.date(), day.name());
+            }
         }
+        // One write for both categories, so that the file never has only one of the changes.
         write(entries);
+    }
+
+    private static String keyPrefix(DayCategory category) {
+        return switch (category) {
+            case PUBLIC_HOLIDAY -> HOLIDAY_KEY_PREFIX;
+            case COMPANY_DAY_OFF -> COMPANY_DAY_KEY_PREFIX;
+        };
     }
 
     /**
@@ -570,27 +587,18 @@ public final class ApplicationConfigStore {
     }
 
     private StoredPlanner readPlanner(Properties properties) {
-        List<Holiday> holidays = new ArrayList<>();
-        List<String> invalidKeys = new ArrayList<>();
-        for (String key : properties.stringPropertyNames()) {
-            if (key.startsWith(HOLIDAY_KEY_PREFIX)) {
-                parseHoliday(key, properties.getProperty(key)).ifPresentOrElse(holidays::add, () -> invalidKeys.add(key));
-            }
-        }
-        Optional<LocalizedMessage> holidayWarning = Optional.empty();
-        if (!invalidKeys.isEmpty()) {
-            invalidKeys.sort(null);
-            String named = String.join(", ", invalidKeys.subList(0, Math.min(MAX_NAMED_ENTRIES, invalidKeys.size())));
-            holidayWarning = Optional.of(LocalizedMessage.of(invalidKeys.size() > MAX_NAMED_ENTRIES
-                    ? "config.holidays.invalid.andOthers" : "config.holidays.invalid", configFile.toString(), named));
-        }
+        List<RegisteredDay> days = new ArrayList<>();
+        Optional<LocalizedMessage> holidayWarning = readDays(properties, DayCategory.PUBLIC_HOLIDAY,
+                "config.holidays.invalid", days);
+        Optional<LocalizedMessage> companyDayWarning = readDays(properties, DayCategory.COMPANY_DAY_OFF,
+                "config.companyDays.invalid", days);
 
-        // Each key names one date, so the valid entries never repeat a date.
-        HolidayCalendar calendar = HolidayCalendar.of(holidays);
+        // Each key names one date, so the valid entries of a category never repeat a date.
+        HolidayCalendar calendar = HolidayCalendar.of(days);
         String startText = value(properties, VACATION_START_KEY);
         String daysText = value(properties, VACATION_DAYS_KEY);
         if (startText == null && daysText == null) {
-            return new StoredPlanner(calendar, holidayWarning, Optional.empty(), Optional.empty());
+            return new StoredPlanner(calendar, holidayWarning, companyDayWarning, Optional.empty(), Optional.empty());
         }
         LocalizedMessage error = null;
         VacationRequest vacation = null;
@@ -608,16 +616,35 @@ public final class ApplicationConfigStore {
                 vacation = new VacationRequest(start.get(), Integer.parseInt(daysText));
             }
         }
-        return new StoredPlanner(calendar, holidayWarning, Optional.ofNullable(vacation), error == null
+        return new StoredPlanner(calendar, holidayWarning, companyDayWarning, Optional.ofNullable(vacation), error == null
                 ? Optional.empty() : Optional.of(LocalizedMessage.of("config.vacation.invalid", configFile.toString(), error)));
     }
 
-    /** The holiday an entry holds, or empty if it is not a holiday entry or not a valid one. */
-    private static Optional<Holiday> parseHoliday(String key, String name) {
-        if (!key.startsWith(HOLIDAY_KEY_PREFIX) || !Holiday.isValidName(name)) {
+    /** Adds the valid entries of a category to the days, and returns the warning that names the others. */
+    private Optional<LocalizedMessage> readDays(Properties properties, DayCategory category, String warningKey,
+            List<RegisteredDay> days) {
+        List<String> invalidKeys = new ArrayList<>();
+        for (String key : properties.stringPropertyNames()) {
+            if (key.startsWith(keyPrefix(category))) {
+                parseDay(category, key, properties.getProperty(key)).ifPresentOrElse(days::add, () -> invalidKeys.add(key));
+            }
+        }
+        if (invalidKeys.isEmpty()) {
             return Optional.empty();
         }
-        return parsePlannerDate(key.substring(HOLIDAY_KEY_PREFIX.length())).map(date -> new Holiday(date, name));
+        invalidKeys.sort(null);
+        String named = String.join(", ", invalidKeys.subList(0, Math.min(MAX_NAMED_ENTRIES, invalidKeys.size())));
+        return Optional.of(LocalizedMessage.of(invalidKeys.size() > MAX_NAMED_ENTRIES ? warningKey + ".andOthers"
+                : warningKey, configFile.toString(), named));
+    }
+
+    /** The day an entry holds, or empty if it is not an entry of the category or not a valid one. */
+    private static Optional<RegisteredDay> parseDay(DayCategory category, String key, String name) {
+        if (!key.startsWith(keyPrefix(category)) || !Holiday.isValidName(name)) {
+            return Optional.empty();
+        }
+        return parsePlannerDate(key.substring(keyPrefix(category).length()))
+                .map(date -> RegisteredDay.of(category, date, name));
     }
 
     /** Parses an ISO date strictly, within the years the planner supports. */

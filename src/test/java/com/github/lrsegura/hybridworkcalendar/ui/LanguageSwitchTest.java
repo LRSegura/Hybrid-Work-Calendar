@@ -400,7 +400,7 @@ class LanguageSwitchTest {
                         () -> assertEquals(List.of("Do", "Lu", "Ma", "Mi", "Ju", "Vi", "Sá"),
                                 january.getDayNameLabels().stream().map(javax.swing.JLabel::getText).toList()),
                         () -> assertEquals(List.of("Remoto", "Presencial", "Días no laborables", "Hoy", "Semana seleccionada",
-                                "Día de vacaciones", "Descanso", "Feriado"),
+                                "Día de vacaciones", "Descanso", "Feriado", "Día libre de empresa"),
                                 panel.getLegendEntries().stream().map(javax.swing.JLabel::getText).toList()),
                         () -> assertEquals("Ciclo semanal", rendered(panel.getScheduleTypeComboBox(), ScheduleType.WEEKLY)),
                         () -> assertEquals("Elige un día", rendered(panel.getOnSiteDayComboBox(), null)),

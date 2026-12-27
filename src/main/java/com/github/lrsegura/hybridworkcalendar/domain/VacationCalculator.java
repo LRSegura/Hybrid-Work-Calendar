@@ -11,8 +11,8 @@ import com.github.lrsegura.hybridworkcalendar.domain.VacationOutcome.Problem;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationResult.WorkModeDays;
 
 /**
- * Calculates a vacation from its start and its number of working days. Weekends and registered
- * holidays are never spent, so they lengthen the vacation by themselves. The schedule changes no
+ * Calculates a vacation from its start and its number of working days. Weekends, registered
+ * holidays and company days off are never spent, so they lengthen the vacation by themselves. The schedule changes no
  * date: it only tells, if it is hybrid, how many of the days spent were on-site.
  */
 public final class VacationCalculator {
@@ -24,7 +24,7 @@ public final class VacationCalculator {
      * Calculates a vacation.
      *
      * @param request  the start and the number of days
-     * @param holidays the registered holidays
+     * @param holidays the registered holidays and company days off
      * @param schedule the active schedule, or null when there is none
      * @return the result, or why the request has none; the request is never adjusted
      * @throws NullPointerException if the request or the holidays are null
@@ -39,15 +39,24 @@ public final class VacationCalculator {
         if (holidays.isHoliday(start)) {
             return new Invalid(request, Problem.START_ON_HOLIDAY);
         }
+        if (!holidays.isWorkingDay(start)) {
+            return new Invalid(request, Problem.START_ON_COMPANY_DAY);
+        }
 
         List<LocalDate> charged = new ArrayList<>(request.days());
         int weekdayHolidays = 0;
+        int weekdayCompanyDays = 0;
         LocalDate date = start;
         while (true) {
             if (holidays.isWorkingDay(date)) {
                 charged.add(date);
             } else if (!CalendarMonth.isWeekend(date)) {
-                weekdayHolidays++;
+                // A date with both reasons is one day, counted as the holiday it is.
+                if (holidays.isHoliday(date)) {
+                    weekdayHolidays++;
+                } else {
+                    weekdayCompanyDays++;
+                }
             }
             if (charged.size() == request.days()) {
                 break;
@@ -65,7 +74,7 @@ public final class VacationCalculator {
             return new Invalid(request, Problem.OUTSIDE_SUPPORTED_DATES);
         }
         return new VacationResult(request, end, returnToWork, workedBefore.plusDays(1), returnToWork.minusDays(1),
-                charged, weekdayHolidays,
+                charged, weekdayHolidays, weekdayCompanyDays,
                 Optional.ofNullable(WorkSchedule.hybridCycleOf(schedule)).map(cycle -> countModes(charged, cycle)));
     }
 

@@ -58,6 +58,8 @@ final class ICalendarOptionsPanel extends JPanel {
     private final Map<ExportScope, JRadioButton> periodButtons = new EnumMap<>(ExportScope.class);
     private final Map<EventCategory, JCheckBox> categoryButtons = new EnumMap<>(EventCategory.class);
     private final Map<WorkdayFilter, JRadioButton> filterButtons = new EnumMap<>(WorkdayFilter.class);
+    /** Whether to include company days off in the periods that have some. */
+    private boolean companyDaysWanted;
     private final JLabel fileNameLabel = new JLabel();
     private final JButton exportButton = new JButton();
     private final JButton cancelButton = new JButton();
@@ -90,7 +92,10 @@ final class ICalendarOptionsPanel extends JPanel {
         for (ExportScope scope : ExportScope.values()) {
             JRadioButton button = radio(periodLabel(scope), messages.mnemonic("ics.period." + scope.name() + ".mnemonic"),
                     periodHeading);
-            button.addItemListener(event -> showFileName());
+            button.addItemListener(event -> {
+                showFileName();
+                updateCompanyDays();
+            });
             periodGroup.add(button);
             periodButtons.put(scope, button);
             periods.add(button);
@@ -117,7 +122,7 @@ final class ICalendarOptionsPanel extends JPanel {
             contents.add(button);
         }
         form.add(contents, groupCell(row++));
-        if (snapshot.plan().hasVacation() || snapshot.plan().hasHolidays()) {
+        if (!snapshot.plan().isEmpty()) {
             JLabel precedence = new JLabel(messages.text("ics.options.precedence"));
             precedence.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HINT);
             precedence.setBorder(CalendarStyle.padding(4, 16, 0, 0));
@@ -169,11 +174,34 @@ final class ICalendarOptionsPanel extends JPanel {
             }
         });
 
+        companyDaysWanted = initial.categories().contains(EventCategory.COMPANY_DAYS_OFF);
+        JCheckBox companyDays = categoryButtons.get(EventCategory.COMPANY_DAYS_OFF);
+        // Only the user's clicks: the box is also cleared while the period has no company days.
+        companyDays.addActionListener(event -> companyDaysWanted = companyDays.isSelected());
         periodButtons.get(initial.scope()).setSelected(true);
         filterButtons.get(initial.filter()).setSelected(true);
-        initial.categories().forEach(category -> categoryButtons.get(category).setSelected(snapshot.isAvailable(category)));
+        initial.categories().stream().filter(category -> category != EventCategory.COMPANY_DAYS_OFF)
+                .forEach(category -> categoryButtons.get(category).setSelected(snapshot.isAvailable(category)));
+        updateCompanyDays();
         updateEnabled();
         showFileName();
+    }
+
+    /**
+     * Company days off can be included only in a period that has some. The choice made for one
+     * period is back when it is selected again.
+     */
+    private void updateCompanyDays() {
+        ExportScope scope = selected(periodButtons);
+        JCheckBox button = categoryButtons.get(EventCategory.COMPANY_DAYS_OFF);
+        if (scope == null || button == null) {
+            // Still being built, or between the two periods.
+            return;
+        }
+        boolean available = snapshot.isAvailable(EventCategory.COMPANY_DAYS_OFF, scope);
+        button.setEnabled(available);
+        button.setSelected(available && companyDaysWanted);
+        button.setToolTipText(available ? null : messages.text("ics.category.COMPANY_DAYS_OFF.unavailable"));
     }
 
     /** The filter is about workdays only, and an export includes something. */

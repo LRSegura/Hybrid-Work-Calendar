@@ -6,9 +6,12 @@ public enum EventCategory {
     /** The workdays of the active schedule. */
     WORK_SCHEDULE,
 
-    /** The vacation days spent, never the weekends or holidays between them. */
+    /** The vacation days spent, never the non-working days between them. */
     VACATION,
 
     /** The registered holidays, on weekends too. */
-    HOLIDAYS
+    HOLIDAYS,
+
+    /** The company days off (RF-22), on weekends too. */
+    COMPANY_DAYS_OFF
 }

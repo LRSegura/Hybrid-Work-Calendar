@@ -66,7 +66,7 @@ class HolidayCalendarTest {
                 () -> assertTrue(calendar.isHoliday(THURSDAY)),
                 () -> assertThrows(UnsupportedOperationException.class, () -> calendar.getHolidays().clear()),
                 () -> assertEquals(HolidayCalendar.of(List.of(new Holiday(THURSDAY, "Private"))), calendar),
-                () -> assertEquals("HolidayCalendar[1 holidays]", calendar.toString()));
+                () -> assertEquals("HolidayCalendar[1 holidays, 0 company days off]", calendar.toString()));
     }
 
     @Test
@@ -98,5 +98,27 @@ class HolidayCalendarTest {
                 () -> assertThrows(IllegalArgumentException.class, () -> new Holiday(PlannerDates.FIRST.minusDays(1), "")),
                 () -> assertThrows(IllegalArgumentException.class, () -> new Holiday(PlannerDates.LAST.plusDays(1), "")),
                 () -> assertThrows(NullPointerException.class, () -> new Holiday(null, "")));
+    }
+
+    @Test
+    @DisplayName("RF-22: both categories in one calendar, a date in either or both, and one rule for working days")
+    void categories() {
+        LocalDate both = LocalDate.of(2027, 12, 24);
+        LocalDate company = LocalDate.of(2027, 12, 23);
+        HolidayCalendar calendar = HolidayCalendar.of(List.of(new CompanyDayOff(both, "Closing"), new Holiday(both, "Eve"),
+                new CompanyDayOff(company, "")));
+        assertAll(
+                () -> assertEquals(List.of(new Holiday(both, "Eve")), calendar.getHolidays()),
+                () -> assertEquals(List.of(new CompanyDayOff(company, ""), new CompanyDayOff(both, "Closing")), calendar.getCompanyDays()),
+                () -> assertTrue(calendar.isHoliday(both) && calendar.isCompanyDay(both)),
+                () -> assertFalse(calendar.isHoliday(company)),
+                () -> assertFalse(calendar.isWorkingDay(company) || calendar.isWorkingDay(both)),
+                () -> assertTrue(calendar.isWorkingDay(LocalDate.of(2027, 12, 22))),
+                () -> assertTrue(HolidayCalendar.of(List.of(new Holiday(both, ""))).hashCode() != 0),
+                () -> assertFalse(HolidayCalendar.of(List.of(new Holiday(both, ""))).equals(
+                        HolidayCalendar.of(List.of(new CompanyDayOff(both, "")))), "the category is part of what is registered"),
+                () -> assertThrows(IllegalArgumentException.class, () -> HolidayCalendar.of(
+                        List.of(new CompanyDayOff(both, "a"), new CompanyDayOff(both, "b")))),
+                () -> assertThrows(IllegalArgumentException.class, () -> new CompanyDayOff(both, "x".repeat(121))));
     }
 }

@@ -53,9 +53,10 @@ final class CalendarStyle {
     static final String WEEK_HOVER_FILL = PREFIX + "weekHoverBackground";
     static final String WEEK_FOCUS_OUTLINE = PREFIX + "weekFocusOutlineColor";
 
-    /** The strip of vacation days and days off, and the holiday diamond (RF-17). */
+    /** The strip of vacation days and days off, the holiday diamond (RF-17) and the company day square (RF-22). */
     static final String VACATION_MARK = PREFIX + "vacationMarkColor";
     static final String HOLIDAY_MARK = PREFIX + "holidayMarkColor";
+    static final String COMPANY_DAY_MARK = PREFIX + "companyDayMarkColor";
 
     // ---- Settings and status ------------------------------------------------------------
     // Some of these colors are only referenced by the style classes; they are listed so that
@@ -116,7 +117,7 @@ final class CalendarStyle {
             CELL_BORDER, DAY_TEXT, NON_WORKING_DAY_TEXT, ADJACENT_MONTH_DAY_TEXT,
             ADJACENT_MONTH_NON_WORKING_DAY_TEXT, MODE_TEXT, ADJACENT_MONTH_MODE_TEXT, DAY_NAME_TEXT,
             WEEKEND_DAY_NAME_TEXT, TODAY_OUTLINE, WEEK_SELECTION_OUTLINE, WEEK_SELECTION_FILL,
-            WEEK_HOVER_FILL, WEEK_FOCUS_OUTLINE, VACATION_MARK, HOLIDAY_MARK, ACCENT, ACCENT_HOVER, ACCENT_PRESSED, PRIMARY_BUTTON_TEXT,
+            WEEK_HOVER_FILL, WEEK_FOCUS_OUTLINE, VACATION_MARK, HOLIDAY_MARK, COMPANY_DAY_MARK, ACCENT, ACCENT_HOVER, ACCENT_PRESSED, PRIMARY_BUTTON_TEXT,
             PRIMARY_BUTTON_FOCUS, PANEL_BACKGROUND, SUBTLE_BORDER, READ_ONLY_FIELD_BACKGROUND, SECONDARY_TEXT,
             ACTIVE_CYCLE_INDICATOR, NO_CYCLE_INDICATOR, STATUS_INFO_TEXT, STATUS_ERROR_TEXT);
     private static final List<String> SIZE_KEYS = List.of(CONTROL_MINIMUM_HEIGHT, CELL_ARC, WEEK_ARC, COMPACT_CELL_ARC);

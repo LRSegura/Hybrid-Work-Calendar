@@ -2,6 +2,7 @@ package com.github.lrsegura.hybridworkcalendar.domain;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -64,6 +65,21 @@ class VacationSearchTest {
                         "a vacation may end after the range"),
                 () -> results.forEach(result -> assertEquals(VacationCalculator.calculate(
                         new VacationRequest(result.start(), 10), holidays, WEEKLY_3X1), result)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(VacationObjective.class)
+    @DisplayName("RF-22: a company day off is no start, and gives the same dates and order as a holiday would")
+    void companyDays(VacationObjective objective) {
+        HolidayCalendar company = HolidayCalendar.of(List.of(new CompanyDayOff(january(20), "")));
+        VacationSearch search = new VacationSearch(JANUARY_1, JANUARY_31, 5, objective);
+        List<VacationResult> results = search.run(company, WEEKLY_3X1);
+        assertAll(
+                () -> assertFalse(starts(results).contains(january(20))),
+                () -> assertEquals(20, results.size()),
+                () -> results.forEach(result -> assertEquals(VacationCalculator.calculate(result.request(), company, WEEKLY_3X1), result)),
+                () -> assertTrue(objective == VacationObjective.WEEKDAY_HOLIDAYS
+                        || starts(search.run(holidays(january(20)), WEEKLY_3X1)).getFirst().equals(starts(results).getFirst())));
     }
 
     @Test

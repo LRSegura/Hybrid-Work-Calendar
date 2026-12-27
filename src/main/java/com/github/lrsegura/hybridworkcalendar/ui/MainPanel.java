@@ -917,7 +917,8 @@ final class MainPanel extends JPanel {
         boolean vacation = planning || plan.overlay().vacation().isPresent();
         legendEntries.get(LegendItem.VACATION_DAY).setVisible(vacation);
         legendEntries.get(LegendItem.DAY_OFF).setVisible(vacation);
-        legendEntries.get(LegendItem.HOLIDAY).setVisible(planning || !plan.overlay().holidays().isEmpty());
+        legendEntries.get(LegendItem.HOLIDAY).setVisible(planning || !plan.overlay().holidays().getHolidays().isEmpty());
+        legendEntries.get(LegendItem.COMPANY_DAY).setVisible(!plan.overlay().holidays().getCompanyDays().isEmpty());
         // Without a hybrid cycle to come, no date is colored by its work mode.
         legendEntries.get(LegendItem.REMOTE).setVisible(!isNotHybrid(activeSchedule));
         legendEntries.get(LegendItem.ON_SITE).setVisible(!isNotHybrid(activeSchedule));
@@ -952,7 +953,7 @@ final class MainPanel extends JPanel {
         StoredPlanner stored = loaded.planner();
         LocalizedMessage warnings = null;
         for (LocalizedMessage warning : new LocalizedMessage[] {loaded.lastHybrid().warning().orElse(null),
-                stored.holidayWarning().orElse(null),
+                stored.holidayWarning().orElse(null), stored.companyDayWarning().orElse(null),
                 stored.vacationWarning().orElse(null), planner.savedPlanProblem()}) {
             if (warning != null) {
                 warnings = warnings == null ? warning : LocalizedMessage.of("status.twoSentences", warnings, warning);
@@ -1066,7 +1067,7 @@ final class MainPanel extends JPanel {
      */
     Optional<ICalendarExportAction.Snapshot> exportSnapshot() {
         ICalendarExportAction.Plan plan = exportedPlan();
-        if (WorkSchedule.hybridCycleOf(activeSchedule) == null && !plan.hasVacation() && !plan.hasHolidays()) {
+        if (WorkSchedule.hybridCycleOf(activeSchedule) == null && plan.isEmpty()) {
             return Optional.empty();
         }
         return Optional.of(new ICalendarExportAction.Snapshot(activeSchedule, visibleMonth.getYearMonth(), view,
@@ -2237,10 +2238,11 @@ final class MainPanel extends JPanel {
         SELECTED_WEEK("legend.selectedWeek"),
         VACATION_DAY("legend.vacationDay"),
         DAY_OFF("legend.dayOff"),
-        HOLIDAY("legend.holiday");
+        HOLIDAY("legend.holiday"),
+        COMPANY_DAY("legend.companyDay");
 
         /** The marks of holidays and vacations, apart from what the cycle and the calendar show. */
-        private static final Set<LegendItem> PLAN = EnumSet.of(VACATION_DAY, DAY_OFF, HOLIDAY);
+        private static final Set<LegendItem> PLAN = EnumSet.of(VACATION_DAY, DAY_OFF, HOLIDAY, COMPANY_DAY);
 
         /** The message key of its text. */
         private final String key;
@@ -2264,6 +2266,7 @@ final class MainPanel extends JPanel {
                 case VACATION_DAY -> new PlanMarks.StripIcon(CalendarOverlay.VacationDay.CHARGED);
                 case DAY_OFF -> new PlanMarks.StripIcon(CalendarOverlay.VacationDay.DAY_OFF);
                 case HOLIDAY -> new PlanMarks.HolidayIcon(14);
+                case COMPANY_DAY -> new PlanMarks.CompanyDayIcon(14);
             };
         }
     }

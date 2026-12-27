@@ -4,13 +4,13 @@ import java.time.LocalDate;
 import java.util.Objects;
 
 /**
- * A public holiday registered by hand: one concrete date, which never repeats by itself, and an
- * optional name in the user's own words.
+ * A public holiday the user registered, by hand or from a calendar: one concrete date, which never
+ * repeats by itself, and an optional name in the user's own words.
  *
  * @param date the date, in the years {@linkplain PlannerDates 0001 to 9999}; weekends are allowed
  * @param name the name without surrounding whitespace, or an empty text for none
  */
-public record Holiday(LocalDate date, String name) {
+public record Holiday(LocalDate date, String name) implements RegisteredDay {
 
     /** Longest name, in Unicode code points. */
     public static final int MAX_NAME_LENGTH = 120;
@@ -31,7 +31,15 @@ public record Holiday(LocalDate date, String name) {
         }
     }
 
-    /** Tells whether a name is short enough and on one line, once trimmed. An empty name is valid. */
+    @Override
+    public DayCategory category() {
+        return DayCategory.PUBLIC_HOLIDAY;
+    }
+
+    /**
+     * Tells whether a name of a registered day is short enough and on one line, once trimmed. An
+     * empty name is valid.
+     */
     public static boolean isValidName(String name) {
         String trimmed = name.strip();
         return trimmed.codePointCount(0, trimmed.length()) <= MAX_NAME_LENGTH

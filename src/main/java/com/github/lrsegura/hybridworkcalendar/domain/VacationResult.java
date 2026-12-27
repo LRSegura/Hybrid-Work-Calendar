@@ -19,12 +19,14 @@ import java.util.Optional;
  * @param restEnd         last of the consecutive days off, the day before the return to work
  * @param chargedDates    the working days spent, in order: exactly as many as asked for
  * @param weekdayHolidays registered holidays from Monday to Friday between the start and the end
+ * @param weekdayCompanyDays company days off from Monday to Friday between the start and the end
+ *                        that are not holidays too, so that no date is in both counts
  * @param workModeDays    the spent days by work mode, or empty when no hybrid schedule is active:
  *                        unknown or not applicable, which is not the same as none
  */
 public record VacationResult(VacationRequest request, LocalDate end, LocalDate returnToWork, LocalDate restStart,
-        LocalDate restEnd, List<LocalDate> chargedDates, int weekdayHolidays, Optional<WorkModeDays> workModeDays)
-        implements VacationOutcome {
+        LocalDate restEnd, List<LocalDate> chargedDates, int weekdayHolidays, int weekdayCompanyDays,
+        Optional<WorkModeDays> workModeDays) implements VacationOutcome {
 
     public VacationResult {
         Objects.requireNonNull(request, "Request must not be null.");
@@ -37,8 +39,8 @@ public record VacationResult(VacationRequest request, LocalDate end, LocalDate r
     }
 
     /**
-     * The vacation days spent by the mode they were scheduled in. Holidays and weekends are never
-     * spent, so they are in neither count.
+     * The vacation days spent by the mode they were scheduled in. Weekends, holidays and company
+     * days off are never spent, so they are in neither count.
      *
      * @param onSite on-site days avoided
      * @param remote remote days covered
@@ -50,7 +52,7 @@ public record VacationResult(VacationRequest request, LocalDate end, LocalDate r
         return request.start();
     }
 
-    /** Days from the start to the end, the weekends and holidays between them included. */
+    /** Days from the start to the end, the non-working days between them included. */
     public int calendarDays() {
         return daysBetween(start(), end);
     }
@@ -60,7 +62,7 @@ public record VacationResult(VacationRequest request, LocalDate end, LocalDate r
         return daysBetween(restStart, restEnd);
     }
 
-    /** Tells whether a vacation day is spent on a date; never true for weekends and holidays. */
+    /** Tells whether a vacation day is spent on a date; never true for a non-working day. */
     public boolean isCharged(LocalDate date) {
         return Collections.binarySearch(chargedDates, date) >= 0;
     }

@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import javax.swing.Box;
@@ -34,6 +35,9 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Localizable;
 import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
 import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedValue;
 import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
+import com.github.lrsegura.hybridworkcalendar.imports.CalendarImporter;
+import com.github.lrsegura.hybridworkcalendar.imports.ImportAnalysis;
+import com.github.lrsegura.hybridworkcalendar.imports.ImportSource;
 
 /**
  * The vacation planner of the main window (RF-17): its settings section, which takes the place of
@@ -50,6 +54,7 @@ final class VacationPlanner {
     private final PlannerState state;
     private final ApplicationConfigStore configStore;
     private final Host host;
+    private final CalendarImporter importer = new CalendarImporter();
     private PlannerDialogs dialogs;
     private Messages messages;
     private boolean busy;
@@ -220,7 +225,8 @@ final class VacationPlanner {
     void chooseDate(LocalDate date) {
         LocalizedMessage problem = !PlannerDates.isSupported(date) ? LocalizedMessage.of("planner.date.unsupported")
                 : state.getHolidays().isWorkingDay(date) ? null
-                : LocalizedMessage.of(state.getHolidays().isHoliday(date) ? "planner.date.holiday" : "planner.date.weekend",
+                : LocalizedMessage.of(state.getHolidays().isHoliday(date) ? "planner.date.holiday"
+                        : state.getHolidays().isCompanyDay(date) ? "planner.date.companyDay" : "planner.date.weekend",
                         LocalizedValue.mediumDateInSentence(date));
         if (problem != null) {
             dateProblem = problem;
@@ -327,8 +333,17 @@ final class VacationPlanner {
 
     private void manageHolidays() {
         if (!busy) {
-            dialogs.manageHolidays(messages, state.getHolidays(), host.proposedDate(), this::saveHolidays);
+            dialogs.manageHolidays(messages, state.getHolidays(), host.proposedDate(), this::saveHolidays,
+                    this::analyzeCalendar);
         }
+    }
+
+    /** Reads a calendar on the file executor; the state and the file do not change. */
+    private void analyzeCalendar(ImportSource source, int firstYear, int lastYear, BooleanSupplier cancelled,
+            Consumer<ImportAnalysis> onAnalyzed, Consumer<Localizable> onFailed) {
+        ImportAnalysis[] analysis = new ImportAnalysis[1];
+        host.runInBackground(() -> analysis[0] = importer.analyze(source, firstYear, lastYear, cancelled),
+                () -> onAnalyzed.accept(analysis[0]), failure -> onFailed.accept(FileProblems.describe(failure)));
     }
 
     private void saveHolidays(HolidayCalendar holidays, Runnable onSaved, Consumer<Localizable> onFailed) {

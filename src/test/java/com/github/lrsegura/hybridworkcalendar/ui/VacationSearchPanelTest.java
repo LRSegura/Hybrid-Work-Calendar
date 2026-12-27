@@ -189,7 +189,7 @@ class VacationSearchPanelTest {
             assertAll(
                     () -> assertEquals(List.of(), used),
                     () -> assertFalse(starts(panel).contains(LocalDate.of(2027, 1, 18))),
-                    () -> assertTrue(panel.getMessageText().startsWith("The cycle or the holidays changed")));
+                    () -> assertTrue(panel.getMessageText().startsWith("The cycle or the non-working days changed")));
             inputs = new VacationSearchPanel.Inputs(inputs.holidays(), null);
             panel.getUseButton().doClick(0);
             assertEquals(VacationObjective.CONTINUOUS_DAYS_OFF, panel.getObjectiveComboBox().getSelectedItem());

@@ -31,12 +31,13 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
  * of its height. It shows either a valid result or what is missing or wrong, never both, always
  * from the current {@link PlannerState}. The lines about on-site and remote days are left out while
  * the active schedule is not hybrid (RF-18), which makes them not applicable rather than unknown.
+ * The line about company days off (RF-22) is there while any is registered.
  */
 final class VacationSummaryPanel extends JPanel {
 
     /** The lines of a result, in the order they are shown. */
     enum Metric {
-        START, END, RETURN, USED, CALENDAR_DAYS, DAYS_OFF, HOLIDAYS, ON_SITE, REMOTE
+        START, END, RETURN, USED, CALENDAR_DAYS, DAYS_OFF, HOLIDAYS, COMPANY_DAYS, ON_SITE, REMOTE
     }
 
     private final JLabel stateLabel = new JLabel();
@@ -77,7 +78,7 @@ final class VacationSummaryPanel extends JPanel {
             values.put(metric, value);
             JPanel row = new JPanel(new BorderLayout(CalendarStyle.scale(8), 0));
             row.setOpaque(false);
-            row.setBorder(CalendarStyle.padding(3, 0, 3, 0));
+
             row.add(caption, BorderLayout.CENTER);
             row.add(value, BorderLayout.LINE_END);
             rows.put(metric, row);
@@ -118,6 +119,11 @@ final class VacationSummaryPanel extends JPanel {
         boolean notHybrid = state.getSchedule() != null && !state.getSchedule().isHybrid();
         rows.get(Metric.ON_SITE).setVisible(!notHybrid);
         rows.get(Metric.REMOTE).setVisible(!notHybrid);
+        // One line more, only for who registers these days, takes its height from the gaps.
+        boolean companyDays = !state.getHolidays().getCompanyDays().isEmpty();
+        rows.get(Metric.COMPANY_DAYS).setVisible(companyDays);
+        int gap = companyDays ? 2 : 3;
+        rows.values().forEach(row -> row.setBorder(CalendarStyle.padding(gap, 0, gap, 0)));
         rowsPanel.setVisible(result.isPresent());
         messageArea.setVisible(result.isEmpty());
         result.ifPresentOrElse(this::showResult, this::showProblem);
@@ -134,6 +140,7 @@ final class VacationSummaryPanel extends JPanel {
         show(Metric.CALENDAR_DAYS, Integer.toString(result.calendarDays()));
         show(Metric.DAYS_OFF, Integer.toString(result.continuousDaysOff()));
         show(Metric.HOLIDAYS, Integer.toString(result.weekdayHolidays()));
+        show(Metric.COMPANY_DAYS, Integer.toString(result.weekdayCompanyDays()));
         // Without a schedule these are unknown, which is not zero; the lines are hidden with one
         // that is not hybrid.
         String unavailable = messages.text("planner.unavailable");

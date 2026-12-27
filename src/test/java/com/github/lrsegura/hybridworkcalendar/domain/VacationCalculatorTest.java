@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -69,6 +70,44 @@ class VacationCalculatorTest {
                 () -> assertEquals(LocalDate.parse(start), result.chargedDates().getFirst()),
                 () -> assertEquals(end, result.chargedDates().getLast()),
                 () -> assertEquals(Optional.empty(), result.workModeDays()));
+    }
+
+    @ParameterizedTest(name = "{0} days, holiday {1}, company {2}")
+    @CsvSource(delimiter = '|', nullValues = "-", value = {
+            "3 | 2027-12-25 | 2027-12-23 2027-12-24 | 2027-12-22 | 2027-12-27 | 9 | 2027-12-18 | 2027-12-26 | 0 | 0",
+            "5 | -          | 2027-12-23 2027-12-24 | 2027-12-28 | 2027-12-29 | 11 | 2027-12-18 | 2027-12-28 | 0 | 2",
+            "5 | 2027-12-22 | 2027-12-22            | 2027-12-27 | 2027-12-28 | 10 | 2027-12-18 | 2027-12-27 | 1 | 0",
+            // On a Saturday it changes nothing and is not counted.
+            "5 | -          | 2027-12-25            | 2027-12-24 | 2027-12-27 | 9 | 2027-12-18 | 2027-12-26 | 0 | 0"})
+    @DisplayName("RF-22 worked examples from Monday December 20, 2027: company days off are skipped like holidays, and counted apart")
+    void companyDays(int days, String holiday, String company, LocalDate end, LocalDate returnToWork, int daysOff,
+            LocalDate restStart, LocalDate restEnd, int weekdayHolidays, int weekdayCompanyDays) {
+        List<RegisteredDay> registered = new ArrayList<>();
+        Arrays.stream(company.split(" ")).forEach(date -> registered.add(new CompanyDayOff(LocalDate.parse(date), "")));
+        if (holiday != null) {
+            registered.add(new Holiday(LocalDate.parse(holiday), ""));
+        }
+        VacationResult result = result("2027-12-20", days, HolidayCalendar.of(registered), WEEKLY_3X1);
+        assertAll(
+                () -> assertEquals(end, result.end()),
+                () -> assertEquals(returnToWork, result.returnToWork()),
+                () -> assertEquals(daysOff, result.continuousDaysOff()),
+                () -> assertEquals(restStart, result.restStart()),
+                () -> assertEquals(restEnd, result.restEnd()),
+                () -> assertEquals(days, result.chargedDates().size()),
+                () -> assertEquals(weekdayHolidays, result.weekdayHolidays()),
+                () -> assertEquals(weekdayCompanyDays, result.weekdayCompanyDays()),
+                () -> assertEquals(days, result.workModeDays().orElseThrow().onSite() + result.workModeDays().orElseThrow().remote()));
+    }
+
+    @Test
+    @DisplayName("RF-22 a start on a company day off is refused by its own reason; the holiday goes first on both")
+    void startOnCompanyDay() {
+        LocalDate date = LocalDate.of(2027, 12, 24);
+        assertAll(
+                () -> assertEquals(Problem.START_ON_COMPANY_DAY, problem(date, 1, HolidayCalendar.of(List.of(new CompanyDayOff(date, ""))))),
+                () -> assertEquals(Problem.START_ON_HOLIDAY, problem(date, 1,
+                        HolidayCalendar.of(List.of(new CompanyDayOff(date, ""), new Holiday(date, ""))))));
     }
 
     @Test

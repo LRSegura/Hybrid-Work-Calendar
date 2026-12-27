@@ -54,6 +54,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.config.ConfigLoadResult;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay.VacationDay;
+import com.github.lrsegura.hybridworkcalendar.domain.CompanyDayOff;
 import com.github.lrsegura.hybridworkcalendar.domain.Holiday;
 import com.github.lrsegura.hybridworkcalendar.domain.HolidayCalendar;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationRequest;
@@ -61,6 +62,7 @@ import com.github.lrsegura.hybridworkcalendar.domain.VacationResult;
 import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
 import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
 import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
+import com.github.lrsegura.hybridworkcalendar.imports.ImportSource;
 import com.github.lrsegura.hybridworkcalendar.ui.VacationSummaryPanel.Metric;
 
 /**
@@ -848,6 +850,68 @@ class VacationPlannerTest {
             click(planner.getHolidaysButton());
             finishFileOperations();
             assertEquals("Fri, Jan 22, 2027", value(Metric.END));
+        }
+
+        @Test
+        @DisplayName("RF-22: company days off of a saved plan are skipped, counted, marked and refused as a start; both reasons show")
+        void companyDays() throws IOException {
+            openPlanner(CYCLE + HOLIDAY + PLAN);
+            assertFalse(onEdt(() -> planner.getSummary().isShown(Metric.COMPANY_DAYS)));
+            dialogs.applied = HolidayCalendar.of(List.of(new Holiday(january(21), "Sample holiday"),
+                    new CompanyDayOff(january(21), "Sample bridge"), new CompanyDayOff(january(22), "")));
+            click(planner.getHolidaysButton());
+            finishFileOperations();
+            DayCell both = cell(january(21));
+            DayCell company = cell(january(22));
+            onEdt(() -> assertAll(
+                    () -> assertEquals("Tue, Jan 26, 2027", planner.getSummary().getValue(Metric.END)),
+                    () -> assertEquals("1", planner.getSummary().getValue(Metric.HOLIDAYS)),
+                    () -> assertEquals("1", planner.getSummary().getValue(Metric.COMPANY_DAYS)),
+                    () -> assertTrue(both.getToolTipText().contains("Public holiday: Sample holiday")
+                            && both.getToolTipText().contains("Company day off: Sample bridge"), both.getToolTipText()),
+                    () -> assertTrue(company.getAccessibleContext().getAccessibleName().contains("Company day off")),
+                    () -> assertEquals("On-site", company.getModeLabel().getText(), "the mode stays"),
+                    () -> assertNotNull(company.getHolidayLabel().getIcon())));
+            assertAll(
+                    () -> assertTrue(onEdt(() -> planner.getSummary().isShown(Metric.COMPANY_DAYS)), "only with company days off"),
+                    () -> assertTrue(config().contains("companyDayOff.2027-01-22=\n")));
+            choose(january(22));
+            assertAll(
+                    () -> assertTrue(onEdt(panel::getStatusText).contains("company day off"), () -> onEdt(panel::getStatusText)),
+                    () -> assertEquals(january(11), onEdt(() -> planner.getState().getDraftStart())));
+            dialogs.applied = HolidayCalendar.of(List.of(new CompanyDayOff(january(11), "")));
+            click(planner.getHolidaysButton());
+            finishFileOperations();
+            assertAll(
+                    () -> assertTrue(message().contains("company day off"), message()),
+                    () -> assertEquals("", value(Metric.END)),
+                    () -> assertEquals(Optional.of(SAVED), onEdt(() -> planner.getState().getSaved())),
+                    () -> assertTrue(config().contains("vacation.start=2027-01-11")));
+        }
+
+        private DayCell cell(LocalDate date) {
+            return onEdt(() -> panel.getCalendarPanel().getCells().stream()
+                    .filter(candidate -> candidate.getDate().equals(date)).findFirst().orElseThrow());
+        }
+
+        @Test
+        @DisplayName("RF-21: a calendar is read on the file executor, writes nothing, and a cancelled one is told as a failure")
+        void analysis() throws IOException {
+            openPlanner(CYCLE);
+            click(planner.getHolidaysButton());
+            List<String> outcomes = new ArrayList<>();
+            String text = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART;VALUE=DATE:20270121\nEND:VEVENT\nEND:VCALENDAR";
+            for (boolean cancelled : new boolean[] {false, true}) {
+                onEdt(() -> dialogs.analyzer.analyze(new ImportSource.PastedText(text), 2027, 2027, () -> cancelled,
+                        read -> outcomes.add(javax.swing.SwingUtilities.isEventDispatchThread() + " " + read.candidates().size()),
+                        reason -> outcomes.add("failed")));
+                assertEquals(1, executor.pendingCount(), "nothing is read on the EDT");
+                executor.runAll();
+                int expected = cancelled ? 2 : 1;
+                waitOnEdtUntil(() -> outcomes.size() == expected, "the outcome");
+            }
+            assertAll(() -> assertEquals(List.of("true 1", "failed"), outcomes),
+                    () -> assertEquals(CYCLE, config()));
         }
 
         @Test
