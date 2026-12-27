@@ -169,9 +169,11 @@ class ExportCompletionPanelTest {
     @Test
     @DisplayName("A path that ends exactly at the edge of the text is shown whole, without scrolling")
     void pathAtTheEdge() {
-        JTextArea sample = create().getFileArea();
+        ExportCompletionPanel usual = create();
+        laidOut(usual);
+        JTextArea sample = usual.getFileArea();
         FontMetrics metrics = onEdt(() -> sample.getFontMetrics(sample.getFont()));
-        int width = onEdt(() -> sample.getPreferredScrollableViewportSize().width);
+        int width = onEdt(sample::getWidth);
         for (int missing = 0; missing <= 2; missing++) {
             Path path = Path.of(textOfWidth(width - missing, metrics));
             ExportCompletionPanel panel = create(new ExportCompletion(path, Optional.empty(), STATUS), ApplicationLanguage.ENGLISH);
@@ -357,11 +359,12 @@ class ExportCompletionPanelTest {
                 () -> assertEquals(0, executor.pendingCount()));
     }
 
+    /** The labels as they are read out: the text of one that wraps is HTML. */
     private static List<String> labels(Container container) {
         List<String> texts = new ArrayList<>();
         for (Component child : container.getComponents()) {
             if (child instanceof JLabel label) {
-                texts.add(label.getText());
+                texts.add(label.getAccessibleContext().getAccessibleName());
             } else if (child instanceof Container nested) {
                 texts.addAll(labels(nested));
             }

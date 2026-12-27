@@ -768,6 +768,7 @@ Requirement added after RF-22 at the user's explicit request, for version 0.4.0.
 **Confirmation.** Once the file is published, the status line tells it as before, and an application-modal dialog of the main window, the same for both formats, titled `Export completed` (Spanish `Exportación completada`), shows:
 
 - `Calendar exported successfully.`, `Saved to:`, and the absolute path of the published file as plain text that can be selected and copied. A long text wraps, up to four lines, and then scrolls, so no path makes the dialog outgrow the screen.
+- On a small screen, or with a large scale, the dialog takes the room there is inside its title bar and borders. The texts scroll together, and the buttons, outside what scrolls, take the rows they need, so they are always whole. The outcome of a request is scrolled into view. With enough room there is one row of buttons and no scroll bar.
 - The note about a temporary file that could not be removed, if any.
 - `Open file` (`O`), `Show in folder` (`S`), and `Close` (`C`); in Spanish, `Abrir archivo` (`A`), `Mostrar en carpeta` (`M`), and `Cerrar` (`C`).
 
@@ -1187,7 +1188,7 @@ hybrid-work-calendar/
                     ├── MainMenuBarTest.java
                     ├── MainPanelPersistenceTest.java
                     ├── PdfExportActionTest.java
-                    ├── {ExportCompletionTest,ExportCompletionPanelTest}.java
+                    ├── {ExportCompletionTest,ExportCompletionPanelTest,ExportCompletionLayoutTest}.java
                     ├── ExportedFileLauncherTest.java
                     ├── FakeDesktop.java
                     ├── ICalendarExportActionTest.java
@@ -1633,7 +1634,7 @@ The desktop is replaced by one that only records what it is asked, and the dialo
 | T105 | Origin in the window | Both modes with both hybrid types, work that is not hybrid, no schedule, and a saved, unsaved, or missing vacation or holidays only; the options show what the save dialog suggests; changes of mode, view, period, and language after the start change nothing. |
 | T106 | One confirmation | For each published file, once, on the EDT, with the path the user chose and the status; none after a cancellation, a refused replacement, no events, a failure, a refused task, or a closed window; another dialog or confirmation is waited for. |
 | T107 | Desktop | The exact path once; every capability present or missing; the fallback to the folder only when showing the file is not supported; missing file and folder; failures of every kind, and a retry. |
-| T108 | Content of the dialog | Both languages and themes, names, mnemonics, Tab order, Enter, Escape; long paths; requests off the EDT and one at a time; dismissal during one. |
+| T108 | Content of the dialog | Both languages and themes, names, mnemonics, Tab order, Enter, Escape; long paths; requests off the EDT and one at a time; dismissal during one. In constrained areas such as 800 × 600 and 1024 × 550, at 100%, 150%, and 200% scaling: every button whole, every text shown or reachable by scrolling, a stable layout; with enough room, one row of buttons and no scroll bar. |
 
 ## 10. MVP acceptance criteria
 

@@ -47,11 +47,20 @@ final class WrapLayout extends FlowLayout {
         }
     }
 
+    /** The preferred size in a given width, whatever width the container has now. */
+    Dimension preferredSize(Container target, int width) {
+        return layoutSize(target, true, width);
+    }
+
     private Dimension layoutSize(Container target, boolean preferred) {
+        return layoutSize(target, preferred, availableWidth(target));
+    }
+
+    private Dimension layoutSize(Container target, boolean preferred, int totalWidth) {
         synchronized (target.getTreeLock()) {
             Insets insets = target.getInsets();
             int horizontalSpace = insets.left + insets.right + getHgap() * 2;
-            int availableWidth = availableWidth(target) - horizontalSpace;
+            int availableWidth = totalWidth - horizontalSpace;
 
             int width = 0;
             int height = 0;

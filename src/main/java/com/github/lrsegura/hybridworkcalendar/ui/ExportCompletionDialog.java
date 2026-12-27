@@ -1,7 +1,9 @@
 package com.github.lrsegura.hybridworkcalendar.ui;
 
 import java.awt.Dialog;
+import java.awt.Dimension;
 import java.awt.Frame;
+import java.awt.Rectangle;
 import java.awt.Window;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
@@ -25,10 +27,12 @@ final class ExportCompletionDialog extends JDialog {
     /** One short-lived thread for each request: the file executor never waits for the desktop. */
     private static final Executor LAUNCH_EXECUTOR = command -> Thread.ofVirtual().name("export-desktop").start(command);
 
+    private final ExportCompletionPanel panel;
+
     private ExportCompletionDialog(Frame owner, ExportCompletion completion, Messages messages) {
         super(owner, messages.text("export.done.title"), ModalityType.APPLICATION_MODAL);
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-        ExportCompletionPanel panel = new ExportCompletionPanel(completion,
+        panel = new ExportCompletionPanel(completion,
                 new ExportedFileLauncher(DesktopService.system()), LAUNCH_EXECUTOR, this::dispose, messages);
         setContentPane(panel);
         getRootPane().setDefaultButton(panel.getCloseButton());
@@ -37,6 +41,8 @@ final class ExportCompletionDialog extends JDialog {
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowOpened(WindowEvent event) {
+                // Some systems tell the size of the title bar and borders only now.
+                fitToContent();
                 panel.getCloseButton().requestFocusInWindow();
             }
 
@@ -46,16 +52,30 @@ final class ExportCompletionDialog extends JDialog {
             }
         });
         pack();
+        fitToContent();
         setLocationRelativeTo(owner);
         WindowPlacement.keepOnScreen(this);
     }
 
-    /** Makes room for the outcome of a request, keeping the dialog where it is if it fits. */
+    /**
+     * Gives the content the size it asks for in the room the screen leaves inside the title bar
+     * and borders, at first and for the outcome of each request. The dialog stays where it is if
+     * it fits there.
+     */
     private void fitToContent() {
-        if (isDisplayable()) {
-            pack();
-            WindowPlacement.keepOnScreen(this);
+        if (!isDisplayable()) {
+            return;
         }
+        Dimension preferred = panel.getPreferredSize();
+        Dimension whole = getPreferredSize();
+        int frameWidth = whole.width - preferred.width;
+        int frameHeight = whole.height - preferred.height;
+        Rectangle usable = WindowPlacement.usableScreen(this);
+        Dimension content = usable == null ? preferred : panel.sizeWithin(
+                new Dimension(usable.width - frameWidth, usable.height - frameHeight));
+        setSize(content.width + frameWidth, content.height + frameHeight);
+        validate();
+        WindowPlacement.keepOnScreen(this);
     }
 
     /**
