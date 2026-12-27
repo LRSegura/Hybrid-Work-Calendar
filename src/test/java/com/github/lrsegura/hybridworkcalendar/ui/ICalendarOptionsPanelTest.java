@@ -71,7 +71,7 @@ class ICalendarOptionsPanelTest {
                 () -> assertEquals("Year \u2014 2027", panel.getPeriodButton(ExportScope.YEAR).getText()),
                 () -> assertTrue(panel.getPeriodButton(ExportScope.MONTH).isSelected()),
                 () -> assertTrue(panel.getFilterButton(WorkdayFilter.ON_SITE_ONLY).isSelected()),
-                () -> assertEquals("hybrid-work-calendar-2027-01.ics", panel.getFileNameLabel().getText()),
+                () -> assertEquals("work-calendar-2027-01.ics", panel.getFileNameLabel().getText()),
                 () -> assertEquals(new ICalendarExportAction.Options(ExportScope.MONTH, WorkdayFilter.ON_SITE_ONLY),
                         panel.getSelectedOptions()),
                 () -> assertSame(panel.getPeriodButton(ExportScope.MONTH), panel.getInitialFocus())));
@@ -86,7 +86,7 @@ class ICalendarOptionsPanelTest {
                 () -> assertEquals("Year \u2014 2028", panel.getPeriodButton(ExportScope.YEAR).getText()),
                 () -> assertTrue(panel.getPeriodButton(ExportScope.YEAR).isSelected()),
                 () -> assertTrue(panel.getFilterButton(WorkdayFilter.ON_SITE_ONLY).isSelected()),
-                () -> assertEquals("hybrid-work-calendar-2028.ics", panel.getFileNameLabel().getText())));
+                () -> assertEquals("work-calendar-2028.ics", panel.getFileNameLabel().getText())));
     }
 
     @Test
@@ -99,13 +99,13 @@ class ICalendarOptionsPanelTest {
             assertAll(
                     () -> assertFalse(panel.getPeriodButton(ExportScope.MONTH).isSelected()),
                     () -> assertFalse(panel.getFilterButton(WorkdayFilter.ON_SITE_ONLY).isSelected()),
-                    () -> assertEquals("hybrid-work-calendar-2027.ics", panel.getFileNameLabel().getText()),
+                    () -> assertEquals("work-calendar-2027.ics", panel.getFileNameLabel().getText()),
                     () -> assertEquals(new ICalendarExportAction.Options(ExportScope.YEAR, WorkdayFilter.REMOTE_ONLY),
                             panel.getSelectedOptions()));
             panel.getFilterButton(WorkdayFilter.ON_SITE_AND_REMOTE).doClick(0);
-            assertEquals("hybrid-work-calendar-2027.ics", panel.getFileNameLabel().getText());
+            assertEquals("work-calendar-2027.ics", panel.getFileNameLabel().getText());
             panel.getPeriodButton(ExportScope.MONTH).doClick(0);
-            assertEquals("hybrid-work-calendar-2027-01.ics", panel.getFileNameLabel().getText());
+            assertEquals("work-calendar-2027-01.ics", panel.getFileNameLabel().getText());
         });
     }
 
@@ -117,7 +117,7 @@ class ICalendarOptionsPanelTest {
         onEdt(() -> assertAll(
                 () -> assertTrue(panel.getPeriodButton(ExportScope.YEAR).isSelected()),
                 () -> assertTrue(panel.getFilterButton(WorkdayFilter.ON_SITE_AND_REMOTE).isSelected()),
-                () -> assertEquals("hybrid-work-calendar-2027.ics", panel.getFileNameLabel().getText())));
+                () -> assertEquals("work-calendar-2027.ics", panel.getFileNameLabel().getText())));
     }
 
     @Test

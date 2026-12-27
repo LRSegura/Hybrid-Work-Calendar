@@ -347,20 +347,20 @@ class ICalendarExportRequestTest {
     // ---- Names, equality -------------------------------------------------------------------
 
     @Test
-    @DisplayName("File names come from the period only, zero-padded, whatever the filter or the default locale")
+    @DisplayName("File names come from the origin and the period, zero-padded, whatever the filter or the default locale")
     void fileNames() {
         Locale previous = Locale.getDefault();
         try {
             Locale.setDefault(Locale.forLanguageTag("ar-EG-u-nu-arab"));
             assertAll(
-                    () -> assertEquals("hybrid-work-calendar-2027-01.ics", month(2027, 1, WEEKLY_3X1, WorkdayFilter.ON_SITE_ONLY).getDefaultFileName()),
-                    () -> assertEquals("hybrid-work-calendar-2027-01.ics", month(2027, 1, WEEKLY_3X1, WorkdayFilter.REMOTE_ONLY).getDefaultFileName()),
-                    () -> assertEquals("hybrid-work-calendar-2027.ics", year(2027, WEDNESDAYS, WorkdayFilter.ON_SITE_AND_REMOTE).getDefaultFileName()),
-                    () -> assertEquals("hybrid-work-calendar-0001-03.ics", month(1, 3, WEEKLY_3X1, WorkdayFilter.ON_SITE_ONLY).getDefaultFileName()),
+                    () -> assertEquals("work-calendar-2027-01.ics", month(2027, 1, WEEKLY_3X1, WorkdayFilter.ON_SITE_ONLY).getDefaultFileName()),
+                    () -> assertEquals("work-calendar-2027-01.ics", month(2027, 1, WEEKLY_3X1, WorkdayFilter.REMOTE_ONLY).getDefaultFileName()),
+                    () -> assertEquals("work-calendar-2027.ics", year(2027, WEDNESDAYS, WorkdayFilter.ON_SITE_AND_REMOTE).getDefaultFileName()),
+                    () -> assertEquals("work-calendar-0001-03.ics", month(1, 3, WEEKLY_3X1, WorkdayFilter.ON_SITE_ONLY).getDefaultFileName()),
                     () -> assertEquals("January 2027", month(2027, 1, WEEKLY_3X1, WorkdayFilter.ON_SITE_ONLY).getPeriodTitle()),
-                    () -> assertEquals("hybrid-work-calendar-2027-01.pdf",
+                    () -> assertEquals("work-calendar-2027-01.pdf",
                             CalendarExportRequest.forMonth(YearMonth.of(2027, 1), WEEKLY_3X1).getDefaultFileName(),
-                            "the PDF name is unchanged"));
+                            "the PDF name differs in the extension only"));
         } finally {
             Locale.setDefault(previous);
         }

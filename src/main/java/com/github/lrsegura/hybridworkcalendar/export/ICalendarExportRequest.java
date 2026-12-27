@@ -162,7 +162,7 @@ public final class ICalendarExportRequest {
         return period.getPeriodTitle();
     }
 
-    /** The suggested file name: {@code hybrid-work-calendar-2027-01.ics} or {@code hybrid-work-calendar-2027.ics}. */
+    /** The suggested file name: {@code work-calendar-2027-01.ics} or {@code vacation-calendar-2027.ics}. */
     public String getDefaultFileName() {
         return period.getDefaultFileName(EXTENSION);
     }

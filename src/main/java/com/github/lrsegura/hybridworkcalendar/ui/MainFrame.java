@@ -136,14 +136,16 @@ public final class MainFrame extends JFrame {
         // configuration saves, and an accepted export completes before the application exits.
         // They also share one guard, so only one export of either format is under way at a time.
         ExportGuard exportGuard = new ExportGuard();
+        ExportConfirmations confirmations = new ExportConfirmations(ExportCompletionDialog.over(this, () -> this.messages));
+        Consumer<ExportCompletion> onExported = completion -> reportExport(completion, content, confirmations);
         PdfCalendarExporter exporter = new PdfCalendarExporter();
         exportAction = new PdfExportAction(content::exportRequest,
                 new FileChooserExportDialogs(this), exporter::export, ioExecutor, exportGuard,
-                content::showExportSucceeded, content::showExportFailed);
+                onExported, content::showExportFailed);
         ICalendarExporter iCalendarExporter = new ICalendarExporter();
         iCalendarExportAction = new ICalendarExportAction(content::exportSnapshot,
                 new ICalendarExportDialogs(this), iCalendarExporter::export, ioExecutor, exportGuard,
-                content::showExportSucceeded, content::showExportFailed);
+                onExported, content::showExportFailed);
         exportAction.applyLanguage(messages);
         iCalendarExportAction.applyLanguage(messages);
         content.setExportableListener(exportGuard::refresh);
@@ -160,6 +162,15 @@ public final class MainFrame extends JFrame {
         setMinimumSize(fitToScreen(minimumSize(menuBar)));
         setSize(fitToScreen(UIScale.scale(INITIAL_SIZE)));
         setLocationRelativeTo(null);
+    }
+
+    /**
+     * Tells that an export of either format is finished: on the status line at once, whatever
+     * happens next, and in a confirmation that offers to open the file or its folder (RF-23).
+     */
+    static void reportExport(ExportCompletion completion, MainPanel content, ExportConfirmations confirmations) {
+        content.showExportSucceeded(completion);
+        confirmations.add(completion);
     }
 
     /**

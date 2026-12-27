@@ -65,7 +65,7 @@ class LocalizedDialogsTest {
                     .choose(folder.resolve("no-existe").resolve("calendario.pdf"))
                     .choose(existingFolder)
                     .cancel();
-            assertNull(onEdt(() -> ExportDestinations.choose(dialogs, Path.of("hybrid-work-calendar-2026-12.pdf"),
+            assertNull(onEdt(() -> ExportDestinations.choose(dialogs, Path.of("calendario-laboral-2026-12.pdf"),
                     ExportFiles::withPdfExtension, "export.pdf.document", SPANISH)));
             List<String> problems = dialogs.problems();
             assertAll(
@@ -96,8 +96,8 @@ class LocalizedDialogsTest {
                     () -> assertEquals(List.of(ApplicationLanguage.SPANISH), dialogs.languages),
                     () -> assertTrue(dialogs.scripted.problems().getFirst().startsWith("«calendario.txt» no es"),
                             () -> dialogs.scripted.problems().getFirst()),
-                    () -> assertEquals(List.of(Path.of("hybrid-work-calendar-2026-12.pdf")),
-                            dialogs.scripted.suggestions().subList(0, 1), "the file name does not depend on the language"));
+                    () -> assertEquals(List.of(Path.of("calendario-laboral-2026-12.pdf")),
+                            dialogs.scripted.suggestions().subList(0, 1), "the file name is suggested in the language of the export"));
         }
 
         @Test
@@ -140,7 +140,7 @@ class LocalizedDialogsTest {
                     () -> assertEquals("Exportar...", panel.getExportButton().getText()),
                     () -> assertEquals(KeyEvent.VK_E, panel.getExportButton().getMnemonic()),
                     () -> assertEquals("Cancelar", panel.getCancelButton().getText()),
-                    () -> assertEquals("hybrid-work-calendar-2026-12.ics", panel.getFileNameLabel().getText()),
+                    () -> assertEquals("calendario-laboral-2026-12.ics", panel.getFileNameLabel().getText()),
                     () -> assertEquals("Nombre de archivo sugerido",
                             panel.getFileNameLabel().getAccessibleContext().getAccessibleName())));
         }

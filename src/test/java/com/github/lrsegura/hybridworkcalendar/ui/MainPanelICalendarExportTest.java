@@ -172,7 +172,7 @@ class MainPanelICalendarExportTest {
                 () -> assertEquals(YearMonth.of(2028, 6), dialogs.shownOptions().getFirst().snapshot().cursor()),
                 () -> assertEquals(new ICalendarExportAction.Options(ExportScope.YEAR, WorkdayFilter.ON_SITE_ONLY),
                         dialogs.shownOptions().getFirst().initial(), "Annual offers the year first"),
-                () -> assertEquals(Path.of("hybrid-work-calendar-2028-06.ics"), dialogs.files().suggestions().getFirst()),
+                () -> assertEquals(Path.of("work-calendar-2028-06.ics"), dialogs.files().suggestions().getFirst()),
                 () -> assertTrue(read.startDates().stream().allMatch(date -> YearMonth.from(date).equals(YearMonth.of(2028, 6)))),
                 () -> assertEquals(read.startDates(), read.startDates().stream()
                         .filter(date -> SAVED.getWorkMode(date) == com.github.lrsegura.hybridworkcalendar.domain.WorkMode.ON_SITE)
@@ -300,7 +300,7 @@ class MainPanelICalendarExportTest {
 
         Path file = exportFolder().resolve("year.ics");
         assertAll(
-                () -> assertEquals(Path.of("hybrid-work-calendar-2026.ics"), dialogs.files().suggestions().getFirst()),
+                () -> assertEquals(Path.of("work-calendar-2026.ics"), dialogs.files().suggestions().getFirst()),
                 () -> assertEquals("Exported 261 workdays for 2026 to " + file + ".", onEdt(panel::getStatusText)),
                 () -> assertEquals(MainPanel.StatusSeverity.INFO, onEdt(panel::getStatusSeverity)),
                 () -> assertEquals(261, ICalendarReader.read(Files.readAllBytes(file)).events().size()),

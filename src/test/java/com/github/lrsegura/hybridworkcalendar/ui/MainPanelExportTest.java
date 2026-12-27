@@ -245,7 +245,7 @@ class MainPanelExportTest {
             assertEquals("Hybrid Work Calendar - 2026", document.getDocumentInformation().getTitle());
         }
         assertAll(
-                () -> assertEquals(List.of(Path.of("hybrid-work-calendar-2026.pdf")), dialogs.suggestions()),
+                () -> assertEquals(List.of(Path.of("work-calendar-2026.pdf")), dialogs.suggestions()),
                 () -> assertEquals("Exported 2026 to " + file + ".", onEdt(panel::getStatusText)),
                 () -> assertArrayEquals(configBefore, Files.readAllBytes(configFile())),
                 () -> assertEquals(modifiedBefore, Files.getLastModifiedTime(configFile())),

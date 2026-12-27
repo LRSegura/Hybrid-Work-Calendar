@@ -31,7 +31,7 @@ class CalendarExportRequestTest {
                 () -> assertEquals(Year.of(2027), request.getYear()),
                 () -> assertEquals(Optional.of(WEEKLY_3X1), request.getSchedule()),
                 () -> assertEquals("January 2027", request.getPeriodTitle()),
-                () -> assertEquals("hybrid-work-calendar-2027-01.pdf", request.getDefaultFileName()));
+                () -> assertEquals("work-calendar-2027-01.pdf", request.getDefaultFileName()));
     }
 
     @Test
@@ -42,7 +42,7 @@ class CalendarExportRequestTest {
                 () -> assertEquals(ExportScope.YEAR, request.getScope()),
                 () -> assertEquals(Year.of(2027), request.getYear()),
                 () -> assertEquals("2027", request.getPeriodTitle()),
-                () -> assertEquals("hybrid-work-calendar-2027.pdf", request.getDefaultFileName()),
+                () -> assertEquals("work-calendar-2027.pdf", request.getDefaultFileName()),
                 () -> assertThrows(IllegalStateException.class, request::getMonth));
     }
 
@@ -53,9 +53,9 @@ class CalendarExportRequestTest {
         try {
             Locale.setDefault(Locale.forLanguageTag("ar-EG"));
             assertAll(
-                    () -> assertEquals("hybrid-work-calendar-2026-12.pdf",
+                    () -> assertEquals("work-calendar-2026-12.pdf",
                             CalendarExportRequest.forMonth(YearMonth.of(2026, 12), WEEKLY_3X1).getDefaultFileName()),
-                    () -> assertEquals("hybrid-work-calendar-2024-02.pdf",
+                    () -> assertEquals("work-calendar-2024-02.pdf",
                             CalendarExportRequest.forMonth(YearMonth.of(2024, 2), WEEKLY_3X1).getDefaultFileName()),
                     () -> assertEquals("February 2024",
                             CalendarExportRequest.forMonth(YearMonth.of(2024, 2), WEEKLY_3X1).getPeriodTitle()));
@@ -100,8 +100,8 @@ class CalendarExportRequestTest {
                 () -> assertEquals(LocalDate.of(2028, 1, 1), december.getEndExclusive()),
                 () -> assertEquals(LocalDate.of(2027, 1, 1), year.getFirstDate()),
                 () -> assertEquals(LocalDate.of(2028, 1, 1), year.getEndExclusive()),
-                () -> assertEquals("hybrid-work-calendar-2024-02.ics", february.getDefaultFileName(".ics")),
-                () -> assertEquals("hybrid-work-calendar-2027.ics", year.getDefaultFileName(".ics")),
+                () -> assertEquals("work-calendar-2024-02.ics", february.getDefaultFileName(".ics")),
+                () -> assertEquals("work-calendar-2027.ics", year.getDefaultFileName(".ics")),
                 () -> assertEquals(february.getDefaultFileName(), february.getDefaultFileName(".pdf")),
                 () -> assertThrows(java.time.DateTimeException.class,
                         () -> CalendarExportRequest.forYear(Year.of(Year.MAX_VALUE), WEEKLY_3X1).getEndExclusive()));

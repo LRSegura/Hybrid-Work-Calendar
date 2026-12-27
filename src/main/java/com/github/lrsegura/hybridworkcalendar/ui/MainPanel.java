@@ -1045,8 +1045,9 @@ final class MainPanel extends JPanel {
                 .of(view == CalendarView.MONTHLY ? ExportScope.MONTH : ExportScope.YEAR, visibleMonth.getYearMonth(),
                         activeSchedule)
                 .withOverlay(plan.overlay(), plan.simulation())
-                // The document is in the language shown when the export begins.
-                .inLanguage(messages.getLanguage());
+                // The document is in the language shown when the export begins, and its suggested
+                // name tells the mode it began in, whatever the document holds.
+                .inLanguage(messages.getLanguage()).startedFrom(plan.origin());
         return Optional.of(request).filter(CalendarExportRequest::hasContent);
     }
 
@@ -1084,8 +1085,8 @@ final class MainPanel extends JPanel {
     }
 
     /** Shows on the status line that a document was exported, in the language shown. */
-    void showExportSucceeded(Localizable message) {
-        showInfo(message);
+    void showExportSucceeded(ExportCompletion completion) {
+        showInfo(completion.status());
     }
 
     /** Shows on the status line why a document could not be exported, in the language shown. */

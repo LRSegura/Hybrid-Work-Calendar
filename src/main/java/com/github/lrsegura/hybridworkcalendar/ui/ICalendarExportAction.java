@@ -26,6 +26,7 @@ import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.export.CalendarExportRequest;
 import com.github.lrsegura.hybridworkcalendar.export.EventCategory;
 import com.github.lrsegura.hybridworkcalendar.export.ExportFiles;
+import com.github.lrsegura.hybridworkcalendar.export.ExportOrigin;
 import com.github.lrsegura.hybridworkcalendar.export.ExportScope;
 import com.github.lrsegura.hybridworkcalendar.export.ICalendarExportRequest;
 import com.github.lrsegura.hybridworkcalendar.export.WorkdayFilter;
@@ -68,7 +69,7 @@ final class ICalendarExportAction extends AbstractAction {
     private final Exporter exporter;
     private final Executor executor;
     private final ExportGuard guard;
-    private final Consumer<LocalizedMessage> onSuccess;
+    private final Consumer<ExportCompletion> onSuccess;
     private final Consumer<LocalizedMessage> onFailure;
 
     /**
@@ -112,7 +113,7 @@ final class ICalendarExportAction extends AbstractAction {
         /** The period of a scope: the cursor's month or its year, with the captured schedule and language. */
         CalendarExportRequest period(ExportScope scope) {
             return CalendarExportRequest.of(scope, cursor, schedule).withOverlay(plan.overlay(), plan.simulation())
-                    .inLanguage(language);
+                    .inLanguage(language).startedFrom(plan.origin());
         }
 
         /** Whether there is anything of a category to include, in this period or another. */
@@ -163,6 +164,11 @@ final class ICalendarExportAction extends AbstractAction {
     record Plan(CalendarOverlay overlay, boolean simulation, boolean planning) {
 
         static final Plan NONE = new Plan(CalendarOverlay.NONE, false, false);
+
+        /** Where the export starts, whatever there is to export (RF-23). */
+        ExportOrigin origin() {
+            return planning ? ExportOrigin.VACATION_PLANNER : ExportOrigin.WORK_SCHEDULE;
+        }
 
         boolean hasVacation() {
             return overlay.vacation().isPresent();
@@ -239,13 +245,13 @@ final class ICalendarExportAction extends AbstractAction {
      * @param snapshots what to start from now, or empty without anything to export
      * @param executor  runs file operations one at a time, off the Event Dispatch Thread
      * @param guard     the export under way, shared with the other export actions
-     * @param onSuccess receives a message that tells how many workdays were saved where, and, if
-     *                  its temporary file could not be removed, which file the user can delete;
-     *                  it is shown in the language of the window when it arrives
+     * @param onSuccess receives, once and only after the file is published, where it was saved and
+     *                  the message that tells it with the number of events; it is shown in the
+     *                  language of the window when it arrives. The next export can start already.
      * @param onFailure receives a message that tells why no file was saved
      */
     ICalendarExportAction(Supplier<Optional<Snapshot>> snapshots, Dialogs dialogs, Exporter exporter,
-            Executor executor, ExportGuard guard, Consumer<LocalizedMessage> onSuccess,
+            Executor executor, ExportGuard guard, Consumer<ExportCompletion> onSuccess,
             Consumer<LocalizedMessage> onFailure) {
         super(NAME_TEXT);
         this.snapshots = Objects.requireNonNull(snapshots, "Snapshot source must not be null.");
@@ -358,18 +364,19 @@ final class ICalendarExportAction extends AbstractAction {
 
     /** Queues the export; false, after reporting it, if the executor no longer accepts work. */
     private boolean queue(ICalendarExportRequest request, ExportDestinations.Destination destination) {
-        SwingWorker<ExportFiles.Publication, Void> worker = new SwingWorker<>() {
+        SwingWorker<ExportCompletion, Void> worker = new SwingWorker<>() {
             @Override
-            protected ExportFiles.Publication doInBackground() throws IOException {
-                return exporter.export(request, destination.file(), destination.replaceExisting());
+            protected ExportCompletion doInBackground() throws IOException {
+                return ExportCompletion.of(exporter.export(request, destination.file(), destination.replaceExisting()),
+                        file -> successMessage(request, file));
             }
 
             @Override
             protected void done() {
                 guard.release();
-                ExportFiles.Publication publication;
+                ExportCompletion completion;
                 try {
-                    publication = get();
+                    completion = get();
                 } catch (InterruptedException exception) {
                     Thread.currentThread().interrupt();
                     return;
@@ -377,7 +384,7 @@ final class ICalendarExportAction extends AbstractAction {
                     onFailure.accept(failureMessage(request, exception.getCause()));
                     return;
                 }
-                onSuccess.accept(successMessage(request, destination.file(), publication));
+                onSuccess.accept(completion);
             }
         };
         try {
@@ -391,12 +398,10 @@ final class ICalendarExportAction extends AbstractAction {
         return true;
     }
 
-    private static LocalizedMessage successMessage(ICalendarExportRequest request, Path file,
-            ExportFiles.Publication publication) {
+    private static LocalizedMessage successMessage(ICalendarExportRequest request, Path file) {
         int count = request.getEvents().size();
         String key = isWorkOnly(request) ? "export.ics.success" : "export.ics.success.events";
-        return ExportDestinations.withCleanupNote(LocalizedMessage.of(key + (count == 1 ? ".one" : ".many"), count,
-                request.getPeriod().getPeriodName(), file), publication);
+        return LocalizedMessage.of(key + (count == 1 ? ".one" : ".many"), count, request.getPeriod().getPeriodName(), file);
     }
 
     private static boolean isWorkOnly(ICalendarExportRequest request) {
