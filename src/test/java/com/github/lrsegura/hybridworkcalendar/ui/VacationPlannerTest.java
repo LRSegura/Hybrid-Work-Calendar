@@ -833,6 +833,21 @@ class VacationPlannerTest {
         }
 
         @Test
+        @DisplayName("RF-21: the dialog gets a date of the period shown in both views, whose year an import proposes")
+        void proposedDate() throws IOException {
+            openPlanner(CYCLE);
+            for (int month = 0; month < 12; month++) {
+                click(panel.getNextMonthButton());
+            }
+            click(planner.getHolidaysButton());
+            assertEquals(LocalDate.of(2028, 1, 1), dialogs.proposed);
+            click(panel.getAnnualViewButton());
+            click(panel.getNextMonthButton());
+            click(planner.getHolidaysButton());
+            assertEquals(LocalDate.of(2029, 1, 1), dialogs.proposed);
+        }
+
+        @Test
         @DisplayName("A holiday on the start of the plan makes it invalid without moving it; removing it repairs it")
         void holidayOnStart() throws IOException {
             openPlanner(CYCLE + PLAN);

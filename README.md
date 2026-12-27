@@ -687,9 +687,11 @@ of your computer or text that you paste, and never connects to an address.
 1. In **Non-working days...**, press **Import...**.
 2. Choose what the days are, **Public holidays** or **Company days off**. A calendar does not tell it
    reliably, so check it: events are not proof that a day is an official holiday.
-3. Choose the file, or paste the text, and the years to look at, at most 10.
-4. Press **Preview** and review the dates. New ones are selected; if a date has several names, choose
-   one. What you had registered always stays: a date already in the list cannot be selected.
+3. Choose the file, or paste the text, and the years to look at, at most 10. The year your calendar
+   shows is proposed.
+4. Press **Preview** and review the dates. New ones are selected; if a date has several names, even if
+   only one of them is valid, choose one. What you had registered always stays: a date already in the
+   list cannot be selected.
 5. **Import selected** adds them to the list. Nothing is saved until you press **Apply** there.
 
 - Only whole-day events are read. Those of several days give each of their dates, and those that
@@ -698,7 +700,8 @@ of your computer or text that you paste, and never connects to an address.
 - Events with a time, cancelled ones, those that repeat in other ways (every week or month, for
   example) and those with errors are left out, and the reason is shown. An event that repeats and is
   not fully understood is left out completely rather than imported in part.
-- A name that is too long or has several lines can be corrected in the list, by double-clicking it.
+- A name that is too long or has line breaks is not imported until you correct it in the list:
+  double-click it, change it and press Enter. Of a long name only the beginning is shown.
 - A file that is damaged, incomplete, larger than 2 MB or with more than 10,000 events is refused.
 - Importing the same calendar again adds nothing new.
 

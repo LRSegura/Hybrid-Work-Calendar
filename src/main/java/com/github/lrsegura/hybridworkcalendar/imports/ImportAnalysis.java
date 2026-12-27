@@ -1,7 +1,9 @@
 package com.github.lrsegura.hybridworkcalendar.imports;
 
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -10,7 +12,8 @@ import java.util.Objects;
  * calendar tells reliably: the user does.
  *
  * @param candidates    the dates with their names, by date and then in the order of the calendar;
- *                      one date may have several names, but the same name only once
+ *                      one date may have several names, but the same name only once. Equal names
+ *                      are one object, so that no long name has to be compared again
  * @param eventCount    the events read, those left out included
  * @param repeatedDates how many times a date came again with the same name
  * @param datesOutside  the dates outside the years, of the events that do not repeat
@@ -23,14 +26,18 @@ public record ImportAnalysis(List<Candidate> candidates, int eventCount, int rep
     /**
      * A date a calendar offers.
      *
-     * @param name the name of the event as the calendar has it, without surrounding whitespace, or
-     *             empty; it may not be valid as the name of a registered day
+     * @param name the name of the event, which may not be valid as the name of a registered day
      */
-    public record Candidate(LocalDate date, String name) {
+    public record Candidate(LocalDate date, ImportedName name) {
 
         public Candidate {
             Objects.requireNonNull(date, "Date must not be null.");
             Objects.requireNonNull(name, "Name must not be null.");
+        }
+
+        /** With the text of a name, not checked yet. */
+        public Candidate(LocalDate date, String summary) {
+            this(date, ImportedName.of(summary));
         }
     }
 
@@ -38,18 +45,25 @@ public record ImportAnalysis(List<Candidate> candidates, int eventCount, int rep
      * An event that offers no date.
      *
      * @param line the line of the calendar where it begins, counted from 1
-     * @param name its name, or empty
+     * @param name its name, which may be empty or not valid
      */
-    public record SkippedEvent(int line, String name, SkipReason reason) {
+    public record SkippedEvent(int line, ImportedName name, SkipReason reason) {
 
         public SkippedEvent {
             Objects.requireNonNull(name, "Name must not be null.");
             Objects.requireNonNull(reason, "Reason must not be null.");
         }
+
+        /** With the text of a name, not checked yet. */
+        public SkippedEvent(int line, String summary, SkipReason reason) {
+            this(line, ImportedName.of(summary), reason);
+        }
     }
 
     public ImportAnalysis {
-        candidates = List.copyOf(candidates);
+        Map<ImportedName, ImportedName> names = new HashMap<>();
+        candidates = candidates.stream().map(candidate -> new Candidate(candidate.date(),
+                names.computeIfAbsent(candidate.name(), name -> name))).toList();
         skipped = List.copyOf(skipped);
     }
 

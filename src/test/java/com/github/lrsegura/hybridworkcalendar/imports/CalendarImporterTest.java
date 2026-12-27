@@ -335,7 +335,8 @@ class CalendarImporterTest {
                     event("DTSTART;VALUE=DATE:20270501", "SUMMARY:Zeta"),
                     event("UID:c", "DTSTART;VALUE=DATE:20270501", "SUMMARY:Alpha")));
             assertAll(
-                    () -> assertEquals(List.of("Zeta", "Alpha"), analysis.candidates().stream().map(Candidate::name).toList()),
+                    () -> assertEquals(List.of("Zeta", "Alpha"), analysis.candidates().stream()
+                            .map(candidate -> candidate.name().display()).toList()),
                     () -> assertEquals(2, analysis.repeatedDates()));
         }
 

@@ -3,6 +3,7 @@ package com.github.lrsegura.hybridworkcalendar.ui;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.onEdt;
 
@@ -23,6 +24,8 @@ import java.util.function.Consumer;
 import javax.swing.AbstractButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JTable;
+import javax.swing.JTextField;
 import javax.swing.KeyStroke;
 
 import org.junit.jupiter.api.DisplayName;
@@ -95,6 +98,109 @@ class ImportPanelTest {
         });
         requests.getLast().finish();
         return panel;
+    }
+
+    private ImportPanel previewed(DayCategory category, int lastYear, String text) {
+        ImportPanel panel = create(ApplicationLanguage.ENGLISH);
+        onEdt(() -> {
+            panel.getCategoryButton(category).setSelected(true);
+            panel.getSourceButton(ImportPanel.SourceKind.FILE).setSelected(true);
+            panel.getLastYearField().setText(String.valueOf(lastYear));
+            chosen = Path.of("sample.ics");
+            panel.getChooseButton().doClick(0);
+            panel.getPreviewButton().doClick(0);
+        });
+        Request asked = requests.removeLast();
+        // Read as text, so that no test needs a file.
+        requests.add(new Request(new ImportSource.PastedText(text), asked.first(), asked.last(), asked.cancelled(),
+                asked.onAnalyzed(), asked.onFailed()));
+        requests.getLast().finish();
+        return panel;
+    }
+
+    @ParameterizedTest
+    @EnumSource(DayCategory.class)
+    @DisplayName("A valid name beside one that is not is left to the user: no button selects it, and Import gives one day")
+    void ambiguous(DayCategory category) {
+        ImportPanel panel = previewed(category, 2027,
+                calendar("20271223|Company event", "20271223|" + "x".repeat(121), "20271224|Other"));
+        onEdt(() -> {
+            panel.getClearButton().doClick(0);
+            panel.getSelectAllButton().doClick(0);
+            assertAll(
+                    () -> assertEquals(false, panel.getTable().getValueAt(0, 0)),
+                    () -> assertEquals("Several names: choose one", panel.getTable().getValueAt(0, 3)),
+                    () -> assertFalse(panel.getTable().isCellEditable(1, 0)),
+                    () -> assertEquals("Correct the name: too long", panel.getTable().getValueAt(1, 3)),
+                    () -> assertEquals(true, panel.getTable().getValueAt(2, 0)));
+            panel.getTable().setValueAt(true, 0, 0);
+            panel.getImportButton().doClick(0);
+            assertEquals(List.of(List.of(RegisteredDay.of(category, LocalDate.of(2027, 12, 23), "Company event"),
+                    RegisteredDay.of(category, LocalDate.of(2027, 12, 24), "Other"))), imported);
+        });
+    }
+
+    @Test
+    @DisplayName("Opening the editor of a name and leaving it imports nothing; only typing or Enter corrects the name")
+    void untouchedEditor() {
+        ImportPanel panel = previewed(DayCategory.PUBLIC_HOLIDAY, 2027,
+                calendar("20271223|\\nCompany closure\\n", "20271224|" + "x".repeat(500)));
+        onEdt(() -> {
+            JTable table = panel.getTable();
+            assertAll(
+                    () -> assertEquals("Company closure", table.getValueAt(0, 2)),
+                    () -> assertEquals("Correct the name: line breaks or similar", table.getValueAt(0, 3)),
+                    () -> assertFalse(panel.getSelectAllButton().isEnabled()));
+            for (int row = 0; row < 2; row++) {
+                assertTrue(table.editCellAt(row, 2));
+                assertTrue(table.getCellEditor().stopCellEditing());
+                assertTrue(table.editCellAt(row, 2));
+                panel.getImportButton().doClick(0);
+                assertFalse(panel.getImportButton().isEnabled());
+            }
+            // Enter accepts what is shown, unless it is only the beginning of the name.
+            assertTrue(table.editCellAt(1, 2));
+            ((JTextField) table.getEditorComponent()).postActionEvent();
+            assertAll(
+                    () -> assertFalse(table.isEditing()),
+                    () -> assertFalse(panel.getImportButton().isEnabled()),
+                    () -> assertTrue(panel.getMessageText().contains("120"), panel.getMessageText()));
+            assertTrue(table.editCellAt(0, 2));
+            ((JTextField) table.getEditorComponent()).postActionEvent();
+            assertTrue(table.editCellAt(1, 2));
+            ((JTextField) table.getEditorComponent()).setText("Typed");
+            panel.getImportButton().doClick(0);
+        });
+        assertEquals(List.of(List.of(new Holiday(LocalDate.of(2027, 12, 23), "Company closure"),
+                new Holiday(LocalDate.of(2027, 12, 24), "Typed"))), imported);
+    }
+
+    @Test
+    @DisplayName("A name of 450,000 characters on 3,653 dates gives the table short texts only, and can be corrected and cleared")
+    void hugeName() {
+        ImportPanel panel = previewed(DayCategory.COMPANY_DAY_OFF, 2036, "BEGIN:VCALENDAR\nBEGIN:VEVENT\nDTSTART;VALUE=DATE:20270101\n"
+                + "DTEND;VALUE=DATE:20370101\nSUMMARY:" + "\uD83D\uDE00".repeat(450_000) + "\nEND:VEVENT\nEND:VCALENDAR\n");
+        onEdt(() -> {
+            JTable table = panel.getTable();
+            assertEquals(3_653, table.getRowCount());
+            Object shown = table.getValueAt(0, 2);
+            for (int row = 0; row < table.getRowCount(); row++) {
+                assertEquals(false, table.getValueAt(row, 0));
+                assertSame(shown, table.getValueAt(row, 2), "prepared once");
+            }
+            assertEquals(241, ((String) shown).length());
+            assertFalse(panel.getImportButton().isEnabled());
+            assertTrue(table.editCellAt(9, 2));
+            assertEquals(shown, ((JTextField) table.getEditorComponent()).getText());
+            table.getCellEditor().cancelCellEditing();
+            table.setValueAt("Short", 9, 2);
+            // 2027-05-01 is registered in this category.
+            assertEquals("Already registered as “Closing”, which stays", table.getValueAt(120, 3));
+            panel.getImportButton().doClick(0);
+            assertEquals(3_652, imported.getFirst().size());
+            panel.getClearButton().doClick(0);
+            assertFalse(panel.getImportButton().isEnabled());
+        });
     }
 
     private static void act(JComponent component, Object action) {

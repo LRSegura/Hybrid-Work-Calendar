@@ -285,6 +285,27 @@ class HolidayManagerPanelTest {
     }
 
     @Test
+    @DisplayName("RF-21: an import proposes the year of the calendar, whatever day is selected or typed, in both categories")
+    void importYear() {
+        LocalDate other = LocalDate.of(2028, 6, 1);
+        HolidayManagerPanel panel = create(HolidayCalendar.of(List.of(new Holiday(other, "a"), new CompanyDayOff(other, "b"))));
+        onEdt(() -> {
+            panel.getTable().setRowSelectionInterval(0, 0);
+            assertEquals("2028", panel.getDateField().getYearField().getText());
+            panel.getImportButton().doClick(0);
+            enter(panel, "1", Month.MAY, "2031", "");
+            panel.getImportButton().doClick(0);
+            enter(panel, "", Month.MAY, "", "");
+            panel.getImportButton().doClick(0);
+            showCompanyDays(panel);
+            panel.getTable().setRowSelectionInterval(0, 0);
+            panel.getImportButton().doClick(0);
+        });
+        assertEquals(List.of("PUBLIC_HOLIDAY 1+1 2027", "PUBLIC_HOLIDAY 1+1 2027", "PUBLIC_HOLIDAY 1+1 2027",
+                "COMPANY_DAY_OFF 1+1 2027"), importAsked);
+    }
+
+    @Test
     @DisplayName("RF-21: imported days join the draft of their category, never replace a day, and are saved only by Apply")
     void imports() {
         HolidayManagerPanel panel = create(BOTH);

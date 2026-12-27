@@ -26,6 +26,7 @@ import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
+import javax.swing.DefaultCellEditor;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -239,6 +240,7 @@ final class ImportPanel extends JPanel {
         // The names are those of the calendar: one that starts with <html> is shown as it is.
         text.putClientProperty("html.disable", Boolean.TRUE);
         table.setDefaultRenderer(String.class, text);
+        table.setDefaultEditor(String.class, new NameEditor());
         TableCellRenderer check = table.getDefaultRenderer(Boolean.class);
         table.setDefaultRenderer(Boolean.class, (owner, value, selected, focused, row, column) -> {
             Component component = check.getTableCellRendererComponent(owner, value, selected, focused, row, column);
@@ -498,7 +500,8 @@ final class ImportPanel extends JPanel {
 
     private void importSelected() {
         if (table.isEditing()) {
-            // The name being typed belongs to the days to import; if it is not valid, its day stays out.
+            // The name being typed belongs to the days to import; if it is not valid, or nothing was
+            // typed, its day stays out.
             table.getCellEditor().stopCellEditing();
         }
         if (preview != null && preview.countSelected() > 0) {
@@ -543,15 +546,11 @@ final class ImportPanel extends JPanel {
     }
 
     private String describe(SkippedEvent event) {
-        String name = shorten(onOneLine(event.name()));
+        String name = shorten(event.name().display());
         return name.isEmpty() ? messages.format("import.skipped.event", event.line())
                 : messages.format("import.skipped.event.named", event.line(), name);
     }
 
-    /** A name without line breaks and control characters, as a table or a field can show it. */
-    private static String onOneLine(String name) {
-        return name.replaceAll("[\\p{Cntrl}\\p{Zl}\\p{Zp}]+", " ").strip();
-    }
 
     private static String shorten(String name) {
         return name.codePointCount(0, name.length()) <= MAX_SHOWN_NAME ? name
@@ -565,7 +564,8 @@ final class ImportPanel extends JPanel {
                 yield name.isEmpty() ? messages.text("import.status.CONFLICT.unnamed")
                         : messages.format("import.status.CONFLICT", name);
             }
-            case NEW, CHOICE, DUPLICATE, INVALID_NAME -> messages.text("import.status." + row.status().name());
+            case INVALID_NAME -> messages.text("import.status.INVALID_NAME." + row.problem().orElseThrow().name());
+            case NEW, CHOICE, DUPLICATE -> messages.text("import.status." + row.status().name());
         };
         // A second reason for the date, which changes nothing in the count of non-working days.
         return preview.getOther(row.date()).map(other -> messages.format("import.status.withOther", text,
@@ -642,6 +642,43 @@ final class ImportPanel extends JPanel {
         return messageArea.getText();
     }
 
+    /**
+     * Corrects a name. It begins with the name as shown, which is not the one in the calendar: it is
+     * a correction only if the user changes it or presses Enter, and not because the editing ends by
+     * itself, such as with a click elsewhere.
+     */
+    private static final class NameEditor extends DefaultCellEditor {
+
+        private final JTextField field;
+        private String shown = "";
+        private boolean confirmed;
+
+        NameEditor() {
+            super(new JTextField());
+            field = (JTextField) getComponent();
+            // The name of the editors of a table, which the look and feel knows them by.
+            field.setName("Table.editor");
+            field.removeActionListener(delegate);
+            field.addActionListener(event -> {
+                confirmed = true;
+                stopCellEditing();
+            });
+        }
+
+        @Override
+        public Component getTableCellEditorComponent(JTable owner, Object value, boolean selected, int row, int column) {
+            shown = (String) value;
+            confirmed = false;
+            return super.getTableCellEditorComponent(owner, value, selected, row, column);
+        }
+
+        /** The correction, or null if there is none. */
+        @Override
+        public Object getCellEditorValue() {
+            return confirmed || !field.getText().equals(shown) ? field.getText() : null;
+        }
+    }
+
     private final class PreviewTableModel extends AbstractTableModel {
 
         private static final List<String> COLUMNS = List.of("import.column.import", "holidays.column.date",
@@ -679,7 +716,7 @@ final class ImportPanel extends JPanel {
             return switch (column) {
                 case IMPORT_COLUMN -> shown.isSelected();
                 case DATE_COLUMN -> messages.longDate(shown.date());
-                case NAME_COLUMN -> onOneLine(shown.name());
+                case NAME_COLUMN -> shown.name();
                 default -> describeStatus(shown);
             };
         }
@@ -688,7 +725,7 @@ final class ImportPanel extends JPanel {
         public void setValueAt(Object value, int row, int column) {
             if (column == IMPORT_COLUMN) {
                 select(row, (Boolean) value);
-            } else if (column == NAME_COLUMN) {
+            } else if (column == NAME_COLUMN && value != null) {
                 correctName(row, (String) value);
             }
         }

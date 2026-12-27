@@ -681,7 +681,7 @@ Requirement added after RF-19 at the user's explicit request, for version 0.4.0.
 
 Requirement added after RF-20 at the user's explicit request, for version 0.4.0. It supersedes the rule of RF-17 that days are only entered by hand. It imports concrete dates once, on request and from local data: there is no address, subscription, synchronization, or download, and no repeating holiday is stored.
 
-**Source.** `Import...` in the dialog of non-working days opens an import dialog, with a local `.ics` file or text pasted into a field. The clipboard is read only by pasting, and nothing a calendar refers to is opened. The user chooses what the days are, `Public holidays` or `Company days off` (the tab shown is proposed), because no calendar tells it reliably, and an inclusive range of at most 10 years (the year of the date in the dialog is proposed).
+**Source.** `Import...` in the dialog of non-working days opens an import dialog, with a local `.ics` file or text pasted into a field. The clipboard is read only by pasting, and nothing a calendar refers to is opened. The user chooses what the days are, `Public holidays` or `Company days off` (the tab shown is proposed), because no calendar tells it reliably, and an inclusive range of at most 10 years (the year the calendar shows when the dialog of non-working days is opened is proposed for both ends, whatever day is selected or typed there).
 
 **What is read** (RFC 5545). Only `VEVENT`s of whole days, those with `DTSTART;VALUE=DATE`. An event lasts until the day before `DTEND`, or for its `DURATION` of days or weeks, or one day. Dates are calendar dates and never converted between time zones. UTF-8 (a byte order mark is accepted), CRLF or LF, folded lines, escapes, and names in any case are understood; other components and unrelated properties are ignored.
 
@@ -702,10 +702,12 @@ Each event left out is told with the reason; the others are offered. A text that
 | Status | Selection |
 | --- | --- |
 | New | Selected at first |
-| Several names for one new date | None selected; at most one can be |
+| Several names for one new date, those that are not valid included | None selected, not even the only valid one, and `Select all new` selects none; the user can select one |
 | Already registered with that name | Cannot be selected |
 | Already registered with another name, which stays | Cannot be selected |
-| A name of more than 120 characters or several lines | Cannot be selected until the user corrects it, on all its dates at once; it is never cut or changed otherwise |
+| A name of more than 120 characters, or with a line break or control character, also at its ends | Cannot be selected until the user corrects it, on all its dates at once; it is never cut or changed otherwise |
+
+Spaces around a name are removed, and a name with nothing else is empty. A name that is not valid is shown on one line and, if it is long, by its first 120 characters and an ellipsis, with the reason. What is shown is not the name: it becomes one only if the user changes it or accepts it with Enter, and never the shortened one; leaving the editor untouched corrects nothing. A correction selects its dates that have no other name. Where other names remain it selects nothing, and another name chosen before stays chosen; a date that gets a second name has to be chosen again.
 
 A day of the other category on the date is told too, and does not prevent the import. The counts say whether they are of dates or of events, and include the repeated dates, those outside the years (of events that do not repeat), and the series limited to the years. `Select all new` and `Clear selection` change the selection. `Import selected` adds the selected days to the list of the dialog, which saves them only with its `Apply`; it never replaces or removes a day, so importing the same calendar again adds nothing. Any change of the source, category, or years discards the preview, and an analysis that ends late is ignored. `Cancel`, Escape, and closing change nothing.
 
@@ -1040,7 +1042,7 @@ hybrid-work-calendar/
     │           │   └── BundledFontMapper.java
     │           ├── imports/                              (RF-21)
     │           │   ├── CalendarImporter.java
-    │           │   ├── {ImportSource,ImportAnalysis,SkipReason}.java
+    │           │   ├── {ImportSource,ImportAnalysis,ImportedName,SkipReason}.java
     │           │   ├── {ICalendarDocument,ContentLine,ICalendarDates}.java
     │           │   └── {YearlyRule,WorkBudget}.java
     │           └── ui/
@@ -1103,7 +1105,8 @@ hybrid-work-calendar/
                 │   ├── ApplicationConfigStoreLanguageTest.java
                 │   └── ApplicationConfigStorePlannerTest.java
                 ├── imports/
-                │   └── CalendarImporterTest.java         (fixture in src/test/resources)
+                │   ├── CalendarImporterTest.java         (fixture in src/test/resources)
+                │   └── ImportedNameTest.java
                 ├── info/
                 │   ├── ApplicationInfoTest.java
                 │   └── DiagnosticReportTest.java
@@ -1561,8 +1564,9 @@ Expected dates come from the worked examples of RF-22 and from calendars counted
 | T98 | Whole days read | Exclusive end, durations, years 1 and 9999, clipping to the years, any time zone and language of the computer; times and impossible dates left out. |
 | T99 | Recurrence | Fixed dates, nth weekdays, `INTERVAL`, `COUNT`, `UNTIL`, February 29, exceptions, moved and cancelled occurrences; anything else leaves out the whole series. |
 | T100 | Text and limits | Folds within a character, escapes, encodings, broken structures, sizes and counts at their limits, hostile rules, cancellation, nothing of the user in logs; a file exported by the application gives its dates back. |
-| T101 | Preview and import dialog | Every status, one name for a date, corrections, invalidation by any change, late outcomes ignored, reading off the EDT, no file write, keyboard, both languages. |
+| T101 | Preview and import dialog | Every status, one name for a date, valid and invalid names of one date, corrections and choices, an editor left untouched, invalidation by any change, late outcomes ignored, reading off the EDT, no file write, keyboard, both languages; the year of the calendar proposed. |
 | T102 | Marks and exports | Both marks on a date, legend and measure only when relevant, contrast in both themes; PDF in both languages and scopes; events of one or both categories, and the schedule alone unchanged. |
+| T103 | Names of a calendar | Line breaks and control characters at the ends and inside, spaces, folds, and escapes; 120 and 121 characters of two units; a name of 450,000 characters on 3,653 dates checked once, and shown short. |
 
 ## 10. MVP acceptance criteria
 
@@ -2295,6 +2299,7 @@ At that time, no feature scope or release date for version 0.4.0 had been define
 - `companyDayOff.` entries need no new schema version: earlier readers ignore entries they do not know, as with the planner's in RF-17.
 - The square is pink and not blue, because blue is the outline of the selected week and start.
 - A range registers its weekends too: they are the dates the user asked for, and change no calculation.
+- Names are checked and prepared for display with the analysis, once each (`ImportedName`): one may be as long as the file and be on thousands of dates, so the window never reads a whole one.
 - The analysis runs on the file executor, so a file is never read on the EDT and no second writer exists; its work is bounded because saves wait for it.
 
 **Tasks:**

@@ -38,6 +38,7 @@ import com.formdev.flatlaf.FlatClientProperties;
 import com.github.lrsegura.hybridworkcalendar.domain.DayCategory;
 import com.github.lrsegura.hybridworkcalendar.domain.Holiday;
 import com.github.lrsegura.hybridworkcalendar.domain.HolidayCalendar;
+import com.github.lrsegura.hybridworkcalendar.domain.PlannerDates;
 import com.github.lrsegura.hybridworkcalendar.domain.RegisteredDay;
 import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
 import com.github.lrsegura.hybridworkcalendar.i18n.Localizable;
@@ -90,7 +91,8 @@ final class HolidayManagerPanel extends JPanel {
      * Creates the panel.
      *
      * @param holidays the registered days of both categories
-     * @param proposed the date the fields show first
+     * @param proposed the date the fields show first, in the month the calendar shows; an import
+     *                 proposes its year
      * @param saver    saves both lists when Apply is pressed
      * @param importer lets the user import days
      * @param onClose  runs after a successful save, on Cancel and on Escape
@@ -393,9 +395,9 @@ final class HolidayManagerPanel extends JPanel {
         if (saving) {
             return;
         }
-        LocalDate date = dateField.getDate();
-        List<RegisteredDay> days = importer.importDays(getTab().category, getEditedHolidays(),
-                (date == null ? proposed : date).getYear());
+        // The year of the calendar behind, whatever date is being entered or selected here.
+        int year = Math.clamp(proposed.getYear(), PlannerDates.FIRST.getYear(), PlannerDates.LAST.getYear());
+        List<RegisteredDay> days = importer.importDays(getTab().category, getEditedHolidays(), year);
         if (!days.isEmpty()) {
             CategoryTab tab = tabs.get(days.getFirst().category());
             tabbedPane.setSelectedIndex(tab.category.ordinal());

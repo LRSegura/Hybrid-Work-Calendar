@@ -33,7 +33,8 @@ interface PlannerDialogs {
      * Shows the public holidays and company days off to edit.
      *
      * @param holidays the registered days of both categories
-     * @param proposed the date the entry fields show first; nothing is registered by it
+     * @param proposed the date the entry fields show first, in the month the calendar shows, whose year
+     *                 an import proposes; nothing is registered by it
      * @param saver    saves the edited collection when the user applies it
      * @param analyzer reads the calendars the user imports from
      */

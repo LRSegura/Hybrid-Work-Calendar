@@ -42,11 +42,22 @@ public record Holiday(LocalDate date, String name) implements RegisteredDay {
      */
     public static boolean isValidName(String name) {
         String trimmed = name.strip();
-        return trimmed.codePointCount(0, trimmed.length()) <= MAX_NAME_LENGTH
-                && trimmed.codePoints().noneMatch(Holiday::isForbidden);
+        // A character is at most two units: a longer text is not read to count them.
+        return trimmed.length() <= 2 * MAX_NAME_LENGTH
+                && trimmed.codePointCount(0, trimmed.length()) <= MAX_NAME_LENGTH
+                && !hasForbiddenCharacters(trimmed);
     }
 
-    private static boolean isForbidden(int codePoint) {
+    /**
+     * Tells whether a text has a character that no name can have: a line break, a control character
+     * or half of one. Unlike {@link #isValidName}, it looks at the ends of the text too.
+     */
+    public static boolean hasForbiddenCharacters(String text) {
+        return text.codePoints().anyMatch(Holiday::isForbidden);
+    }
+
+    /** Tells whether no name can have a character. */
+    public static boolean isForbidden(int codePoint) {
         return switch (Character.getType(codePoint)) {
             // An unpaired surrogate cannot be written to a UTF-8 file.
             case Character.CONTROL, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR, Character.SURROGATE -> true;

@@ -15,11 +15,15 @@ import com.github.lrsegura.hybridworkcalendar.domain.Holiday;
 import com.github.lrsegura.hybridworkcalendar.domain.HolidayCalendar;
 import com.github.lrsegura.hybridworkcalendar.domain.RegisteredDay;
 import com.github.lrsegura.hybridworkcalendar.imports.ImportAnalysis;
+import com.github.lrsegura.hybridworkcalendar.imports.ImportedName;
 
 /**
  * The dates a calendar offers for one category, compared with the days already in the manager, and
  * which of them the user wants (RF-21), without components. An import only adds: what is registered
  * always stays as it is, and a date gets at most one of the names the calendar has for it.
+ *
+ * <p>It is used on the Event Dispatch Thread, with thousands of dates and names of any length, so
+ * it never reads the text of a name that is not valid: {@link ImportedName} did.
  */
 final class ImportPreview {
 
@@ -27,7 +31,10 @@ final class ImportPreview {
     enum Status {
         /** Not registered in the category: selected at first. */
         NEW,
-        /** Not registered, and the calendar has several names for it: the user chooses one, or none. */
+        /**
+         * Not registered, and the calendar has several names for it, valid or not: the user chooses
+         * one, or none.
+         */
         CHOICE,
         /** Registered in the category with the same name. */
         DUPLICATE,
@@ -41,24 +48,30 @@ final class ImportPreview {
     static final class Row {
 
         private final LocalDate date;
-        private final boolean correctable;
-        private String name;
+        private final ImportedName original;
+        /** The valid name, which the user may have corrected, or null while there is none. */
+        private String validName;
         private Status status;
         private boolean selected;
 
-        private Row(LocalDate date, String name) {
+        private Row(LocalDate date, ImportedName original) {
             this.date = date;
-            this.name = name;
-            this.correctable = !Holiday.isValidName(name);
+            this.original = original;
+            this.validName = original.value().orElse(null);
         }
 
         LocalDate date() {
             return date;
         }
 
-        /** The name in the calendar, or the one the user corrected it to. */
+        /** What to show: the valid name, or the beginning of the one in the calendar on one line. */
         String name() {
-            return name;
+            return validName != null ? validName : original.display();
+        }
+
+        /** Why the name in the calendar is not valid, or empty if it is. */
+        Optional<ImportedName.Problem> problem() {
+            return original.problem();
         }
 
         Status status() {
@@ -75,7 +88,7 @@ final class ImportPreview {
 
         /** Whether the user can change the name: only one that is not valid as it came. */
         boolean isCorrectable() {
-            return correctable && status != Status.CONFLICT;
+            return problem().isPresent() && status != Status.CONFLICT;
         }
     }
 
@@ -98,24 +111,33 @@ final class ImportPreview {
     }
 
     private void updateStatus() {
-        Map<LocalDate, Set<String>> names = new HashMap<>();
+        Map<LocalDate, Set<String>> validNames = new HashMap<>();
+        // A date has each name of the calendar once, so each of its lines that is not valid is another name.
+        Map<LocalDate, Integer> invalidNames = new HashMap<>();
         for (Row row : rows) {
-            if (Holiday.isValidName(row.name)) {
-                names.computeIfAbsent(row.date, date -> new HashSet<>()).add(row.name.strip());
+            if (row.validName == null) {
+                invalidNames.merge(row.date, 1, Integer::sum);
+            } else {
+                validNames.computeIfAbsent(row.date, date -> new HashSet<>()).add(row.validName);
             }
         }
         Set<LocalDate> chosen = new HashSet<>();
         for (Row row : rows) {
+            Status before = row.status;
             Optional<RegisteredDay> existing = find(category, row.date);
             if (existing.isPresent()) {
-                row.status = existing.get().name().equals(row.name.strip()) ? Status.DUPLICATE : Status.CONFLICT;
-            } else if (!Holiday.isValidName(row.name)) {
+                row.status = existing.get().name().equals(row.validName) ? Status.DUPLICATE : Status.CONFLICT;
+            } else if (row.validName == null) {
                 row.status = Status.INVALID_NAME;
             } else {
-                row.status = names.get(row.date).size() > 1 ? Status.CHOICE : Status.NEW;
+                row.status = validNames.get(row.date).size() + invalidNames.getOrDefault(row.date, 0) > 1 ? Status.CHOICE
+                        : Status.NEW;
             }
-            // A corrected name may give a date a second one: what was selected stays selected.
-            row.selected = row.selected && row.isSelectable() && chosen.add(row.date);
+            // The user chose it among several names, or it is still the only one. A date that had one
+            // name and now has several was never chosen among them.
+            boolean stillMeant = row.status == before;
+            boolean resolved = before == Status.CHOICE && row.status == Status.NEW;
+            row.selected = row.selected && (stillMeant || resolved) && chosen.add(row.date);
         }
     }
 
@@ -172,7 +194,8 @@ final class ImportPreview {
 
     /**
      * Corrects a name that was not valid, on every date where the calendar has it, and selects
-     * the dates this makes new.
+     * the dates this makes new. On a date that still has several names nothing is selected by it:
+     * the user chooses, and another name they chose before stays chosen.
      *
      * @return false, changing nothing, if the name is not valid either
      */
@@ -180,16 +203,19 @@ final class ImportPreview {
         if (!corrected.isCorrectable() || !Holiday.isValidName(name)) {
             return false;
         }
-        String previous = corrected.name;
+        String validName = name.strip();
         List<Row> changed = new ArrayList<>();
         for (Row row : rows) {
-            if (row.isCorrectable() && row.name.equals(previous)) {
-                row.name = name.strip();
+            // Equal names are one object.
+            if (row.original == corrected.original && row.isCorrectable() && !validName.equals(row.validName)) {
+                row.validName = validName;
                 changed.add(row);
             }
         }
+        List<Row> notNewBefore = changed.stream().filter(row -> row.status != Status.NEW).toList();
         updateStatus();
-        selectNew(changed);
+        changed.stream().filter(row -> row.status == Status.CHOICE).forEach(row -> row.selected = false);
+        selectNew(notNewBefore);
         return true;
     }
 
@@ -213,6 +239,6 @@ final class ImportPreview {
 
     /** The days to add, at most one for a date. */
     List<RegisteredDay> getSelectedDays() {
-        return rows.stream().filter(Row::isSelected).map(row -> RegisteredDay.of(category, row.date, row.name)).toList();
+        return rows.stream().filter(Row::isSelected).map(row -> RegisteredDay.of(category, row.date, row.validName)).toList();
     }
 }

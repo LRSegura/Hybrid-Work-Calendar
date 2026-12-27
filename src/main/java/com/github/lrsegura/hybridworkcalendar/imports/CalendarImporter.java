@@ -68,7 +68,7 @@ public final class CalendarImporter {
      * @param rule         the text of its rule, or null
      * @param problem      why it cannot be used, or null
      */
-    private record Event(String uid, LocalDate recurrenceId, String name, LocalDate start, long days, String rule,
+    private record Event(String uid, LocalDate recurrenceId, ImportedName name, LocalDate start, long days, String rule,
             Set<LocalDate> added, Set<LocalDate> excluded, SkipReason problem) {
 
         boolean repeats() {
@@ -113,8 +113,9 @@ public final class CalendarImporter {
         Analysis analysis = new Analysis(LocalDate.of(firstYear, 1, 1), LocalDate.of(lastYear, 12, 31), budget);
         // The events with one identifier are one event and its changed occurrences.
         Map<String, List<NumberedEvent>> byIdentifier = new LinkedHashMap<>();
+        Map<ImportedName, ImportedName> names = new HashMap<>();
         for (ICalendarDocument.Event event : events) {
-            Event read = read(event, budget);
+            Event read = read(event, names, budget);
             // Without an identifier, which the format requires, it is related to no other.
             String key = read.uid().isEmpty() ? " " + event.line() : read.uid();
             byIdentifier.computeIfAbsent(key, uid -> new ArrayList<>()).add(new NumberedEvent(event.line(), read));
@@ -127,7 +128,13 @@ public final class CalendarImporter {
 
     // ---- One event -------------------------------------------------------------------------
 
-    private static Event read(ICalendarDocument.Event source, WorkBudget budget) throws IOException {
+    /**
+     * Reads one event.
+     *
+     * @param names the names read so far, each once, so that the dates of all its events share it
+     */
+    private static Event read(ICalendarDocument.Event source, Map<ImportedName, ImportedName> names, WorkBudget budget)
+            throws IOException {
         Map<String, ContentLine> properties = new HashMap<>();
         List<ContentLine> exceptions = new ArrayList<>();
         boolean malformed = false;
@@ -144,7 +151,8 @@ public final class CalendarImporter {
             }
         }
         String uid = properties.containsKey("UID") ? properties.get("UID").textValue().strip() : "";
-        String name = properties.containsKey("SUMMARY") ? properties.get("SUMMARY").textValue().strip() : "";
+        ImportedName name = names.computeIfAbsent(ImportedName.of(properties.containsKey("SUMMARY")
+                ? properties.get("SUMMARY").textValue() : ""), first -> first);
         SkipReason problem = null;
         LocalDate recurrenceId = null;
         ContentLine changed = properties.get("RECURRENCE-ID");
@@ -198,7 +206,7 @@ public final class CalendarImporter {
         return new Event(uid, recurrenceId, name, start, days.getAsLong(), rule, added, excluded, null);
     }
 
-    private static Event unusable(String uid, LocalDate recurrenceId, String name, SkipReason problem) {
+    private static Event unusable(String uid, LocalDate recurrenceId, ImportedName name, SkipReason problem) {
         return new Event(uid, recurrenceId, name, null, 0, null, Set.of(), Set.of(), problem);
     }
 
@@ -371,7 +379,7 @@ public final class CalendarImporter {
             }
         }
 
-        private void offer(Collection<LocalDate> dates, String name) throws LocalizedIOException {
+        private void offer(Collection<LocalDate> dates, ImportedName name) throws LocalizedIOException {
             for (LocalDate date : dates) {
                 if (!candidates.add(new Candidate(date, name))) {
                     repeated++;

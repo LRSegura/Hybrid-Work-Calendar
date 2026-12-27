@@ -14,11 +14,14 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import com.github.lrsegura.hybridworkcalendar.domain.CompanyDayOff;
 import com.github.lrsegura.hybridworkcalendar.domain.DayCategory;
 import com.github.lrsegura.hybridworkcalendar.domain.Holiday;
 import com.github.lrsegura.hybridworkcalendar.domain.HolidayCalendar;
+import com.github.lrsegura.hybridworkcalendar.domain.RegisteredDay;
 import com.github.lrsegura.hybridworkcalendar.imports.ImportAnalysis;
 import com.github.lrsegura.hybridworkcalendar.imports.ImportAnalysis.Candidate;
 import com.github.lrsegura.hybridworkcalendar.ui.ImportPreview.Status;
@@ -75,7 +78,7 @@ class ImportPreviewTest {
     }
 
     @Test
-    @DisplayName("A name that is not valid is out until it is corrected, on all its dates at once; it may then compete")
+    @DisplayName("A name that is not valid is out until it is corrected, on all its dates at once; it competes all along")
     void corrections() {
         String wrong = "x".repeat(121);
         ImportPreview preview = preview(DayCategory.PUBLIC_HOLIDAY, HolidayCalendar.of(List.of(new Holiday(may(4), "Mine"))),
@@ -83,15 +86,101 @@ class ImportPreviewTest {
                 new Candidate(may(3), "two\nlines"), new Candidate(may(4), wrong));
         ImportPreview.Row first = preview.getRows().getFirst();
         assertAll(
-                () -> assertEquals(List.of(Status.INVALID_NAME, Status.NEW, Status.INVALID_NAME, Status.INVALID_NAME, Status.CONFLICT),
+                () -> assertEquals(List.of(Status.INVALID_NAME, Status.CHOICE, Status.INVALID_NAME, Status.INVALID_NAME, Status.CONFLICT),
                         statuses(preview)),
-                () -> assertEquals(List.of(new Holiday(may(2), "Fine")), preview.getSelectedDays()),
+                () -> assertEquals(List.of(), preview.getSelectedDays()),
                 () -> assertFalse(preview.correctName(first, "still\nwrong")),
                 () -> assertFalse(preview.correctName(preview.getRows().get(1), "Fine names stay")),
                 () -> assertTrue(preview.correctName(first, " Short ")),
                 () -> assertEquals(List.of(Status.NEW, Status.CHOICE, Status.CHOICE, Status.INVALID_NAME, Status.CONFLICT),
                         statuses(preview)),
-                () -> assertEquals(List.of(new Holiday(may(1), "Short"), new Holiday(may(2), "Fine")), preview.getSelectedDays()));
+                () -> assertEquals(List.of(new Holiday(may(1), "Short")), preview.getSelectedDays()));
+    }
+
+    private static RegisteredDay day(DayCategory category, int day, String name) {
+        return RegisteredDay.of(category, may(day), name);
+    }
+
+    @ParameterizedTest
+    @EnumSource(DayCategory.class)
+    @DisplayName("A valid name beside one that is not is selected neither at first nor by Select all new, only by the user")
+    void validBesideInvalid(DayCategory category) {
+        for (String wrong : List.of("x".repeat(121), "\nCompany event\n", "two\nlines")) {
+            ImportPreview preview = preview(category, HolidayCalendar.empty(), new Candidate(may(1), "Company event"),
+                    new Candidate(may(1), wrong), new Candidate(may(2), "Other"));
+            preview.selectAllNew();
+            assertEquals(List.of(day(category, 2, "Other")), preview.getSelectedDays());
+            preview.setSelected(preview.getRows().get(1), true);
+            assertAll(
+                    () -> assertEquals(List.of(Status.CHOICE, Status.INVALID_NAME, Status.NEW), statuses(preview)),
+                    () -> assertFalse(preview.getRows().get(1).isSelected(), "not valid"));
+            preview.setSelected(preview.getRows().get(0), true);
+            assertEquals(List.of(day(category, 1, "Company event"), day(category, 2, "Other")), preview.getSelectedDays());
+        }
+    }
+
+    @Test
+    @DisplayName("Correcting one of two wrong names leaves the choice open; correcting both to the same name closes it")
+    void correctionsOfOneDate() {
+        ImportPreview preview = preview(DayCategory.PUBLIC_HOLIDAY, HolidayCalendar.empty(),
+                new Candidate(may(1), "one\n"), new Candidate(may(1), "two\n"));
+        ImportPreview.Row first = preview.getRows().get(0);
+        ImportPreview.Row second = preview.getRows().get(1);
+        assertTrue(preview.correctName(first, "Same"));
+        preview.selectAllNew();
+        assertAll(
+                () -> assertEquals(List.of(Status.CHOICE, Status.INVALID_NAME), statuses(preview)),
+                () -> assertEquals(List.of(), preview.getSelectedDays()));
+        assertTrue(preview.correctName(second, "Same"));
+        assertAll(
+                () -> assertEquals(List.of(Status.NEW, Status.NEW), statuses(preview)),
+                () -> assertEquals(List.of(new Holiday(may(1), "Same")), preview.getSelectedDays()));
+        // It was selected as the only name, not chosen between two.
+        assertTrue(preview.correctName(second, "Different"));
+        assertAll(
+                () -> assertEquals(List.of(Status.CHOICE, Status.CHOICE), statuses(preview)),
+                () -> assertEquals(List.of(), preview.getSelectedDays()));
+    }
+
+    @Test
+    @DisplayName("A correction neither changes nor makes a choice: the chosen name stays, and the corrected one is not selected")
+    void correctionsKeepTheChoice() {
+        ImportPreview preview = preview(DayCategory.COMPANY_DAY_OFF, HolidayCalendar.empty(),
+                new Candidate(may(1), "Fine"), new Candidate(may(1), "wrong\n"), new Candidate(may(1), "worse\n"));
+        ImportPreview.Row fine = preview.getRows().get(0);
+        ImportPreview.Row wrong = preview.getRows().get(1);
+        preview.setSelected(fine, true);
+        assertTrue(preview.correctName(wrong, "Short"));
+        assertEquals(List.of(new CompanyDayOff(may(1), "Fine")), preview.getSelectedDays());
+        // What was chosen was the other text.
+        preview.setSelected(wrong, true);
+        assertTrue(preview.correctName(wrong, "Shorter"));
+        assertEquals(List.of(), preview.getSelectedDays());
+        preview.setSelected(wrong, true);
+        assertTrue(preview.correctName(wrong, " Shorter "), "the same name");
+        assertEquals(List.of(new CompanyDayOff(may(1), "Shorter")), preview.getSelectedDays());
+        preview.setSelected(fine, true);
+        assertTrue(preview.correctName(wrong, "Fine"));
+        assertTrue(preview.correctName(preview.getRows().get(2), "Fine"));
+        assertAll(
+                () -> assertEquals(List.of(Status.NEW, Status.NEW, Status.NEW), statuses(preview)),
+                () -> assertEquals(List.of(new CompanyDayOff(may(1), "Fine")), preview.getSelectedDays()));
+    }
+
+    @Test
+    @DisplayName("Line breaks around a name are not removed by themselves; a correction may be the name without them, or none")
+    void lineBreaksAround() {
+        ImportPreview preview = preview(DayCategory.PUBLIC_HOLIDAY, HolidayCalendar.of(List.of(new CompanyDayOff(may(1), "Mine"),
+                new Holiday(may(3), "Closing"))), new Candidate(may(1), "\nClosing\n"), new Candidate(may(2), "\n"),
+                new Candidate(may(3), "\nClosing"));
+        assertAll(
+                () -> assertEquals(List.of(Status.INVALID_NAME, Status.INVALID_NAME, Status.CONFLICT), statuses(preview)),
+                () -> assertEquals("Closing", preview.getRows().getFirst().name()),
+                () -> assertEquals(List.of(), preview.getSelectedDays()),
+                () -> assertTrue(preview.getOther(may(1)).isPresent(), "independent"));
+        assertTrue(preview.correctName(preview.getRows().get(0), "Closing"));
+        assertTrue(preview.correctName(preview.getRows().get(1), ""));
+        assertEquals(List.of(new Holiday(may(1), "Closing"), new Holiday(may(2), "")), preview.getSelectedDays());
     }
 
     @Test
