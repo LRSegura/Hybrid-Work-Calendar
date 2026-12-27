@@ -304,14 +304,13 @@ class ThemeSwitchTest {
         }
 
         @Test
-        @DisplayName("In Annual the legend hides the selected week sample, and the other samples follow the theme")
+        @DisplayName("In Annual the legend shows the same samples as in Monthly, and they follow the theme")
         void legendInAnnual() {
             onEdt(() -> panel.getAnnualViewButton().doClick(0));
             switchTo(ApplicationTheme.DARK);
             List<JLabel> entries = onEdt(panel::getLegendEntries);
             assertAll(
-                    () -> assertFalse(onEdt(entries.get(4)::isVisible)),
-                    () -> assertTrue(onEdt(() -> entries.subList(0, 4).stream().allMatch(JLabel::isVisible))),
+                    () -> assertTrue(onEdt(() -> entries.subList(0, 5).stream().allMatch(JLabel::isVisible))),
                     () -> assertSwatch(entries.get(0), "Remote", CalendarStyle.color(CalendarStyle.REMOTE_BACKGROUND),
                             CalendarStyle.color(CalendarStyle.CELL_BORDER)));
         }

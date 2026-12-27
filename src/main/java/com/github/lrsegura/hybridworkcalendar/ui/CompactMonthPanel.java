@@ -1,7 +1,14 @@
 package com.github.lrsegura.hybridworkcalendar.ui;
 
+import java.awt.BasicStroke;
 import java.awt.BorderLayout;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridLayout;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.awt.geom.RoundRectangle2D;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.Month;
@@ -13,6 +20,7 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingConstants;
@@ -41,11 +49,13 @@ final class CompactMonthPanel extends JPanel {
     private static final int CELL_GAP = 2;
     private static final int ROW_GAP = 1;
     private static final int HEADING_GAP = 2;
+    private static final float WEEK_OUTLINE_WIDTH = 2f;
 
     private final Month month;
     private final JButton headingButton = new JButton();
     private final List<JLabel> dayNameLabels = new ArrayList<>(CalendarMonth.DAYS_PER_WEEK);
     private final List<CompactDayCell> cells = new ArrayList<>(CalendarMonth.CELL_COUNT);
+    private final CellsPanel cellsPanel = new CellsPanel();
 
     private CalendarMonth calendarMonth;
     private Messages messages = Messages.english();
@@ -157,6 +167,34 @@ final class CompactMonthPanel extends JPanel {
         }
     }
 
+    /**
+     * Returns the date at a point of the grid of dates, or null at an empty slot or outside. The
+     * narrow gap between two dates belongs to one of them, so the pointer does not leave a week on
+     * its way through it.
+     *
+     * @param point a point in the coordinates of {@link #getCellsPanel()}
+     */
+    LocalDate dateAt(Point point) {
+        if (cellsPanel.getComponentAt(point) instanceof CompactDayCell cell) {
+            return cell.getDate();
+        }
+        if (cellsPanel.contains(point)) {
+            for (CompactDayCell cell : cells) {
+                Rectangle bounds = cell.getBounds();
+                bounds.grow(CalendarStyle.scale(CELL_GAP), CalendarStyle.scale(ROW_GAP));
+                if (!cell.isPlaceholder() && bounds.contains(point)) {
+                    return cell.getDate();
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The grid of dates, without the weekday headings. */
+    JComponent getCellsPanel() {
+        return cellsPanel;
+    }
+
     /** The cell of a date of the month shown. */
     CompactDayCell cellOf(LocalDate date) {
         return cells.get(Math.toIntExact(ChronoUnit.DAYS.between(calendarMonth.getFirstVisibleDay(), date)));
@@ -200,9 +238,6 @@ final class CompactMonthPanel extends JPanel {
     }
 
     private JPanel createCellsPanel() {
-        JPanel cellsPanel = new JPanel(new GridLayout(CalendarMonth.WEEK_COUNT, CalendarMonth.DAYS_PER_WEEK,
-                CalendarStyle.scale(CELL_GAP), CalendarStyle.scale(ROW_GAP)));
-        cellsPanel.setOpaque(false);
         for (int index = 0; index < CalendarMonth.CELL_COUNT; index++) {
             CompactDayCell cell = new CompactDayCell();
             cells.add(cell);
@@ -223,6 +258,64 @@ final class CompactMonthPanel extends JPanel {
 
     private static boolean isWeekend(DayOfWeek dayOfWeek) {
         return dayOfWeek == DayOfWeek.SATURDAY || dayOfWeek == DayOfWeek.SUNDAY;
+    }
+
+    /** The dates, with the outline of the selected week over them: as much of it as the month has. */
+    private final class CellsPanel extends JPanel {
+
+        CellsPanel() {
+            super(new GridLayout(CalendarMonth.WEEK_COUNT, CalendarMonth.DAYS_PER_WEEK,
+                    CalendarStyle.scale(CELL_GAP), CalendarStyle.scale(ROW_GAP)));
+            setOpaque(false);
+        }
+
+        @Override
+        public void paint(Graphics graphics) {
+            super.paint(graphics);
+            // The dates of a week in a month are contiguous and in one row.
+            List<CompactDayCell> week = cells.stream().filter(cell -> cell.getHighlight().inSelectedWeek()).toList();
+            if (week.isEmpty()) {
+                return;
+            }
+            Graphics2D overlay = (Graphics2D) graphics.create();
+            try {
+                overlay.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                overlay.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+                paintWeekOutline(overlay, week.getFirst().getBounds().union(week.getLast().getBounds()));
+            } finally {
+                overlay.dispose();
+            }
+            // Today keeps its own outline whole.
+            for (CompactDayCell cell : week) {
+                if (cell.isToday()) {
+                    Graphics cellGraphics = graphics.create(cell.getX(), cell.getY(), cell.getWidth(), cell.getHeight());
+                    try {
+                        cell.paintTodayOutline(cellGraphics);
+                    } finally {
+                        cellGraphics.dispose();
+                    }
+                }
+            }
+        }
+
+        private void paintWeekOutline(Graphics2D overlay, Rectangle dates) {
+            // Half in the gaps around the dates, to cover as little of them and of their marks as possible.
+            int grow = CalendarStyle.scale(1);
+            dates.grow(grow, grow);
+            Rectangle bounds = dates.intersection(new Rectangle(getSize()));
+            float width = CalendarStyle.scale(WEEK_OUTLINE_WIDTH);
+            float arc = CalendarStyle.scale((float) CalendarStyle.size(CalendarStyle.COMPACT_CELL_ARC));
+            overlay.setColor(CalendarStyle.color(CalendarStyle.WEEK_SELECTION_OUTLINE));
+            overlay.setStroke(new BasicStroke(width));
+            overlay.draw(new RoundRectangle2D.Float(bounds.x + width / 2f, bounds.y + width / 2f, bounds.width - width,
+                    bounds.height - width, arc, arc));
+        }
+
+        // A repaint of a single cell must start here, otherwise it would erase the outline over it.
+        @Override
+        protected boolean isPaintingOrigin() {
+            return true;
+        }
     }
 
     // ---- Accessors for tests ---------------------------------------------------------------

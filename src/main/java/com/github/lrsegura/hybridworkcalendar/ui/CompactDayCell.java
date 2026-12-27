@@ -67,10 +67,18 @@ final class CompactDayCell extends JLabel {
     private Highlight highlight = Highlight.NONE;
     private Messages messages = Messages.english();
 
-    /** How the planner's interaction shows on a cell. */
-    record Highlight(boolean hovered, boolean selected, boolean focused) {
+    /**
+     * How the interaction with the dates shows on a cell.
+     *
+     * @param hovered        the date, or its week while weeks are selected, is under the pointer
+     * @param selected       the date is the chosen vacation start, which the cell outlines
+     * @param inSelectedWeek the date belongs to the selected week, which {@link CompactMonthPanel}
+     *                       outlines as one row
+     * @param focused        the date has the keyboard focus
+     */
+    record Highlight(boolean hovered, boolean selected, boolean inSelectedWeek, boolean focused) {
 
-        static final Highlight NONE = new Highlight(false, false, false);
+        static final Highlight NONE = new Highlight(false, false, false, false);
     }
 
     CompactDayCell() {
@@ -122,9 +130,20 @@ final class CompactDayCell extends JLabel {
 
     void setHighlight(Highlight highlight) {
         if (!highlight.equals(this.highlight)) {
+            boolean weekChanged = highlight.inSelectedWeek() != this.highlight.inSelectedWeek();
             this.highlight = highlight;
-            repaint();
+            if (weekChanged && getParent() != null) {
+                // The outline of the week also takes the gaps around the cell.
+                getParent().repaint();
+            } else {
+                repaint();
+            }
         }
+    }
+
+    /** Paints the outline of today again, over that of the selected week, in the coordinates of the cell. */
+    void paintTodayOutline(Graphics graphics) {
+        todayBorder.paintBorder(this, graphics, 0, 0, getWidth(), getHeight());
     }
 
     /** Shows the description of the date in another language, keeping the date and its work mode. */

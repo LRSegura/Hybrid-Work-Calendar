@@ -506,7 +506,7 @@ it with a new patch version.
 2. Select the first on-site week: click any day of a row, weekends included, or move between rows
    with the Up/Down arrow keys and press Enter or Space. The whole week (Sunday to Saturday) is
    selected and its range is shown in the **First on-site week** field, for example
-   `Dec 13 – Dec 19, 2026`.
+   `Dec 13 – Dec 19, 2026`. It can also be selected in the [annual view](#annual-view).
 3. Press **Generate**. The cycle is saved and then applied: Monday to Friday are colored and
    labeled `Remote` (green) or `On-site` (orange), in past and future months alike. Saturday and
    Sunday always stay neutral gray.
@@ -567,7 +567,8 @@ type** and press **Generate**. There is no week to select and nothing else to se
   from one to the other.
 - **To go back to a hybrid schedule**, choose **Weekly cycle** or **One on-site day every 4 weeks**
   there. **Work Schedule** opens to set it up; the last cycle you applied is still there, with its
-  week and settings, also after closing the application. Nothing changes until you press
+  week and settings, also after closing the application, and you can select another week in either
+  view. Nothing changes until you press
   **Generate**; to stay as you were, choose again 100% on-site or 100% remote.
 - Both exports have only the vacation and the holidays, never workdays. **Export to PDF...** needs one
   of them in the month or year shown.
@@ -592,10 +593,15 @@ and switching views changes, applies and saves nothing.
   **Today** goes to the current year. The monthly view remembers its month: from June 2027,
   **Annual** shows 2027, the next year arrow shows 2028, and **Monthly** then shows June 2028.
 - **Click a month name** (or move to it with Tab and press Enter or Space) to open that month in
-  the monthly view, where you can select a week as usual. Opening a month selects nothing.
-- Weeks are selected only in the monthly view. Without a selected week, the message below the
-  settings tells you to open a month first. With a week already selected, **Generate** also works
-  from **Annual** and colors the year being shown; it never jumps to the selected week.
+  the monthly view. Opening a month selects nothing.
+- **Click a date to select its whole week**, Sunday to Saturday, as in the monthly view (*new in
+  version 0.4.0, in development*). A week that spans two months is outlined in both, and one that
+  spans two years continues in the next one: July 1, 2027 selects June 27 – July 3. It is the same
+  selection in both views, and nothing is applied until you press **Generate**, which colors the
+  year being shown and never jumps to the selected week. With one on-site day every 4 weeks, the
+  date you click gives only the week; the day is the one in **On-site day**.
+- **With the keyboard**, Tab reaches the dates of the year as a whole. The arrow keys move by a day or
+  a week within the year, and Enter or Space selects the week.
 - **Reset** returns to the monthly view of the current month, without a cycle.
 
 At the usual window size the twelve months fit four by three. In a smaller window, or with larger

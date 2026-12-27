@@ -1,6 +1,6 @@
 # Hybrid Work Calendar — Functional and Technical Specification
 
-- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). The vacation planner (RF-17, section 11.25) is included in version 0.3.0, published on 2026-12-26 (tag `v0.3.0`, section 11.26). The source now uses the development version `0.4.0-SNAPSHOT` (section 11.27), whose first stage adds work that is not hybrid, 100% on-site or 100% remote (RF-18, section 11.28), not yet released.
+- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). The vacation planner (RF-17, section 11.25) is included in version 0.3.0, published on 2026-12-26 (tag `v0.3.0`, section 11.26). The source now uses the development version `0.4.0-SNAPSHOT` (section 11.27), whose first two stages add work that is not hybrid, 100% on-site or 100% remote (RF-18, section 11.28), and the selection of the reference week in the annual view (RF-19, section 11.29), not yet released.
 - **Application type:** desktop, Java Swing.
 - **Objective:** visualize a hybrid work calendar based on a configurable cycle of on-site and remote weeks, or on one on-site day every four weeks (RF-11), and plan a vacation, also for work that is not hybrid (RF-18).
 - **Persistence:** local properties file; no database.
@@ -34,6 +34,7 @@ After the 0.3.0 release, the user requested support for people who do not work a
 - As of RF-16, show the whole interface and both exports in English or Spanish, switched at runtime from `View → Language` and restored at startup.
 - As of RF-17, plan one vacation in the same calendars: register public holidays by hand, choose a start and a number of vacation days, see when it ends, what it covers and when work resumes, save the plan, export it, and search for the best dates.
 - As of RF-18, use the application without a hybrid schedule, as 100% on-site or 100% remote, with the vacation planner as its main view, and go back to the last hybrid cycle at any time.
+- As of RF-19, select the reference week in the annual view as well as in the monthly one.
 - Restore the last applied cycle when the application restarts (and, as of RF-10, the last saved theme).
 - Calculate the work mode for any date before or after the reference.
 - Visually distinguish remote and on-site weeks using colors and a legend.
@@ -119,6 +120,7 @@ If there is no selection (or, for a single-day schedule, no on-site day), disabl
 - With a single-day schedule (RF-11), a recurrence week has one on-site cell and four remote working-day cells; the row selection is a reference indication, not a work-mode color.
 - Weekends remain part of the row interaction surface; hovering or clicking over them must highlight or select the entire week, not the day. Do not use `setEnabled(false)` on a receiving component if it prevents this interaction.
 - Correctly display months with 28, 29, 30, and 31 days and year transitions.
+- The annual view selects the same weeks (RF-19), with one selection for both views.
 
 ### RF-05. Visual identification
 
@@ -247,7 +249,7 @@ Requirement added after the 0.1.0 release at the user's explicit request.
 
 ### RF-12. Annual calendar view
 
-Requirement added after the 0.1.0 release at the user's explicit request. It supersedes the exclusion of an annual view from the MVP (section 2.2); the monthly calendar remains the main view and the only place where the reference week is selected.
+Requirement added after the 0.1.0 release at the user's explicit request. It supersedes the exclusion of an annual view from the MVP (section 2.2); the monthly calendar remains the main view. As of RF-19, which supersedes the statements below that differ, the reference week can also be selected in the annual view.
 
 **View switching.**
 
@@ -260,7 +262,7 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 - Exactly twelve miniature months of the selected year, January to December, in chronological row-major order. Each shows the full month name, in the language shown (RF-16), as a button that opens the month (with a chevron, tooltip `Open <Month> <year> in the monthly view`), the headings `Su Mo Tu We Th Fr Sa`, and a stable six-by-seven grid built from `CalendarMonth`.
 - Only the dates of the month itself are numbered. Slots of adjacent months are blank, neutral, non-interactive placeholders without date, color, outline, tooltip, or today marker, so every real date of the year appears exactly once: 365 or 366 dated cells, February 29 included in leap years.
 - Dated cells use the existing colors: green `Remote`, orange/amber `On-site`, gray non-working Saturdays and Sundays, and the neutral working-day background when no cycle is active. Today keeps its work color with the existing today outline and a bold number; years that do not contain today have no marker.
-- Each dated cell shows only its number; its tooltip and accessible name give the full date and `Remote`, `On-site`, `Non-working day`, or `No active cycle`, plus `(Today)` when applicable (for example `Wednesday, December 2, 2026 — On-site`). The legend remains visible; its `Selected week` entry is hidden in `Annual`, which draws no row selection, row hover, day selection, or reference highlight. The selected reference remains visible in the settings.
+- Each dated cell shows only its number; its tooltip and accessible name give the full date and `Remote`, `On-site`, `Non-working day`, or `No active cycle`, plus `(Today)` when applicable (for example `Wednesday, December 2, 2026 — On-site`). The legend remains visible, with the same entries as in `Monthly`. The hover and the selected week are those of RF-19.
 - At the initial window size (1000×760 at 100%) the months are laid out four by three and fit without scrolling. When they do not fit, the annual area scrolls vertically; when four months do not fit side by side (large fonts or scaling, constrained screens), fewer columns are used, down to one, keeping the row-major order. The months grow with the window. Text is not shrunk to force a fit, and the minimum window size is unchanged.
 
 **Navigation context.** A single in-memory cursor (`YearMonth`, held as the visible `CalendarMonth`) serves both views: the monthly view shows its month, the annual view its year.
@@ -279,12 +281,12 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 
 In Annual, the title shows only the year (for example `2027`) and the arrows and `Today` read `Previous year`, `Next year`, and `Go to the current year` (tooltips and accessible names); Monthly restores its month title and names. The title stays centered and the controls do not move when switching. The selected reference is independent of the cursor and may lie in another month or year.
 
-**Opening a month.** Each month heading is a standard button, activated with the mouse or with Enter/Space; only the twelve headings are Tab stops, never the day cells. Opening a month switches the selector to `Monthly`, shows that month in the large calendar, keeps the active schedule, pending controls, and reference (by date), and moves the focus to the calendar weeks so that the usual week selection can follow.
+**Opening a month.** Each month heading is a standard button, activated with the mouse or with Enter/Space; the twelve headings are Tab stops, and so is the grid of dates as a whole while a date in it can be chosen (RF-17, RF-19), but never a day cell. Opening a month switches the selector to `Monthly`, shows that month in the large calendar, keeps the active schedule, pending controls, and reference (by date), and moves the focus to the calendar weeks so that the usual week selection can follow.
 
 **Active and pending state.**
 
 - Both views always show the last successfully applied schedule, never the pending controls.
-- `Generate` works from either view with the existing inputs; there is no default reference. In Annual without a selected week, the status area and the `Generate` and selected-week tooltips explain that a month must be opened to select a week (for example `To choose the first on-site week, open a month by clicking its name.`); other status messages are not replaced by switching views.
+- `Generate` works from either view with the existing inputs; there is no default reference. In Annual without a selected week, the status area asks for one (for example `Select the first on-site week in the calendar.`), and the `Generate` and selected-week tooltips are those of Monthly; other status messages are not replaced by switching views.
 - A save in progress is not cancelled, repeated, or changed by switching views or navigating: on success the captured schedule colors the view and period being viewed, without moving to the reference; edits made meanwhile stay pending. A failed `Generate` or `Reset` keeps the view, the cursor, the previous active schedule, and the file, and reports the existing English error.
 - Theme changes refresh both views (the hidden one included) without changing the view, period, scroll position, selection, controls, or active schedule.
 - Nothing about the annual view is persisted: the view, cursor, and scroll position are session-only. The file format (`schemaVersion=2`, version 1 compatibility), path, and saving rules are unchanged (RF-08).
@@ -521,7 +523,7 @@ Requirement added after the 0.2.0 release at the user's explicit request. It sup
 | | Work Schedule | Vacation Planner |
 | --- | --- | --- |
 | Monthly | Selects whole weeks, as in RF-04 | Selects a working day, also of an adjacent month (the month shown stays) |
-| Annual | Overview, as in RF-12 | Selects a working day of the year; blank slots do nothing; month headings still open the month |
+| Annual | Selects weeks, as in RF-19 | Selects a working day of the year; blank slots do nothing; month headings still open the month |
 | Vacation shown | The saved plan | The simulation |
 | Settings | Schedule type, counts or day, `Reset`, `Generate` | `Vacation days`, start (read-only), `Find best dates...`, `Manage holidays...`, `Options`, `Save plan` |
 
@@ -626,7 +628,31 @@ One rule decides all of this: Work Schedule is available unless the active sched
 
 **Persistence.** Schema version 3 (RF-08). `scheduleType` alone describes a schedule that is not hybrid. The last applied hybrid cycle, never a draft, is kept with it under the prefix `lastHybrid.`, in the entries it would have as the active schedule. It is taken from the file by the same save, kept by every later save that is not a hybrid `Generate` or a `Reset`, and never used as the active schedule. If it is invalid or incomplete, it is reported on the status line, kept in the file, and not used, and discards nothing else.
 
-**Out of scope:** schedules with other fixed days or partly remote weeks, work modes changing on a date, and the selection of a reference week in the annual view.
+**Out of scope:** schedules with other fixed days or partly remote weeks, and work modes changing on a date.
+
+### RF-19. Reference week selection in the annual view
+
+Requirement added after RF-18 at the user's explicit request, for version 0.4.0. It supersedes the statements of RF-12 that reserved the selection to the monthly view. It adds no schedule type, setting, or saved entry.
+
+**When.** In Work Schedule, while the chosen schedule type is hybrid, with or without an active schedule, and so also while a cycle is being set up to replace work that is not hybrid (RF-18). With a chosen type that is not hybrid, dates have neither hover nor selection. In the vacation planner, dates choose the start of the vacation, as in RF-17, whatever the type.
+
+**Mouse.** Pointing at a date highlights its whole week, Sunday to Saturday, and a click with the main button selects it, also on a weekend or a holiday. The narrow gap between two dates of a month belongs to them, so the hover does not flicker. Empty slots, month names, weekday headings, the space between months, and the other buttons select nothing, and the selected week clicked again changes nothing. The view, year, cursor, scroll position, and the other settings stay; nothing is applied or written. The hover goes when the pointer leaves the dates, and with a change of year, view, planning mode, or type.
+
+**One week, several months.** A week is identified by its Sunday and marked on every date it has in the year shown, in two months if it is split; the empty slots of adjacent months stay empty.
+
+| Date clicked | Reference | Marked |
+| --- | --- | --- |
+| June 30 or July 1, 2027 | June 27, 2027 | June 27–30 and July 1–3 |
+| December 31, 2026 or January 1, 2027 | December 27, 2026 | December 27–31 in 2026; January 1–2 in 2027 |
+| February 29, 2028 | February 27, 2028 | February 27–29 and March 1–4 |
+
+**Appearance.** The colors of the monthly view: a tint for the hover, and an outline around the dates of the week in each month. The selected week shows no hover. Today keeps its outline whole, and the work color, the holiday diamond, and the vacation strips are not covered. No size changes. `Selected week` is in the legend of both views while the chosen type has a reference, and not in the planner.
+
+**Keyboard and accessibility.** The dates are one Tab stop before the month names, as in the planner, and none when nothing can be chosen. The arrows move a focused date by a day or a week within the year, scrolling to it if needed, and select nothing; Enter or Space selects its week. The focus starts on the first date of the selected week in the year, else today, else January 1. The accessible description gives the date, its week, and the keys.
+
+**State.** There is one pending reference, in `MainPanel`, which both views show and change in the same way. It survives navigation, opening a month, and changes of view, mode, language, and theme. In a single-day schedule a date gives the week only, never the on-site day. `Generate`, `Reset`, saving, restoring, and exporting are unchanged: colors and exports are those of the active schedule, `Generate` keeps the view and the year, and a week selected during a save stays pending.
+
+**Out of scope:** selection of single days or ranges of weeks, changing year with the arrow keys, and navigation with the mouse wheel.
 
 ## 5. Business rules and algorithm
 
@@ -996,6 +1022,7 @@ hybrid-work-calendar/
                 └── ui/
                     ├── AboutPanelTest.java
                     ├── AnnualCalendarPanelTest.java
+                    ├── AnnualWeekSelectionTest.java
                     ├── AppearancePreferenceTest.java
                     ├── AppearanceTest.java
                     ├── ApplicationIconsTest.java
@@ -1061,7 +1088,7 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | `MainPanel` | Window content: controls (shown according to the schedule type), input validation, construction of the candidate schedule, coordination of pending, active, and persisted states (cycle and theme), the view selector, and navigation with a single cursor for both views. Separated from `MainFrame` so this coordination can be tested without a graphical environment. |
 | `CalendarPanel` | Display 42 cells, manage row hover and selection, and notify the chosen reference without duplicating the work-cycle algorithm. |
 | `CalendarView` | Enum with `MONTHLY` and `ANNUAL`: the calendar shown in the central area, for the session only (RF-12). |
-| `AnnualCalendarPanel` | Annual overview: shows the twelve months of a year for a given current date and active schedule, lays them out and scrolls them, and reports only the month the user opens. Reads and writes no file and keeps no schedule of its own. |
+| `AnnualCalendarPanel` | Annual overview: shows the twelve months of a year for a given current date and active schedule, lays them out and scrolls them, and reports the month the user opens and the week (RF-19) or vacation start the user chooses. Reads and writes no file and keeps no schedule of its own. |
 | `CompactMonthPanel` | One miniature month: heading button, weekday headings, and 42 slots from `CalendarMonth`; adjacent-month slots are placeholders. Work modes come from `WorkSchedule`. |
 | `CompactDayCell` | One compact slot: day number on the work-mode color with today's outline, description as tooltip and accessible name, or an empty placeholder. Not focusable. |
 | `PdfExportAction` | `Export to PDF...` action (RF-13): enabled with an active schedule and no export of either format in progress; captures the request, runs the save dialog loop, queues one export on the shared executor, and reports the outcome on the EDT. Dialogs and the exporter are injected. |
@@ -1145,7 +1172,7 @@ Each type stores only its own parameters. The getters of one type throw `Illegal
 ### 7.4. State and data flow
 
 ```text
-CalendarPanel -- row selection --> MainPanel (pending state)
+CalendarPanel / AnnualCalendarPanel -- selected week --> MainPanel (pending state) --> both calendars
 MainPanel -- Generate / Reset / theme --> ApplicationConfigStore (local file)
 MainPanel -- applied cycle --> WorkSchedule (immutable)
 MainPanel -- month, selection, and cycle --> CalendarPanel (42 dates from CalendarMonth)
@@ -1391,6 +1418,18 @@ Expected dates and counts come from the worked examples of RF-17 and from dates 
 | T83 | Exports | Availability by period; PDF in both languages and views equal to the one without a schedule except for the work mode; no workday events. |
 | T84 | Presentation | Both languages at the initial and minimum sizes without cut text; unique mnemonics; switches of language and theme that keep the active, pending, and kept schedules. |
 
+### 9.12. Tests of the reference week in the annual view (RF-19)
+
+`AnnualWeekSelectionTest`, with real mouse events and key bindings, a fixed clock, and temporary configurations. Expected dates come from worked examples.
+
+| ID | Case | Expected result |
+| --- | --- | --- |
+| T85 | Hover and selection | The whole week, in one or two months, at both ends of a year, and on February 29; every date of three years selects the week of `WorkSchedule.weekStartOf`; other buttons, empty slots, and headings do nothing; no hover left behind. |
+| T86 | Keyboard and accessibility | One Tab stop; movement across months and up to the ends of the year; first focused date; scrolling to it; description in both languages; inert with a type that is not hybrid. |
+| T87 | Shared state | A week selected in either view shown in both; navigation, opening a month, and the planner keep it; showing a week reports nothing. |
+| T88 | Applying | 3×1 and single-day schedules from Annual; colors, exports, and file unchanged before the save; changes during a save, failure and retry, restart, `Reset`, and transitions of RF-18. |
+| T89 | Presentation | Outline in both themes without covering today, holidays, or vacation marks; no cut text in both languages at the initial and minimum sizes. |
+
 ## 10. MVP acceptance criteria
 
 - [x] Builds with Maven and Java 25 LTS; retains the MIT license.
@@ -1487,6 +1526,14 @@ Acceptance criteria for RF-18 (post-MVP, in development for version 0.4.0; see 1
 - [x] Files of versions 1 and 2 load as before and are not rewritten at startup.
 - [x] The behavior with a hybrid cycle and without a schedule is unchanged, covered by the existing tests.
 - [ ] Manual graphical verification in a desktop session (checklist in section 11.28).
+
+Acceptance criteria for RF-19 (post-MVP, in development for version 0.4.0; see 11.29):
+
+- [x] The reference week is selected in the annual view with the mouse and the keyboard, for both hybrid types, and is the same in the monthly view.
+- [x] Hover and selection mark the whole week across months, without marking empty slots or covering other marks.
+- [x] The planner still chooses single dates, and a type that is not hybrid selects no week.
+- [x] `Generate`, `Reset`, the configuration file, and the exports behave as before.
+- [ ] Manual graphical verification in a desktop session (checklist in section 11.29).
 
 ## 11. Incremental development plan
 
@@ -2026,7 +2073,7 @@ The vacation planner had been merged with [pull request #19](https://github.com/
 - [x] Align README.md, AGENTS.md, and SPECIFICATION.md with the published 0.3.0 and the current development build.
 - [x] Run automated validation and review the changes, with JDK 25: `mvn clean verify` (1,436 tests, no failures, errors, or skips); release notes regression checks (10 of 10); `project-version.sh` reports `0.4.0-SNAPSHOT`; `validate-release-version.sh v0.4.0` rejects the SNAPSHOT, as intended; the development `.deb` (`0.4.0~SNAPSHOT`), `.tar.gz`, and JAR built and verified with their checksums; the release notes say `No changes documented yet. This is a development build.`; and About, opened from the JAR in a desktop session with an isolated configuration, shows `0.4.0-SNAPSHOT` and `Development build`.
 
-At that time, no feature scope or release date for version 0.4.0 had been defined. The maintainer later requested work that is not hybrid (RF-18, section 11.28); any other functionality requires an explicit request (section 12).
+At that time, no feature scope or release date for version 0.4.0 had been defined. The maintainer later requested work that is not hybrid (RF-18, section 11.28) and the reference week in the annual view (RF-19, section 11.29); any other functionality requires an explicit request (section 12).
 
 ### 11.28. Post-0.3.0 iteration — Work that is not hybrid (stage 1 of 0.4.0)
 
@@ -2048,6 +2095,24 @@ At that time, no feature scope or release date for version 0.4.0 had been define
 - [x] English and Spanish texts, tooltips, and accessible descriptions.
 - [x] Automated tests (section 9.11) and documentation; `mvn clean verify` (1,511 tests, no failures, errors, or skips) and release notes regression checks (10 of 10), run locally.
 - [ ] Manual verification by the maintainer, with a disposable configuration: both types applied from a new installation and from a cycle, in both views; the planner, its search, and a restart; from one type to the other, and back to each hybrid type, with and without `Generate`; a failed save; both exports opened in other applications; both languages and themes at the minimum size, with the keyboard; and `Reset` followed by a restart.
+
+### 11.29. Post-0.3.0 iteration — Reference week in the annual view (stage 2 of 0.4.0)
+
+**Objective:** select the reference week directly in the annual view (RF-19), without opening a month first.
+
+**Decisions:**
+
+- The date interaction the annual view already had for the planner is extended, not duplicated: the planner's dates go first, then weeks, then nothing, decided in one place from the state `MainPanel` gives.
+- `MainPanel` keeps the only pending reference and gives it to both views, the hidden one too. Showing a week never reports it as a choice, and a choice that comes too late is undone.
+- The outline goes around the dates of the week in each month, mostly over the gaps between them, rather than around each cell, where it would cover the vacation strips and the outline of today.
+- The guidance to open a month is removed; both views now use the same texts.
+
+**Tasks:**
+
+- [x] Annual hover, selection, keyboard, focus, and accessible descriptions.
+- [x] Synchronization of both views, legend, and guidance in English and Spanish.
+- [x] Automated tests (section 9.12) and documentation; `mvn clean verify` (1,546 tests, no failures, errors, or skips) and release notes regression checks (10 of 10), run locally.
+- [ ] Manual verification by the maintainer, with a disposable configuration: hover and selection with the mouse and the keyboard, split weeks at the ends of months and years, both hybrid types, and going back from 100% on-site or remote; the planner in Annual; focus and scrolling at the minimum size; both languages and themes; exports with a pending week; a restart and `Reset`.
 
 ## 12. Possible future enhancements (not committed)
 
