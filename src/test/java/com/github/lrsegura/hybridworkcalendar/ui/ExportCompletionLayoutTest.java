@@ -318,6 +318,64 @@ class ExportCompletionLayoutTest {
                 () -> assertFalse(block(panel.getFileArea()).getVerticalScrollBar().isVisible())));
     }
 
+    @ParameterizedTest(name = "{0}%, {1}, {2}")
+    @MethodSource("looks")
+    @DisplayName("The title bar, whenever and whatever it is, takes nothing from the content: all the texts without scrolling")
+    void frames(int percent, ApplicationTheme theme, ApplicationLanguage language) {
+        install(theme, percent);
+        ExportCompletionPanel panel = create(Path.of("/home/user/Documents/calendario-laboral-2027-01.pdf"), false, language);
+        // The usable areas of a main screen under a top bar, and of one to its left and above.
+        for (Rectangle usable : List.of(new Rectangle(0, 32, 1600, 968), new Rectangle(-2560, -300, 2560, 1440))) {
+            Dimension unknown = onEdt(() -> ExportCompletionDialog.contentSize(panel, usable, new Insets(0, 0, 0, 0)));
+            // Not known yet, one of this desktop, one with borders, and one no system should tell.
+            for (Insets frame : List.of(new Insets(0, 0, 0, 0), new Insets(37, 0, 0, 0), new Insets(60, 8, 8, 8),
+                    new Insets(-5, -5, -5, -5))) {
+                Dimension content = onEdt(() -> ExportCompletionDialog.contentSize(panel, usable, frame));
+                assertEquals(unknown, content, "with " + frame);
+                show(panel, content);
+                assertUsable(panel, content);
+                onEdt(() -> assertFalse(information(panel).getVerticalScrollBar().isVisible(), "with " + frame));
+            }
+        }
+        assertEquals(onEdt(() -> panel.getPreferredSize()), onEdt(() -> ExportCompletionDialog.contentSize(panel, null,
+                new Insets(37, 0, 0, 0))), "a screen that is not known sets no limit");
+    }
+
+    @Test
+    @DisplayName("On a small screen the content and the frame fit together, and the content still ends with whole actions")
+    void framesOnSmallScreens() {
+        install(ApplicationTheme.LIGHT, 200);
+        ExportCompletionPanel panel = create(file, true, ApplicationLanguage.SPANISH);
+        for (Rectangle usable : List.of(new Rectangle(0, 32, 800, 568), new Rectangle(-1024, 600, 1024, 550))) {
+            for (Insets frame : List.of(new Insets(0, 0, 0, 0), new Insets(74, 0, 0, 0), new Insets(56, 16, 16, 16))) {
+                Dimension content = onEdt(() -> ExportCompletionDialog.contentSize(panel, usable, frame));
+                assertTrue(content.width + frame.left + frame.right <= usable.width
+                        && content.height + frame.top + frame.bottom <= usable.height, content + " in " + usable + " with " + frame);
+                show(panel, content);
+                assertUsable(panel, content);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("An outcome makes room for itself, a shorter one gives it back, and asking again changes nothing")
+    void sizeFollowsOutcome() {
+        install(ApplicationTheme.DARK, 100);
+        ExportCompletionPanel panel = create(file, false, ApplicationLanguage.ENGLISH);
+        Dimension first = show(panel, LARGE);
+        click(panel.getOpenButton());
+        Dimension opened = onEdt(() -> panel.getSize());
+        desktop.failure = new IOException(LONG_REASON);
+        click(panel.getOpenButton());
+        Dimension failed = onEdt(() -> panel.getSize());
+        click(panel.getOpenButton());
+        assertAll(
+                () -> assertTrue(first.height < opened.height && opened.height < failed.height, first + " " + opened + " " + failed),
+                () -> assertEquals(opened, onEdt(() -> panel.getSize())),
+                () -> assertEquals(first.width, failed.width));
+        assertUsable(panel, LARGE);
+    }
+
     @Test
     @DisplayName("The reproduced case: at 200% in Spanish the actions take the rows they need in 800 pixels")
     void wrappedActions() {

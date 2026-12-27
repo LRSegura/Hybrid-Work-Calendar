@@ -1,11 +1,15 @@
 package com.github.lrsegura.hybridworkcalendar.ui;
 
-import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Insets;
+import java.awt.LayoutManager;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
@@ -37,6 +41,12 @@ final class DayCell extends JPanel {
 
     /** Space between the cell edge and its texts, the outline included; FlatLaf scales it. */
     private static final Insets PADDING = new Insets(4, 10, 4, 10);
+    /** Room for the marks of a holiday and a company day off beside a work mode, before scaling. */
+    private static final int MARKS_WIDTH = 24;
+    private static final int MARK_SIZE = 10;
+    private static final int TEXT_GAP = 3;
+    /** Space after the marks where the work mode is a letter. */
+    private static final int NARROW_END = 4;
     private static final float REGULAR_OUTLINE_WIDTH = 1f;
     private static final float TODAY_OUTLINE_WIDTH = 2f;
 
@@ -44,9 +54,17 @@ final class DayCell extends JPanel {
     private final JLabel modeLabel = new JLabel();
     /** Names the holiday or vacation day, at the end of the row of the day number. */
     private final JLabel planLabel = new JLabel();
-    /** The marks of a holiday and a company day off, before the word, or alone where it has no room. */
+    /**
+     * The marks of a holiday and a company day off, before the word, or alone where it has no room.
+     * A date may have both: they are side by side, or one above the other in a narrow cell.
+     */
     private final JLabel holidayLabel = new JLabel();
-    private final JPanel header = new DayHeader();
+    private final JLabel companyDayLabel = new JLabel();
+    /** The letter of the work mode, where its name has no room. */
+    private final JLabel markLabel = new JLabel();
+    private int widestMode;
+    private int widestMark;
+    private int widestDay;
     // Both borders have the same insets, so marking today never shifts the cell content. They hold
     // theme colors, so they are created again when the theme changes.
     private Border regularBorder;
@@ -60,7 +78,7 @@ final class DayCell extends JPanel {
     private Messages messages = Messages.english();
 
     DayCell() {
-        super(new BorderLayout());
+        super((LayoutManager) null);
         setOpaque(true);
         createBorders();
         dayLabel.setHorizontalAlignment(JLabel.LEADING);
@@ -68,12 +86,11 @@ final class DayCell extends JPanel {
         modeLabel.setHorizontalAlignment(JLabel.LEADING);
         modeLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_WORK_MODE);
         planLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_WORK_MODE);
-        header.setOpaque(false);
-        header.add(dayLabel);
-        header.add(holidayLabel);
-        header.add(planLabel);
-        add(header, BorderLayout.NORTH);
-        add(modeLabel, BorderLayout.SOUTH);
+        markLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_WORK_MODE);
+        setLayout(new CellLayout());
+        for (JLabel label : List.of(dayLabel, companyDayLabel, holidayLabel, planLabel, modeLabel, markLabel)) {
+            add(label);
+        }
     }
 
     /**
@@ -120,12 +137,27 @@ final class DayCell extends JPanel {
 
     private void applyTexts() {
         modeLabel.setText(workMode == null ? " " : modeName(workMode, messages));
+        markLabel.setText(workMode == null ? "" : messages.text("day.mark." + workMode.name()));
+        measureWidestTexts();
         planLabel.setText(status.holiday().isPresent() ? messages.text("day.mark.holiday")
                 : status.companyDay().isPresent() ? messages.text("day.mark.companyDay")
                 : status.vacation() == VacationDay.CHARGED ? messages.text("day.mark.vacation") : "");
         String description = describe(date, workMode, today, null, status, messages);
         setToolTipText(description);
         getAccessibleContext().setAccessibleName(description);
+    }
+
+    /** The widths every cell decides with, whatever it shows itself. */
+    private void measureWidestTexts() {
+        FontMetrics modeMetrics = modeLabel.getFontMetrics(modeLabel.getFont());
+        widestMode = 0;
+        widestMark = 0;
+        for (WorkMode mode : WorkMode.values()) {
+            widestMode = Math.max(widestMode, modeMetrics.stringWidth(modeName(mode, messages)));
+            widestMark = Math.max(widestMark, modeMetrics.stringWidth(messages.text("day.mark." + mode.name())));
+        }
+        // Today is bold, and must not decide differently from the days around it.
+        widestDay = dayLabel.getFontMetrics(dayLabel.getFont().deriveFont(Font.BOLD)).stringWidth("30");
     }
 
     /**
@@ -156,7 +188,9 @@ final class DayCell extends JPanel {
         modeLabel.setForeground(CalendarStyle.color(
                 inVisibleMonth ? CalendarStyle.MODE_TEXT : CalendarStyle.ADJACENT_MONTH_MODE_TEXT));
         planLabel.setForeground(modeLabel.getForeground());
-        holidayLabel.setIcon(PlanMarks.dayIcon(status, 10));
+        markLabel.setForeground(modeLabel.getForeground());
+        holidayLabel.setIcon(status.holiday().isPresent() ? new PlanMarks.HolidayIcon(MARK_SIZE) : null);
+        companyDayLabel.setIcon(status.companyDay().isPresent() ? new PlanMarks.CompanyDayIcon(MARK_SIZE) : null);
         setBackground(backgroundColor());
         setBorder(today ? todayBorder : regularBorder);
     }
@@ -237,6 +271,10 @@ final class DayCell extends JPanel {
         return holidayLabel;
     }
 
+    JLabel getCompanyDayLabel() {
+        return companyDayLabel;
+    }
+
     JLabel getPlanLabel() {
         return planLabel;
     }
@@ -249,9 +287,14 @@ final class DayCell extends JPanel {
         return modeLabel;
     }
 
+    /** The letter of the work mode, shown in place of its name in a narrow cell. */
+    JLabel getMarkLabel() {
+        return markLabel;
+    }
+
     /** Returns this cell and its child components, which all take part in row interaction. */
     List<JComponent> getInteractiveComponents() {
-        return List.of(this, header, dayLabel, holidayLabel, planLabel, modeLabel);
+        return List.of(this, dayLabel, companyDayLabel, holidayLabel, planLabel, modeLabel, markLabel);
     }
 
     private Color backgroundColor() {
@@ -310,40 +353,107 @@ final class DayCell extends JPanel {
     }
 
     /**
-     * The day number at the start, and the holiday mark and the word of the plan at the end. In a
-     * narrow cell the word is left out: the marks stay, and the tooltip says it.
+     * The day number at the start, and the marks and the word of the plan at the end, with the work
+     * mode below. Without the height for two lines, the work mode follows the day number on the
+     * only one (RF-24). In a narrow cell the word of the plan is left out, and the work mode is a
+     * letter, in every cell alike: the marks and the color stay, and the tooltip says it all.
      */
-    private final class DayHeader extends JPanel {
-
-        DayHeader() {
-            super(null);
-        }
+    private final class CellLayout implements LayoutManager {
 
         @Override
-        public void doLayout() {
-            Dimension day = dayLabel.getPreferredSize();
-            Dimension mark = holidayLabel.getPreferredSize();
+        public void layoutContainer(Container parent) {
+            Insets insets = getInsets();
+            int width = Math.max(0, getWidth() - insets.left - insets.right);
+            int height = Math.max(0, getHeight() - insets.top - insets.bottom);
             Dimension word = planLabel.getPreferredSize();
-            int gap = CalendarStyle.scale(3);
-            dayLabel.setBounds(0, 0, Math.min(day.width, getWidth()), getHeight());
-            int markWidth = mark.width == 0 ? 0 : mark.width + gap;
-            boolean wordFits = day.width + markWidth + word.width <= getWidth();
-            int wordWidth = wordFits ? word.width : 0;
-            planLabel.setBounds(getWidth() - wordWidth, 0, wordWidth, getHeight());
-            holidayLabel.setBounds(getWidth() - (wordFits ? word.width + markWidth : mark.width), 0, mark.width, getHeight());
+            Dimension mode = modeLabel.getPreferredSize();
+            int gap = CalendarStyle.scale(TEXT_GAP);
+            int line = headerHeight();
+            boolean twoLines = height >= line + mode.height;
+            int top = twoLines ? insets.top : insets.top + (height - line) / 2;
+
+            // Decided with the widest name, so that every cell shows names or every one letters.
+            boolean named = twoLines ? widestMode <= width
+                    : widestDay + 2 * gap + widestMode + CalendarStyle.scale(MARKS_WIDTH) <= width;
+            JLabel shown = named ? modeLabel : markLabel;
+            hide(named ? markLabel : modeLabel);
+
+            int start = insets.left + Math.min(dayLabel.getPreferredSize().width, width);
+            dayLabel.setBounds(insets.left, top, start - insets.left, line);
+            if (twoLines) {
+                shown.setBounds(insets.left, insets.top + height - mode.height, width, mode.height);
+            } else {
+                int space = named ? 2 * gap : gap;
+                int shownWidth = shown.getPreferredSize().width;
+                shown.setBounds(start + space, top, shownWidth, line);
+                start += space + shownWidth;
+            }
+
+            int end = named ? insets.left + width : getWidth() - CalendarStyle.scale(NARROW_END);
+            int left = end - start - gap;
+            int marks = holidayLabel.getPreferredSize().width + companyDayLabel.getPreferredSize().width;
+            if (word.width > 0 && word.width + (marks == 0 ? 0 : marks + gap) <= left) {
+                planLabel.setBounds(end - word.width, top, word.width, line);
+                end -= word.width + gap;
+            } else {
+                hide(planLabel);
+            }
+            placeMarks(end, top, line, marks > left);
         }
 
-        /** Without the word, which must not make the cells, all of one width, any wider. */
+        /** The marks up to an end, one above the other if they do not fit side by side. */
+        private void placeMarks(int end, int top, int line, boolean narrow) {
+            Dimension holiday = holidayLabel.getPreferredSize();
+            Dimension company = companyDayLabel.getPreferredSize();
+            if (narrow && holiday.width > 0 && company.width > 0) {
+                int middle = top + line / 2;
+                companyDayLabel.setBounds(end - company.width, middle - company.height, company.width, company.height);
+                holidayLabel.setBounds(end - holiday.width, middle, holiday.width, holiday.height);
+            } else {
+                holidayLabel.setBounds(end - holiday.width, top, holiday.width, line);
+                companyDayLabel.setBounds(end - holiday.width - company.width, top, company.width, line);
+            }
+        }
+
+        private static void hide(JLabel label) {
+            label.setBounds(0, 0, 0, 0);
+        }
+
+        private int headerHeight() {
+            return Math.max(dayLabel.getPreferredSize().height, planLabel.getPreferredSize().height);
+        }
+
+        /** Without the word of the plan, which must not make the cells, all of one width, any wider. */
         @Override
-        public Dimension getPreferredSize() {
-            Dimension day = dayLabel.getPreferredSize();
-            return new Dimension(day.width + holidayLabel.getPreferredSize().width,
-                    Math.max(day.height, planLabel.getPreferredSize().height));
+        public Dimension preferredLayoutSize(Container parent) {
+            Insets insets = getInsets();
+            int width = Math.max(dayLabel.getPreferredSize().width + companyDayLabel.getPreferredSize().width
+                    + holidayLabel.getPreferredSize().width, modeLabel.getPreferredSize().width);
+            return new Dimension(width + insets.left + insets.right,
+                    headerHeight() + modeLabel.getPreferredSize().height + insets.top + insets.bottom);
+        }
+
+        /**
+         * One line with the day number, the letter of the work mode, and both marks, one above the
+         * other, whatever this date has: every cell gets the same size.
+         */
+        @Override
+        public Dimension minimumLayoutSize(Container parent) {
+            Insets insets = getInsets();
+            int mark = CalendarStyle.scale(MARK_SIZE);
+            int width = widestDay + widestMark + 2 * CalendarStyle.scale(TEXT_GAP) + mark;
+            return new Dimension(insets.left + width + CalendarStyle.scale(NARROW_END),
+                    Math.max(headerHeight(), 2 * mark) + insets.top + insets.bottom);
         }
 
         @Override
-        public Dimension getMinimumSize() {
-            return getPreferredSize();
+        public void addLayoutComponent(String name, Component component) {
+            // The components are the fields of the cell.
+        }
+
+        @Override
+        public void removeLayoutComponent(Component component) {
+            // None is ever removed.
         }
     }
 }

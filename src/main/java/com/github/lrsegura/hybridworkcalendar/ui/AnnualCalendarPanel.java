@@ -165,6 +165,15 @@ final class AnnualCalendarPanel extends JPanel {
         applyAccessibleName();
     }
 
+    /** One month: the others are reached by scrolling. */
+    @Override
+    public Dimension getMinimumSize() {
+        Insets insets = getInsets();
+        Dimension month = MonthGridLayout.monthSize(monthGrid);
+        return new Dimension(month.width + scrollPane.getVerticalScrollBar().getPreferredSize().width
+                + insets.left + insets.right, month.height + insets.top + insets.bottom);
+    }
+
     /** Sets the listener told which date the user chooses in the vacation planner. */
     void setDateListener(Consumer<LocalDate> listener) {
         dateListener = Objects.requireNonNull(listener, "Listener must not be null.");
@@ -353,7 +362,7 @@ final class AnnualCalendarPanel extends JPanel {
             public void mousePressed(MouseEvent event) {
                 LocalDate date = dateUnder(event);
                 if (date != null && SwingUtilities.isLeftMouseButton(event) && (weekSelectable || plan.selectable())) {
-                    monthGrid.requestFocusInWindow();
+                    monthGrid.requestFocusInWindow(FocusEvent.Cause.MOUSE_EVENT);
                     focusedDate = date;
                     refreshHighlights();
                     applyAccessibleName();
@@ -429,8 +438,7 @@ final class AnnualCalendarPanel extends JPanel {
 
     private void scrollToFocusedDate() {
         if (focusedDate != null) {
-            CompactDayCell cell = cellOf(focusedDate);
-            cell.scrollRectToVisible(new Rectangle(0, 0, cell.getWidth(), cell.getHeight()));
+            Reveal.show(cellOf(focusedDate));
         }
     }
 
@@ -564,11 +572,18 @@ final class AnnualCalendarPanel extends JPanel {
      * The months, laid out by {@link MonthGridLayout}. It always takes the width of the scroll
      * pane, so it never scrolls sideways, and takes its height too while the months fit in it.
      */
-    private static final class MonthGrid extends JPanel implements Scrollable {
+    private final class MonthGrid extends JPanel implements Scrollable, Reveal.FocusedPart {
 
         MonthGrid() {
             super(new MonthGridLayout());
             setOpaque(false);
+        }
+
+        /** The date the arrow keys move from. */
+        @Override
+        public Rectangle getFocusedPart() {
+            CompactDayCell cell = focusedDate == null ? null : cellOf(focusedDate);
+            return cell == null ? null : SwingUtilities.convertRectangle(cell.getParent(), cell.getBounds(), this);
         }
 
         @Override

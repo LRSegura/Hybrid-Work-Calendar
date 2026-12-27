@@ -20,11 +20,30 @@ interface DesktopService {
     /** Asks the system to open a file or folder; what it does with it is not known. */
     void open(Path file) throws IOException;
 
-    /** Asks the file manager to show a file in its folder; what it does with it is not known. */
+    /**
+     * Asks the file manager to show a file in its folder; what it does with it is not known.
+     *
+     * @throws UnsupportedOperationException if it turns out that it cannot be asked: nothing was
+     *                                       started or shown
+     */
     void reveal(Path file) throws IOException;
 
-    /** The desktop of this computer, through {@link Desktop}: no command and no address is built. */
+    /**
+     * The desktop of this computer, through {@link Desktop}. Only showing a file in its folder has
+     * another way where {@code Desktop} has none: see {@link FileRevealer}.
+     */
     static DesktopService system() {
+        FileRevealer revealer = new FileRevealer(new FileRevealer.NativeWay() {
+            @Override
+            public boolean isSupported() {
+                return supports(Desktop.Action.BROWSE_FILE_DIR);
+            }
+
+            @Override
+            public void show(Path file) {
+                Desktop.getDesktop().browseFileDirectory(file.toFile());
+            }
+        }, LinuxFileManager.system());
         return new DesktopService() {
             @Override
             public boolean canOpen() {
@@ -33,7 +52,7 @@ interface DesktopService {
 
             @Override
             public boolean canReveal() {
-                return supports(Desktop.Action.BROWSE_FILE_DIR);
+                return revealer.isPossible();
             }
 
             @Override
@@ -42,14 +61,14 @@ interface DesktopService {
             }
 
             @Override
-            public void reveal(Path file) {
-                Desktop.getDesktop().browseFileDirectory(file.toFile());
-            }
-
-            private boolean supports(Desktop.Action action) {
-                return !GraphicsEnvironment.isHeadless() && Desktop.isDesktopSupported()
-                        && Desktop.getDesktop().isSupported(action);
+            public void reveal(Path file) throws IOException {
+                revealer.show(file);
             }
         };
+    }
+
+    private static boolean supports(Desktop.Action action) {
+        return !GraphicsEnvironment.isHeadless() && Desktop.isDesktopSupported()
+                && Desktop.getDesktop().isSupported(action);
     }
 }

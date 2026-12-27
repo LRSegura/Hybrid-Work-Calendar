@@ -7,9 +7,8 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.FontMetrics;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
 import java.awt.KeyboardFocusManager;
+import java.awt.LayoutManager;
 import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.time.Clock;
@@ -131,6 +130,9 @@ final class MainPanel extends JPanel {
     private static final DayOfWeek[] WORKING_DAYS = {
             DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY};
 
+    /** The first of a year of weeks to measure texts with; it is in two years. */
+    private static final LocalDate MEASURED_WEEK = LocalDate.of(2025, 12, 28);
+
     // Spacing in unscaled pixels: CalendarStyle.padding and CalendarStyle.scale scale it for the
     // display. Control heights come from the theme (controlMinimumHeight).
     /** Space between the window sides and the sections; it lines them up with the calendar cells. */
@@ -139,6 +141,9 @@ final class MainPanel extends JPanel {
     private static final int FIELD_GAP = 16;
     private static final int FIELD_ROW_GAP = 6;
     private static final int CAPTION_GAP = 4;
+    private static final int BUTTON_GAP = 8;
+    /** Between the groups of the toolbar: the view selector and Today, or two sides of a row. */
+    private static final int TOOLBAR_GAP = 16;
     /** Smaller beside the calendar, so that the summary below fits at the minimum window height. */
     private static final int PLANNER_CAPTION_GAP = 2;
     private static final int LEGEND_ROW_GAP = 4;
@@ -199,12 +204,12 @@ final class MainPanel extends JPanel {
     private JPanel scheduleTypeField;
     private JPanel actionsColumn;
     private final JPanel plannerTypeField = new JPanel(new BorderLayout(0, CalendarStyle.scale(PLANNER_CAPTION_GAP)));
-    private final JPanel plannerActions = new JPanel(new BorderLayout(0, CalendarStyle.scale(PLANNER_CAPTION_GAP)));
+    private final JPanel plannerActions = new JPanel(new StackLayout(CalendarStyle.scale(PLANNER_CAPTION_GAP)));
     private JPanel plannerScheduleSection;
 
     // Sizes measured from the theme fonts and controls; they are measured again after a theme change.
     private JPanel selectedWeekField;
-    private JPanel[] toolbarSides;
+    private ActionRowLayout settingsRows;
 
     /**
      * Navigation cursor: the month the monthly view shows; the annual view shows its year. Moving
@@ -296,7 +301,7 @@ final class MainPanel extends JPanel {
      */
     MainPanel(Clock clock, ApplicationConfigStore configStore, ConfigLoadResult loaded, Executor ioExecutor,
             Messages messages) {
-        super(new BorderLayout());
+        super((LayoutManager) null);
         Objects.requireNonNull(loaded, "Loaded configuration must not be null.");
         this.messages = Objects.requireNonNull(messages, "Messages must not be null.");
         this.clock = Objects.requireNonNull(clock, "Clock must not be null.");
@@ -307,27 +312,30 @@ final class MainPanel extends JPanel {
                 createNumberSpinner(VacationRequest.DEFAULT_DAYS, VacationRequest.MIN_DAYS, VacationRequest.MAX_DAYS),
                 new PlannerHost(), new SwingPlannerDialogs(this), messages);
 
-        JPanel headerPanel = new JPanel(new BorderLayout(0, CalendarStyle.scale(SECTION_GAP)));
-        headerPanel.setBorder(CalendarStyle.padding(SECTION_GAP, OUTER_PADDING, SECTION_GAP, OUTER_PADDING));
         scheduleSection = createConfigurationPanel();
         planner.getSection().setVisible(false);
         planner.getSummary().setVisible(false);
-        // Only one of the two is visible, and the layout gives an invisible one no room.
-        JPanel settingsArea = new JPanel(new BorderLayout());
-        settingsArea.add(scheduleSection, BorderLayout.NORTH);
-        settingsArea.add(planner.getSection(), BorderLayout.SOUTH);
-        headerPanel.add(settingsArea, BorderLayout.NORTH);
-        headerPanel.add(createNavigationPanel(), BorderLayout.CENTER);
-        add(headerPanel, BorderLayout.NORTH);
+        // Only one of the two sections is visible, and an invisible one takes no room.
+        JPanel settingsArea = new JPanel(new StackLayout(0));
+        settingsArea.add(scheduleSection);
+        settingsArea.add(planner.getSection());
+        JPanel headerPanel = new JPanel(new StackLayout(CalendarStyle.scale(SECTION_GAP)));
+        headerPanel.setBorder(CalendarStyle.padding(SECTION_GAP, OUTER_PADDING, SECTION_GAP, OUTER_PADDING));
+        headerPanel.add(settingsArea);
+        headerPanel.add(createNavigationPanel());
         calendarViews.add(calendarPanel, CalendarView.MONTHLY.name());
         calendarViews.add(annualPanel, CalendarView.ANNUAL.name());
-        add(calendarViews, BorderLayout.CENTER);
         plannerScheduleSection = createPlannerScheduleSection();
-        JPanel plannerSide = new JPanel(new BorderLayout());
-        plannerSide.add(plannerScheduleSection, BorderLayout.NORTH);
-        plannerSide.add(planner.getSummary(), BorderLayout.CENTER);
-        add(plannerSide, BorderLayout.LINE_END);
-        add(createFooterPanel(), BorderLayout.SOUTH);
+        JPanel plannerSide = new JPanel(new StackLayout(0));
+        plannerSide.add(plannerScheduleSection);
+        plannerSide.add(planner.getSummary(), StackLayout.FLEXIBLE);
+        JPanel footerPanel = createFooterPanel();
+        // The width that Monthly needs in both views, so that switching them moves nothing.
+        setLayout(new MainLayout(headerPanel, calendarViews, this::calendarMinimumSize,
+                () -> calendarPanel.getMinimumSize().width, plannerSide, footerPanel));
+        for (JPanel part : List.of(headerPanel, calendarViews, plannerSide, footerPanel)) {
+            add(part);
+        }
         applyTexts();
         updateMeasuredSizes();
 
@@ -354,6 +362,11 @@ final class MainPanel extends JPanel {
         reportStoredWarnings(loaded);
         expectedSavedTheme = loaded.theme().orElse(null);
         expectedSavedLanguage = loaded.language().orElse(null);
+    }
+
+    /** The least size of the calendar shown: every week in Monthly, a row of months in Annual. */
+    private Dimension calendarMinimumSize() {
+        return view == CalendarView.MONTHLY ? calendarPanel.getMinimumSize() : annualPanel.getMinimumSize();
     }
 
     // ---- Language --------------------------------------------------------------------------
@@ -791,8 +804,8 @@ final class MainPanel extends JPanel {
         typePlace.add(scheduleTypeCaption, BorderLayout.NORTH);
         typePlace.add(scheduleTypeComboBox, BorderLayout.CENTER);
         JPanel actionsPlace = inPlanner ? plannerActions : actionsColumn;
-        actionsPlace.add(activeCycleLabel, BorderLayout.NORTH);
-        actionsPlace.add(actionButtons, BorderLayout.CENTER);
+        actionsPlace.add(activeCycleLabel);
+        actionsPlace.add(actionButtons);
         plannerScheduleSection.setVisible(inPlanner);
         if (focused) {
             focusOwner.requestFocusInWindow();
@@ -882,7 +895,7 @@ final class MainPanel extends JPanel {
         mode = shown;
         boolean planning = shown == PlanningMode.VACATION_PLANNER;
         // One status line, in whichever section is visible.
-        (planning ? planner.getSection() : scheduleSection).add(statusArea, BorderLayout.SOUTH);
+        (planning ? planner.getSection() : scheduleSection).add(statusArea);
         scheduleSection.setVisible(!planning);
         planner.getSection().setVisible(planning);
         planner.getSummary().setVisible(planning);
@@ -1561,8 +1574,9 @@ final class MainPanel extends JPanel {
 
     /**
      * Builds the cycle settings section: the pending controls on the left, the active cycle with
-     * Reset and Generate on the right, and the status line below. The controls wrap onto more rows
-     * when the window is narrow, and the buttons stay aligned with the last row.
+     * Reset and Generate on the right, and the status line below. When the window is too narrow for
+     * one row, the reference week moves to a second one, next to the actions; see
+     * {@link ActionRowLayout}.
      *
      * <p>A separate title row would leave the calendar too little height at the minimum window
      * size, so the active cycle sits where the captions are, above the actions it results from.
@@ -1588,31 +1602,26 @@ final class MainPanel extends JPanel {
         selectedWeekCaption = fieldCaption();
         selectedWeekCaption.setLabelFor(selectedWeekLabel);
 
-        // FlowLayout puts its vertical gap above the first row and below the last one too; the
-        // negative insets cancel those, so the gap only separates rows when the fields wrap.
-        JPanel fieldsPanel = new JPanel(new WrapLayout(FlowLayout.LEADING, 0, CalendarStyle.scale(FIELD_ROW_GAP)));
-        fieldsPanel.setOpaque(false);
-        fieldsPanel.setBorder(CalendarStyle.padding(-FIELD_ROW_GAP, 0, -FIELD_ROW_GAP, 0));
         remoteWeeksField = labeledField(remoteWeeksCaption, remoteWeeksSpinner);
         onSiteWeeksField = labeledField(onSiteWeeksCaption, onSiteWeeksSpinner);
         onSiteDayField = labeledField(onSiteDayCaption, onSiteDayComboBox);
         scheduleTypeField = labeledField(scheduleTypeCaption, scheduleTypeComboBox);
         weekField = labeledField(selectedWeekCaption, selectedWeekFieldFrame);
-        fieldsPanel.add(scheduleTypeField);
-        fieldsPanel.add(remoteWeeksField);
-        fieldsPanel.add(onSiteWeeksField);
-        fieldsPanel.add(onSiteDayField);
-        fieldsPanel.add(weekField);
-
-        JPanel controlsPanel = new JPanel(new BorderLayout(CalendarStyle.scale(FIELD_GAP), 0));
+        // Each field brings the space after it.
+        settingsRows = new ActionRowLayout(0, CalendarStyle.scale(FIELD_ROW_GAP));
+        JPanel controlsPanel = new JPanel(settingsRows);
         controlsPanel.setOpaque(false);
-        controlsPanel.add(fieldsPanel, BorderLayout.CENTER);
-        controlsPanel.add(createActionButtons(), BorderLayout.EAST);
+        controlsPanel.add(scheduleTypeField);
+        controlsPanel.add(remoteWeeksField);
+        controlsPanel.add(onSiteWeeksField, ActionRowLayout.WITH_PREVIOUS);
+        controlsPanel.add(onSiteDayField);
+        controlsPanel.add(weekField);
+        controlsPanel.add(createActionButtons(), ActionRowLayout.ACTIONS);
 
         JPanel section = createSection(CalendarStyle.STYLE_SECTION);
-        section.setLayout(new BorderLayout(0, CalendarStyle.scale(4)));
-        section.add(controlsPanel, BorderLayout.CENTER);
-        section.add(statusArea, BorderLayout.SOUTH);
+        section.setLayout(new StackLayout(CalendarStyle.scale(4)));
+        section.add(controlsPanel);
+        section.add(statusArea);
         showScheduleTypeControls();
         return section;
     }
@@ -1627,13 +1636,13 @@ final class MainPanel extends JPanel {
         plannerTypeField.setOpaque(false);
         plannerActions.setOpaque(false);
         JPanel section = createSection(CalendarStyle.STYLE_SECTION);
-        section.setLayout(new BorderLayout(0, CalendarStyle.scale(CAPTION_GAP)));
-        section.add(plannerTypeField, BorderLayout.NORTH);
-        section.add(plannerActions, BorderLayout.CENTER);
-        JPanel frame = new JPanel(new BorderLayout());
+        section.setLayout(new StackLayout(CalendarStyle.scale(CAPTION_GAP)));
+        section.add(plannerTypeField);
+        section.add(plannerActions);
+        JPanel frame = new JPanel(new StackLayout(0));
         // Lines up with the summary below.
         frame.setBorder(CalendarStyle.padding(0, 4, CAPTION_GAP, OUTER_PADDING));
-        frame.add(section, BorderLayout.CENTER);
+        frame.add(section);
         frame.setVisible(false);
         return frame;
     }
@@ -1687,14 +1696,14 @@ final class MainPanel extends JPanel {
 
     /**
      * Sizes the components whose size is measured from the theme fonts and controls rather than
-     * computed by their layout: the selected week field, the month title and the toolbar sides.
+     * computed by their layout: the selected week field, the month title and the room of the actions.
      */
     private void updateMeasuredSizes() {
         // Measure a year of ranges, including one across two years, to find the widest, so the
         // field does not change width when another week is selected.
         List<String> weekTexts = new ArrayList<>();
         weekTexts.add(messages.text("settings.selectedWeek.none"));
-        for (LocalDate weekStart = LocalDate.of(2025, 12, 28); weekStart.getYear() < 2027; weekStart = weekStart.plusWeeks(1)) {
+        for (LocalDate weekStart = MEASURED_WEEK; weekStart.getYear() < 2027; weekStart = weekStart.plusWeeks(1)) {
             weekTexts.add(messages.weekRange(weekStart));
         }
         sizeReadOnlyField(selectedWeekField, selectedWeekLabel, weekTexts.toArray(String[]::new));
@@ -1709,20 +1718,26 @@ final class MainPanel extends JPanel {
         }
         monthLabel.setPreferredSize(new Dimension(monthWidth + CalendarStyle.scale(24), monthMetrics.getHeight()));
 
-        // Both toolbar sides are as wide as the wider one, so the month stays centered.
-        for (JPanel side : toolbarSides) {
-            side.setPreferredSize(null);
-            side.setMinimumSize(null);
+        settingsRows.setReservedActionsWidth(widestActiveCycle());
+    }
+
+    /**
+     * The width of the widest summary of an active schedule, so that applying another one does not
+     * move the settings to other rows.
+     */
+    private int widestActiveCycle() {
+        List<WorkSchedule> schedules = new ArrayList<>(List.of(WorkSchedule.fullyOnSite(), WorkSchedule.fullyRemote(),
+                new WorkSchedule(MEASURED_WEEK, WorkSchedule.MAX_WEEKS, WorkSchedule.MAX_WEEKS)));
+        for (DayOfWeek day : WORKING_DAYS) {
+            schedules.add(WorkSchedule.singleDayEveryFourWeeks(MEASURED_WEEK, day));
         }
-        int sideWidth = 0;
-        for (JPanel side : toolbarSides) {
-            sideWidth = Math.max(sideWidth, side.getPreferredSize().width);
+        FontMetrics metrics = activeCycleLabel.getFontMetrics(activeCycleLabel.getFont());
+        int width = metrics.stringWidth(messages.text("cycle.none"));
+        for (WorkSchedule schedule : schedules) {
+            width = Math.max(width, metrics.stringWidth(messages.format("cycle.active", summarize(schedule, messages))));
         }
-        for (JPanel side : toolbarSides) {
-            Dimension size = new Dimension(sideWidth, side.getPreferredSize().height);
-            side.setPreferredSize(size);
-            side.setMinimumSize(size);
-        }
+        return width + UIScale.scale(activeCycleLabel.getIconTextGap())
+                + new IndicatorIcon(CalendarStyle.color(CalendarStyle.NO_CYCLE_INDICATOR)).getIconWidth();
     }
 
     /**
@@ -1739,26 +1754,14 @@ final class MainPanel extends JPanel {
         generateButton.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_PRIMARY_BUTTON);
         resetButton.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_SECONDARY_BUTTON);
 
-        actionButtons = new JPanel();
-        actionButtons.setOpaque(false);
-        actionButtons.setLayout(new BoxLayout(actionButtons, BoxLayout.X_AXIS));
-        // At the end of the row where the row is wider than the buttons, as in the planner.
-        actionButtons.add(Box.createHorizontalGlue());
-        actionButtons.add(resetButton);
-        actionButtons.add(Box.createHorizontalStrut(CalendarStyle.scale(8)));
-        actionButtons.add(generateButton);
+        actionButtons = buttonRow(resetButton, generateButton);
 
         // Laid out like a field: the active cycle takes the place of a caption.
-        actionsColumn = new JPanel(new BorderLayout(0, CalendarStyle.scale(CAPTION_GAP)));
+        actionsColumn = new JPanel(new StackLayout(CalendarStyle.scale(CAPTION_GAP)));
         actionsColumn.setOpaque(false);
-        actionsColumn.add(activeCycleLabel, BorderLayout.NORTH);
-        actionsColumn.add(actionButtons, BorderLayout.CENTER);
-
-        // Keeps the column at the bottom of the fields, next to their last row.
-        JPanel aligned = new JPanel(new BorderLayout());
-        aligned.setOpaque(false);
-        aligned.add(actionsColumn, BorderLayout.SOUTH);
-        return aligned;
+        actionsColumn.add(activeCycleLabel);
+        actionsColumn.add(actionButtons);
+        return actionsColumn;
     }
 
     // ---- Construction: month toolbar -------------------------------------------------------
@@ -1766,8 +1769,7 @@ final class MainPanel extends JPanel {
     /**
      * Builds the navigation toolbar: the planning mode selector on the left, the month (or the year,
      * in the annual view) between its arrows in the center, and the view selector and Today on the
-     * right, which fits both selectors at the minimum window width. Both sides are as wide
-     * as the wider one, so the title stays centered. The tooltips and accessible names of the
+     * right. In a narrow window whole groups move to other rows; see {@link ToolbarLayout}. The tooltips and accessible names of the
      * arrows and Today follow the view (see {@link #updateNavigationLabels()}).
      */
     private JPanel createNavigationPanel() {
@@ -1789,28 +1791,12 @@ final class MainPanel extends JPanel {
         monthSwitcher.add(monthLabel);
         monthSwitcher.add(nextMonthButton);
 
-        JPanel leading = new JPanel(new BorderLayout());
-        leading.setOpaque(false);
-        leading.add(createModeSelector(), BorderLayout.WEST);
-        JPanel trailing = new JPanel(new BorderLayout(CalendarStyle.scale(16), 0));
-        trailing.setOpaque(false);
-        trailing.add(createViewSelector(), BorderLayout.CENTER);
-        trailing.add(todayButton, BorderLayout.EAST);
-        toolbarSides = new JPanel[] {leading, trailing};
-
         JPanel toolbar = createSection(CalendarStyle.STYLE_TOOLBAR_SECTION);
-        toolbar.setLayout(new GridBagLayout());
-        GridBagConstraints constraints = new GridBagConstraints();
-        constraints.gridy = 0;
-        constraints.weightx = 1;
-        constraints.anchor = GridBagConstraints.LINE_START;
-        toolbar.add(leading, constraints);
-        constraints.weightx = 0;
-        constraints.anchor = GridBagConstraints.CENTER;
-        toolbar.add(monthSwitcher, constraints);
-        constraints.weightx = 1;
-        constraints.anchor = GridBagConstraints.LINE_END;
-        toolbar.add(trailing, constraints);
+        toolbar.setLayout(new ToolbarLayout(CalendarStyle.scale(TOOLBAR_GAP), CalendarStyle.scale(CAPTION_GAP)));
+        toolbar.add(createModeSelector());
+        toolbar.add(monthSwitcher);
+        toolbar.add(createViewSelector());
+        toolbar.add(todayButton);
         return toolbar;
     }
 
@@ -1877,13 +1863,26 @@ final class MainPanel extends JPanel {
             legendRow.add(entry);
         }
 
-        JPanel footerPanel = new JPanel(new BorderLayout());
+        JPanel footerPanel = new JPanel(new StackLayout(0));
         footerPanel.setBorder(CalendarStyle.padding(2, OUTER_PADDING + 2, 8, OUTER_PADDING));
-        footerPanel.add(legendRow, BorderLayout.CENTER);
+        footerPanel.add(legendRow);
         return footerPanel;
     }
 
     // ---- Construction: shared helpers ------------------------------------------------------
+
+    /** Buttons at the end of a row, or of the rows they need where they do not fit on one. */
+    static JPanel buttonRow(JButton... buttons) {
+        // FlowLayout puts its gaps around the components too; the negative insets cancel those.
+        JPanel row = new JPanel(new WrapLayout(FlowLayout.TRAILING, CalendarStyle.scale(BUTTON_GAP),
+                CalendarStyle.scale(FIELD_ROW_GAP)));
+        row.setOpaque(false);
+        row.setBorder(CalendarStyle.padding(-FIELD_ROW_GAP, -BUTTON_GAP, -FIELD_ROW_GAP, -BUTTON_GAP));
+        for (JButton button : buttons) {
+            row.add(button);
+        }
+        return row;
+    }
 
     private static JSpinner createWeeksSpinner(int initialValue) {
         return createNumberSpinner(initialValue, WorkSchedule.MIN_WEEKS, WorkSchedule.MAX_WEEKS);
@@ -2143,6 +2142,10 @@ final class MainPanel extends JPanel {
     /** Legend entries, in the order they are shown. */
     List<JLabel> getLegendEntries() {
         return List.copyOf(legendEntries.values());
+    }
+
+    JLabel getMonthTitleLabel() {
+        return monthLabel;
     }
 
     JLabel getActiveCycleLabel() {

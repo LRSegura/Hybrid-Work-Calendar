@@ -145,7 +145,8 @@ class ExportedFileLauncherTest {
     @DisplayName("A failure to show the file is told, without trying the folder")
     void revealFailure() {
         desktop.failure = new IOException("no file manager");
-        assertOutcome("The folder could not be opened (no file manager)." + KEPT, true, launcher.showInFolder(file));
+        assertOutcome("The file could not be shown in its folder (no file manager). It is still saved at the location above.",
+                true, launcher.showInFolder(file));
         assertEquals(List.of(), desktop.requests);
     }
 

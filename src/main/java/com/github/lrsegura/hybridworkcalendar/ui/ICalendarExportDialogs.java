@@ -50,9 +50,7 @@ final class ICalendarExportDialogs implements ICalendarExportAction.Dialogs {
                 panel.getInitialFocus().requestFocusInWindow();
             }
         });
-        dialog.pack();
-        dialog.setMinimumSize(dialog.getSize());
-        dialog.setLocationRelativeTo(owner);
+        WindowPlacement.fit(dialog, panel, owner);
         // Modal: returns once the dialog is closed, in whichever way.
         dialog.setVisible(true);
         return chosen[0];
@@ -60,7 +58,7 @@ final class ICalendarExportDialogs implements ICalendarExportAction.Dialogs {
 
     @Override
     public void showInformation(String message) {
-        JOptionPane.showMessageDialog(owner, message, messages.text("ics.options.title"), JOptionPane.INFORMATION_MESSAGE);
+        MessageBox.show(owner, message, messages.text("ics.options.title"), JOptionPane.INFORMATION_MESSAGE);
     }
 
     @Override

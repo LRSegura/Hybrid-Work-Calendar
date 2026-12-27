@@ -31,11 +31,19 @@ with its files; see "Releasing a new version" in the README.
   read, and those that repeat every year; the rest are left out with the reason.
 - Several consecutive days can be added at once with **Through**.
 - After exporting to PDF or iCalendar, a small window shows where the file was saved, with **Open file**
-  and **Show in folder**. Nothing is opened unless you ask for it. Where the system cannot show a file in
-  its folder, the folder is opened.
+  and **Show in folder**, which selects the file in your file manager, also on Linux desktops such as
+  GNOME. Nothing is opened unless you ask for it. Where the system cannot select a file, its folder is
+  opened.
 
 ### Changed
 
+- The window adapts to its size, so nothing is cut in Spanish, with large scaling, or on a small screen: the
+  settings, the toolbar and the legend move to more rows, the vacation summary goes below the calendar, dates
+  use one line, and when even that does not fit, the content scrolls. It opens at 1100×800 and can be made
+  smaller than before, down to 800×600.
+- The dialogs open no larger than the screen, can be made smaller, and keep their final buttons in view.
+- In Spanish, the legends, tooltips and export options say **Día feriado** and **Día de descanso**, as the rest of
+  the application does.
 - Exports suggest a file name that tells where they started: `work-calendar-2027-01.pdf` from **Work
   Schedule** and `vacation-calendar-2027-01.pdf` from **Vacation Planner**, or `calendario-laboral-` and
   `calendario-vacaciones-` in Spanish, instead of `hybrid-work-calendar-`. You can still type any name.

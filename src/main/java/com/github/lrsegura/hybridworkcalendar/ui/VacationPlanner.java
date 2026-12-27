@@ -1,7 +1,6 @@
 package com.github.lrsegura.hybridworkcalendar.ui;
 
 import java.awt.BorderLayout;
-import java.awt.FlowLayout;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.Objects;
@@ -9,8 +8,6 @@ import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
-import javax.swing.Box;
-import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JFormattedTextField;
@@ -143,34 +140,20 @@ final class VacationPlanner {
         startField.setFocusable(false);
         startField.add(startLabel, BorderLayout.CENTER);
 
-        JPanel fields = new JPanel(new WrapLayout(FlowLayout.LEADING, 0, CalendarStyle.scale(6)));
-        fields.setOpaque(false);
-        fields.setBorder(CalendarStyle.padding(-6, 0, -6, 0));
-        fields.add(MainPanel.labeledField(daysCaption, daysSpinner));
-        fields.add(MainPanel.labeledField(startCaption, MainPanel.framedReadOnlyField(startField)));
-
         saveButton.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_PRIMARY_BUTTON);
-        JPanel buttons = new JPanel();
-        buttons.setOpaque(false);
-        buttons.setLayout(new BoxLayout(buttons, BoxLayout.X_AXIS));
         for (JButton button : new JButton[] {findButton, holidaysButton, optionsButton}) {
             button.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_SECONDARY_BUTTON);
-            buttons.add(button);
-            buttons.add(Box.createHorizontalStrut(CalendarStyle.scale(8)));
         }
-        buttons.add(saveButton);
-        JPanel aligned = new JPanel(new BorderLayout());
-        aligned.setOpaque(false);
-        aligned.add(buttons, BorderLayout.SOUTH);
-
-        JPanel controls = new JPanel(new BorderLayout(CalendarStyle.scale(16), 0));
+        JPanel controls = new JPanel(new ActionRowLayout(0, CalendarStyle.scale(6)));
         controls.setOpaque(false);
-        controls.add(fields, BorderLayout.CENTER);
-        controls.add(aligned, BorderLayout.EAST);
+        controls.add(MainPanel.labeledField(daysCaption, daysSpinner));
+        controls.add(MainPanel.labeledField(startCaption, MainPanel.framedReadOnlyField(startField)),
+                ActionRowLayout.WITH_PREVIOUS);
+        controls.add(MainPanel.buttonRow(findButton, holidaysButton, optionsButton, saveButton), ActionRowLayout.ACTIONS);
 
-        JPanel created = new JPanel(new BorderLayout(0, CalendarStyle.scale(4)));
+        JPanel created = new JPanel(new StackLayout(CalendarStyle.scale(4)));
         created.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_SECTION);
-        created.add(controls, BorderLayout.CENTER);
+        created.add(controls);
         return created;
     }
 

@@ -1,11 +1,8 @@
 package com.github.lrsegura.hybridworkcalendar.ui;
 
+import java.awt.BorderLayout;
 import java.awt.Dimension;
-import java.awt.GraphicsConfiguration;
-import java.awt.GraphicsEnvironment;
-import java.awt.Insets;
 import java.awt.Rectangle;
-import java.awt.Toolkit;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.lang.System.Logger;
@@ -23,6 +20,7 @@ import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JMenuBar;
 import javax.swing.JOptionPane;
+import javax.swing.JPanel;
 import javax.swing.UIManager;
 import javax.swing.WindowConstants;
 
@@ -52,14 +50,14 @@ public final class MainFrame extends JFrame {
     private static final String TITLE = "Hybrid Work Calendar";
     private static final Logger LOGGER = System.getLogger(MainFrame.class.getName());
     /** Sizes in unscaled pixels: they grow with the FlatLaf scale factor, like the content. */
-    private static final Dimension INITIAL_SIZE = new Dimension(1000, 760);
+    private static final Dimension INITIAL_SIZE = new Dimension(1100, 800);
     /**
-     * The width keeps the cycle settings of either schedule type (the type selector, then the week
-     * counts or the on-site day, and the selected week) on one row next to the actions and the
-     * longest active summary, with room for wider fonts such as DejaVu Sans; the height keeps all
-     * six weeks legible.
+     * The width keeps the summary of the planner beside a calendar whose cells still show the day
+     * number, the work mode and the marks, with the settings and the toolbar on two rows each; the
+     * height shows all six weeks below them. Nothing depends on it: a smaller screen makes the
+     * window smaller, and its content adapts or scrolls (see {@link FittingScrollPane}).
      */
-    private static final Dimension MINIMUM_SIZE = new Dimension(1000, 560);
+    private static final Dimension MINIMUM_SIZE = new Dimension(800, 600);
 
     private final ApplicationInfo applicationInfo;
     /** The About dialog while it is open; null otherwise. */
@@ -131,7 +129,9 @@ public final class MainFrame extends JFrame {
 
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         content = new MainPanel(clock, configStore, loaded, ioExecutor, messages);
-        setContentPane(content);
+        JPanel contentPane = new JPanel(new BorderLayout());
+        contentPane.add(new FittingScrollPane(content), BorderLayout.CENTER);
+        setContentPane(contentPane);
         // Both exports share the file executor: their files are written in turn with the
         // configuration saves, and an accepted export completes before the application exits.
         // They also share one guard, so only one export of either format is under way at a time.
@@ -159,9 +159,11 @@ public final class MainFrame extends JFrame {
                         content::saveLanguage, this::reportLanguageFailure),
                 () -> this.messages);
         setJMenuBar(menuBar);
-        setMinimumSize(fitToScreen(minimumSize(menuBar)));
-        setSize(fitToScreen(UIScale.scale(INITIAL_SIZE)));
+        Rectangle usable = WindowPlacement.usableScreen(this);
+        setMinimumSize(WindowPlacement.limit(minimumSize(menuBar), usable));
+        setSize(WindowPlacement.limit(initialSize(), usable));
         setLocationRelativeTo(null);
+        WindowPlacement.keepOnScreen(this);
     }
 
     /**
@@ -281,8 +283,8 @@ public final class MainFrame extends JFrame {
     }
 
     private void reportLanguageFailure(ApplicationLanguage language, MissingResourceException failure) {
-        JOptionPane.showMessageDialog(this, messages.format("language.failure", language.getAutonym(),
-                failure.getMessage(), messages.getLanguage().getAutonym()), TITLE, JOptionPane.ERROR_MESSAGE);
+        MessageBox.show(this, messages.format("language.failure", language.getAutonym(), failure.getMessage(),
+                messages.getLanguage().getAutonym()), TITLE, JOptionPane.ERROR_MESSAGE);
     }
 
     /**
@@ -311,9 +313,8 @@ public final class MainFrame extends JFrame {
                 .map(restored -> messages.format("theme.failure.stillActive", themeName(restored)))
                 .orElse(messages.text("theme.failure.notRestored"));
         Throwable cause = failure.getCause() != null ? failure.getCause() : failure;
-        JOptionPane.showMessageDialog(this, messages.format("theme.failure.notApplied",
-                themeName(failure.getRequested()), String.valueOf(cause.getMessage())) + "\n" + outcome, TITLE,
-                JOptionPane.ERROR_MESSAGE);
+        MessageBox.show(this, messages.format("theme.failure.notApplied", themeName(failure.getRequested()),
+                String.valueOf(cause.getMessage())) + "\n" + outcome, TITLE, JOptionPane.ERROR_MESSAGE);
     }
 
     private String themeName(ApplicationTheme theme) {
@@ -331,31 +332,18 @@ public final class MainFrame extends JFrame {
         boolean change(ApplicationTheme theme, Runnable refreshComponents);
     }
 
+    /** Scaled initial window size: the settings and the toolbar on one row in both languages. */
+    static Dimension initialSize() {
+        return UIScale.scale(INITIAL_SIZE);
+    }
+
     /**
      * Scaled minimum window size. The menu bar is added to the height, so that the content keeps
-     * the room it had without a menu bar and the six calendar weeks still show their work mode.
+     * the room it had without a menu bar.
      */
     static Dimension minimumSize(JMenuBar menuBar) {
         Dimension minimum = UIScale.scale(MINIMUM_SIZE);
         minimum.height += menuBar.getPreferredSize().height;
         return minimum;
-    }
-
-    /**
-     * Keeps a scaled window size (FlatLaf scaling does nothing when Java already scales the whole
-     * display) within the usable screen area, so a large scale factor on a small screen does not
-     * produce a window larger than the screen.
-     */
-    private static Dimension fitToScreen(Dimension scaled) {
-        if (GraphicsEnvironment.isHeadless()) {
-            return scaled;
-        }
-        GraphicsConfiguration configuration = GraphicsEnvironment.getLocalGraphicsEnvironment()
-                .getDefaultScreenDevice().getDefaultConfiguration();
-        Rectangle screen = configuration.getBounds();
-        Insets reserved = Toolkit.getDefaultToolkit().getScreenInsets(configuration);
-        int usableWidth = screen.width - reserved.left - reserved.right;
-        int usableHeight = screen.height - reserved.top - reserved.bottom;
-        return new Dimension(Math.min(scaled.width, usableWidth), Math.min(scaled.height, usableHeight));
     }
 }

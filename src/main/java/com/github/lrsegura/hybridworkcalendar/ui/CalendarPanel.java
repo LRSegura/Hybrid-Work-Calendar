@@ -378,6 +378,7 @@ public final class CalendarPanel extends JPanel {
             focusedDate = focusedDate.plusDays(days);
             applyGridTexts();
             gridPanel.repaint();
+            scrollTo(focusedDate);
         }
     }
 
@@ -397,6 +398,12 @@ public final class CalendarPanel extends JPanel {
         int targetRow = Math.clamp(currentRow + rowDelta, 0, CalendarMonth.WEEK_COUNT - 1);
         focusedWeekStart = visibleMonth.getWeekStart(targetRow);
         gridPanel.repaint();
+        scrollTo(focusedWeekStart);
+    }
+
+    /** Shows a date where the window is so small that its content scrolls. */
+    private void scrollTo(LocalDate date) {
+        Reveal.show(cellOf(date));
     }
 
     /** Selects the week that currently has the keyboard focus. */
@@ -643,13 +650,25 @@ public final class CalendarPanel extends JPanel {
     }
 
     /** Grid of day cells with the row decorations painted on top of them. */
-    private final class RowGrid extends JPanel {
+    private final class RowGrid extends JPanel implements Reveal.FocusedPart {
 
         RowGrid() {
             super(new GridLayout(CalendarMonth.WEEK_COUNT, CalendarMonth.DAYS_PER_WEEK,
                     CalendarStyle.scale(CELL_GAP), CalendarStyle.scale(CELL_GAP)));
             setBorder(CalendarStyle.padding(GRID_PADDING, GRID_PADDING, GRID_PADDING, GRID_PADDING));
             setFocusable(true);
+        }
+
+        /** The date or the week the arrow keys move from. */
+        @Override
+        public Rectangle getFocusedPart() {
+            LocalDate date = plan.selectable() ? focusedDate : focusedWeekStart;
+            DayCell cell = date == null ? null : cellOf(date);
+            if (cell == null) {
+                return null;
+            }
+            return plan.selectable() ? cell.getBounds() : cell.getBounds().union(
+                    cellOf(date.plusDays(CalendarMonth.DAYS_PER_WEEK - 1L)).getBounds());
         }
 
         @Override
@@ -711,7 +730,7 @@ public final class CalendarPanel extends JPanel {
             if (plan.selectable()) {
                 LocalDate date = dateAt(toGrid(event));
                 if (date != null) {
-                    gridPanel.requestFocusInWindow();
+                    gridPanel.requestFocusInWindow(FocusEvent.Cause.MOUSE_EVENT);
                     focusedDate = date;
                     applyGridTexts();
                     gridPanel.repaint();
@@ -721,7 +740,7 @@ public final class CalendarPanel extends JPanel {
             }
             LocalDate weekStart = weekSelectable ? weekStartAt(toGrid(event)) : null;
             if (weekStart != null) {
-                gridPanel.requestFocusInWindow();
+                gridPanel.requestFocusInWindow(FocusEvent.Cause.MOUSE_EVENT);
                 focusedWeekStart = weekStart;
                 selectWeek(weekStart);
                 gridPanel.repaint();

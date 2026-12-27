@@ -67,7 +67,7 @@ final class FileChooserExportDialogs implements PdfExportAction.Dialogs {
 
     @Override
     public Path chooseDestination(Path suggested) {
-        JFileChooser chooser = lastFolder == null ? new JFileChooser() : new JFileChooser(lastFolder);
+        JFileChooser chooser = AdaptiveContent.fileChooser(lastFolder);
         // Its own buttons and labels come from the default locale of the components, which
         // follows the language shown; a language cannot be changed while this dialog is open.
         chooser.setDialogTitle(title());
@@ -89,16 +89,13 @@ final class FileChooserExportDialogs implements PdfExportAction.Dialogs {
 
     @Override
     public boolean confirmReplace(Path file) {
-        String cancel = messages.text("export.cancel");
-        Object[] options = {messages.text("export.replace"), cancel};
-        int answer = JOptionPane.showOptionDialog(owner,
+        return MessageBox.confirm(owner,
                 messages.format("export.replace.question", file.getFileName(), String.valueOf(file.getParent())),
-                title(), JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE, null, options, cancel);
-        return answer == 0;
+                title(), messages.text("export.replace"), messages.text("export.cancel"));
     }
 
     @Override
     public void showProblem(String message) {
-        JOptionPane.showMessageDialog(owner, message, title(), JOptionPane.ERROR_MESSAGE);
+        MessageBox.show(owner, message, title(), JOptionPane.ERROR_MESSAGE);
     }
 }

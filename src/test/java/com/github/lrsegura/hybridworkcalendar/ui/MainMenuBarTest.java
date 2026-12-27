@@ -324,8 +324,9 @@ class MainMenuBarTest {
         int menuBarHeight = onEdt(() -> menuBar.getPreferredSize().height);
         assertAll(
                 () -> assertTrue(menuBarHeight > 0),
-                () -> assertEquals(UIScale.scale(1000), minimum.width),
-                () -> assertEquals(UIScale.scale(560) + menuBarHeight, minimum.height));
+                () -> assertEquals(UIScale.scale(800), minimum.width),
+                () -> assertEquals(UIScale.scale(600) + menuBarHeight, minimum.height),
+                () -> assertEquals(UIScale.scale(new Dimension(1100, 800)), MainFrame.initialSize()));
     }
 
     @Test

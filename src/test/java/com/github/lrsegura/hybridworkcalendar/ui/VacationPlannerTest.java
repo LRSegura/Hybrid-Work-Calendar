@@ -886,7 +886,7 @@ class VacationPlannerTest {
                             && both.getToolTipText().contains("Company day off: Sample bridge"), both.getToolTipText()),
                     () -> assertTrue(company.getAccessibleContext().getAccessibleName().contains("Company day off")),
                     () -> assertEquals("On-site", company.getModeLabel().getText(), "the mode stays"),
-                    () -> assertNotNull(company.getHolidayLabel().getIcon())));
+                    () -> assertNotNull(company.getCompanyDayLabel().getIcon())));
             assertAll(
                     () -> assertTrue(onEdt(() -> planner.getSummary().isShown(Metric.COMPANY_DAYS)), "only with company days off"),
                     () -> assertTrue(config().contains("companyDayOff.2027-01-22=\n")));

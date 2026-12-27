@@ -1,6 +1,6 @@
 # Hybrid Work Calendar — Functional and Technical Specification
 
-- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). The vacation planner (RF-17, section 11.25) is included in version 0.3.0, published on 2026-12-26 (tag `v0.3.0`, section 11.26). The source now uses the development version `0.4.0-SNAPSHOT` (section 11.27), whose first two stages add work that is not hybrid, 100% on-site or 100% remote (RF-18, section 11.28), and the selection of the reference week in the annual view (RF-19, section 11.29), whose third stage adds navigation with the mouse wheel (RF-20, section 11.30), whose fourth stage adds the import of days from iCalendar (RF-21) and company days off (RF-22, both in section 11.31), and whose fifth stage adds suggested names and a confirmation for exports (RF-23, section 11.32), not yet released.
+- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). The vacation planner (RF-17, section 11.25) is included in version 0.3.0, published on 2026-12-26 (tag `v0.3.0`, section 11.26). The source now uses the development version `0.4.0-SNAPSHOT` (section 11.27), whose first two stages add work that is not hybrid, 100% on-site or 100% remote (RF-18, section 11.28), and the selection of the reference week in the annual view (RF-19, section 11.29), whose third stage adds navigation with the mouse wheel (RF-20, section 11.30), whose fourth stage adds the import of days from iCalendar (RF-21) and company days off (RF-22, both in section 11.31), whose fifth stage adds suggested names and a confirmation for exports (RF-23, section 11.32), and whose sixth stage makes the layouts adapt to the room there is and reviews the texts of both languages (RF-24, section 11.33), not yet released.
 - **Application type:** desktop, Java Swing.
 - **Objective:** visualize a hybrid work calendar based on a configurable cycle of on-site and remote weeks, or on one on-site day every four weeks (RF-11), and plan a vacation, also for work that is not hybrid (RF-18).
 - **Persistence:** local properties file; no database.
@@ -38,6 +38,7 @@ After the 0.3.0 release, the user requested support for people who do not work a
 - As of RF-20, go to the previous or next period with the mouse wheel over the calendar.
 - As of RF-21, add days to the planner from a local iCalendar file or pasted text, after reviewing them.
 - As of RF-23, open a file just exported, or its folder, from a confirmation.
+- As of RF-24, use every window in both languages also with a small screen, a large scale, or a wide font.
 - As of RF-22, register company days off, which are not working days either, apart from public holidays.
 - Restore the last applied cycle when the application restarts (and, as of RF-10, the last saved theme).
 - Calculate the work mode for any date before or after the reference.
@@ -269,7 +270,7 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 - Only the dates of the month itself are numbered. Slots of adjacent months are blank, neutral, non-interactive placeholders without date, color, outline, tooltip, or today marker, so every real date of the year appears exactly once: 365 or 366 dated cells, February 29 included in leap years.
 - Dated cells use the existing colors: green `Remote`, orange/amber `On-site`, gray non-working Saturdays and Sundays, and the neutral working-day background when no cycle is active. Today keeps its work color with the existing today outline and a bold number; years that do not contain today have no marker.
 - Each dated cell shows only its number; its tooltip and accessible name give the full date and `Remote`, `On-site`, `Non-working day`, or `No active cycle`, plus `(Today)` when applicable (for example `Wednesday, December 2, 2026 — On-site`). The legend remains visible, with the same entries as in `Monthly`. The hover and the selected week are those of RF-19.
-- At the initial window size (1000×760 at 100%) the months are laid out four by three and fit without scrolling. When they do not fit, the annual area scrolls vertically; when four months do not fit side by side (large fonts or scaling, constrained screens), fewer columns are used, down to one, keeping the row-major order. The months grow with the window. Text is not shrunk to force a fit, and the minimum window size is unchanged. The mouse wheel over the months changes the year instead of scrolling (RF-20); the scroll bar and the keyboard scroll within the year.
+- At the initial window size (1100×800 at 100% as of RF-24, 1000×760 before) the months are laid out four by three and fit without scrolling. When they do not fit, the annual area scrolls vertically; when four months do not fit side by side (large fonts or scaling, constrained screens), fewer columns are used, down to one, keeping the row-major order. The months grow with the window. Text is not shrunk to force a fit, and the minimum window size is unchanged. The mouse wheel over the months changes the year instead of scrolling (RF-20); the scroll bar and the keyboard scroll within the year.
 
 **Navigation context.** A single in-memory cursor (`YearMonth`, held as the visible `CalendarMonth`) serves both views: the monthly view shows its month, the annual view its year.
 
@@ -769,6 +770,7 @@ Requirement added after RF-22 at the user's explicit request, for version 0.4.0.
 
 - `Calendar exported successfully.`, `Saved to:`, and the absolute path of the published file as plain text that can be selected and copied. A long text wraps, up to four lines, and then scrolls, so no path makes the dialog outgrow the screen.
 - On a small screen, or with a large scale, the dialog takes the room there is inside its title bar and borders. The texts scroll together, and the buttons, outside what scrolls, take the rows they need, so they are always whole. The outcome of a request is scrolled into view. With enough room there is one row of buttons and no scroll bar.
+- The system may tell the size of the title bar only once the dialog is open. The dialog then grows; the title bar never takes room from the texts. A new outcome gives the dialog the size it needs, larger or smaller.
 - The note about a temporary file that could not be removed, if any.
 - `Open file` (`O`), `Show in folder` (`S`), and `Close` (`C`); in Spanish, `Abrir archivo` (`A`), `Mostrar en carpeta` (`M`), and `Cerrar` (`C`).
 
@@ -776,10 +778,15 @@ Requirement added after RF-22 at the user's explicit request, for version 0.4.0.
 
 There is no confirmation after a cancellation, a refused replacement, a choice without events, or a failure, nor once the window is closed, when an accepted export is still written. If another dialog is open, such as About, the confirmation waits until it closes. Confirmations are shown one at a time. While one is open no export is in progress.
 
-**Opening.** The desktop is asked through `java.awt.Desktop`, only when a button is pressed, on a short-lived thread apart from the file executor. No command or address is built.
+**Opening.** The desktop is asked through `java.awt.Desktop`, only when a button is pressed, on a short-lived thread apart from the file executor. The only exception is the selection of the file on a Linux desktop, described below.
 
 - `Open file` gives the file to the application associated with it. Nothing else is opened in its place.
-- `Show in folder` asks the file manager to show the file. Where the system cannot (many Linux desktops), it opens the folder instead, once, and says that the file may not be selected in it.
+- `Show in folder` asks the file manager to show the folder with the exported file selected, in the first of these ways that exists:
+  1. `Desktop.browseFileDirectory`, where Java supports it.
+  2. On a Linux desktop, the method `ShowItems` of the service `org.freedesktop.FileManager1` of the session bus, which GNOME Files and other file managers offer. It is called once with `/usr/bin/gdbus`, a fixed program with separate arguments and no shell; the only one that varies is the address (URI) of the file. The file manager has 5 seconds to answer and the program 8 to end, or it is ended; its words are never shown or logged.
+  3. Where neither exists (another system, no display, no `gdbus`, no session bus, or no such service or method), the folder is opened instead, once, and the dialog says that the file may not be selected in it.
+- If the file manager was asked and refused, or did not answer in time, that is told, and nothing else is opened: it may still have opened a window. The same holds for a failure of Java's own way.
+- `gdbus` is optional: it is neither a dependency of the build nor of the packages.
 - If the file is gone, it is told, and `Show in folder` becomes `Open folder`, for the folder it was in, if that can be opened.
 - A success only says that the system was asked: what the other application does is not known. An unsupported action or a failure is told in the dialog, never as a failure of the export, and can be tried again.
 - One request runs at a time; more clicks meanwhile do nothing. The dialog can be closed without waiting, and an answer that arrives later is ignored. Both actions stay available after a success.
@@ -787,6 +794,25 @@ There is no confirmation after a cancellation, a refused replacement, a choice w
 The dialog changes no file and no state, and nothing about it is saved.
 
 **Out of scope:** preview, printing, opening or importing by itself, remembering or listing exported files, and a preference to hide the confirmation.
+
+### RF-24. Adaptive layout and consistent texts
+
+Requirement added after RF-23 at the user's explicit request, for version 0.4.0. It changes presentation only: no schedule rule, plan, import, export content, saved value, or configuration entry changes.
+
+**Main window.** It opens at 1100×800 and can be made as small as 800×600 plus the menu bar (section 6.2), both scaled, never larger than the usable area of its screen, which may begin anywhere. It is not resized or moved when the language or the theme changes, and its size is not saved. What does not fit moves, in whole groups, before anything is cut:
+
+- **Settings.** A caption is always with its control, and the two week counts are together. Everything is on one row if it fits. Otherwise the last field, the reference week, goes to a second row beside the active cycle, `Reset`, and `Generate`; with still less room the fields fill the rows they need and the actions take one of their own. Room is kept for the longest active summary and week, so that applying a cycle or choosing a week moves nothing.
+- **Toolbar.** One row with the period in the center; or the two selectors above, and the period and `Today` below; or one row for each selector and one for the period. The arrows do not move with the length of the month.
+- **Calendar.** Monthly always shows its six weeks. A date without the height for two lines has one: the day number, then the work mode, the marks, and the word of the plan if there is room. If the longest name of a work mode does not fit, every date shows its letter instead (`R`/`O`, or `R`/`P` in Spanish, as in the PDF); the color, the legend, the tooltip, and the accessible name stay. The smallest date has room for its number, that letter, and the marks of a holiday and a company day off at once, one above the other if they do not fit side by side, and no arrangement gives it less. Annual uses fewer columns and scrolls, as in RF-12.
+- **Legend.** As few rows as fit, with no entry alone on one if another division avoids it.
+- **Planner.** Its summary stays beside the calendar while the dates keep the width they need in Monthly, whichever view is shown, and scrolls by itself; otherwise it goes below the legend.
+- **Last resort.** With less room than all of that needs, for example a small screen at 200%, the content of the window scrolls. A control that gets the keyboard focus, and a date reached with the arrow keys, is scrolled into view, through every scroll pane around it; so is the row or the caret that the keys move in a table or a text. A click never scrolls the window. The wheel over a calendar still changes the period (RF-20), and over the rest it scrolls.
+
+**Dialogs.** The search, the non-working days, the import, and the iCalendar options open at the size of their content, or at the room on the screen if there is less, and can be made smaller. Fields and buttons go to more rows, lists become shorter, wide tables scroll sideways instead of cutting their columns, and the rest scrolls above the final buttons, which are always in view. Nothing entered or selected is lost. The confirmation of RF-23 and About keep their own rules. Message boxes and confirmations fit the usable screen as a whole, with their icon, buttons, title bar, and borders: a long text or path wraps, scrolls above the buttons, and is shown as plain text. `Cancel` stays the default of a confirmation, and only its own button confirms. File dialogs are no larger than the screen.
+
+**Texts.** Each concept has one name in each language, in full wherever there is room: `Día feriado`, `Día libre de empresa`, `Día no laborable`, `Día de vacaciones`, and `Día de descanso` in Spanish. Only a date of the calendar, a table heading, and a line of the summary use a shorter one (`Feriado`, `Empresa`, `Descanso`). The button of the planner is `Vacaciones`, and its tooltip and dialogs say `Planificador de vacaciones`.
+
+**Out of scope:** a saved window size, a smaller font to make things fit, other languages, and a new design.
 
 ## 5. Business rules and algorithm
 
@@ -929,18 +955,20 @@ These are conceptual sketches, not screenshots or exact layout contracts. With `
 
 | Element | Component or strategy |
 | --- | --- |
-| Main window | `JFrame` with `BorderLayout`. |
-| Configuration area | `JPanel` using `BorderLayout` and a custom `WrapLayout` for input fields; the schedule type and on-site day are standard non-editable `JComboBox` controls, and the fields of the other type are hidden. |
-| Navigation | `JPanel` with `GridBagLayout`, nested panels, the `Monthly` / `Annual` toggle buttons (`ButtonGroup`), arrow buttons, month or year label, and `Today`. |
+| Main window | `JFrame` whose content, laid out by `MainLayout`, is in a `FittingScrollPane` (RF-24). |
+| Configuration area | `JPanel` using `StackLayout` and `ActionRowLayout` for the fields and the actions (RF-24); the schedule type and on-site day are standard non-editable `JComboBox` controls, and the fields of the other type are hidden. |
+| Navigation | `JPanel` with `ToolbarLayout` (RF-24), the `Monthly` / `Annual` toggle buttons (`ButtonGroup`), arrow buttons, month or year label, and `Today`. |
 | Central area | `CardLayout` switching between `CalendarPanel` and `AnnualCalendarPanel`. |
 | Annual view | `AnnualCalendarPanel`: a `JScrollPane` (vertical only) whose `Scrollable` view lays out twelve `CompactMonthPanel`s in up to four columns; each has a borderless heading `JButton`, a `GridLayout(1, 7)` of weekday headings, and a `GridLayout(6, 7)` of `CompactDayCell` labels. |
 | Day headers | Separate panel with `GridLayout(1, 7)`. |
 | Date grid | `JPanel` with `GridLayout(6, 7, 4, 4)`. |
-| Individual cell | `DayCell` (`JPanel`) with separate day and work-mode labels, border, and background according to work mode. |
+| Individual cell | `DayCell` (`JPanel`) with separate day and work-mode labels, on two lines or on one (RF-24), border, and background according to work mode. |
 | Legend and status | Footer with labels and color swatches; status text area below configuration fields. |
 | Validation | Status area for input and persistence messages; dialogs for appearance installation failures. |
 
 Use layout managers rather than absolute positioning. As a proposal, start with a preferred size of approximately 1000×720 pixels and a minimum that prevents controls from being hidden; exact sizes can be adjusted during visual testing. The implementation uses 1000×760 as the initial size and 1000×560 as the minimum, scaled by FlatLaf and constrained to the screen; as of RF-09, the minimum includes the menu bar height (1000×585 at 100%) so that the calendar retains space for its six weeks. The minimum width was 720 until RF-11: it grew so that the schedule type selector, the week counts or on-site day, and the selected week stay on one row next to the actions; wrapping them onto a second row would leave the six weeks too little height. The width leaves room for the longest active summary (`Active: Wednesday every 4 weeks`) next to the weekly fields, also with wider desktop fonts such as DejaVu Sans, the default on many Linux systems and on the CI runner, which need about 980 pixels where Noto Sans needs about 925. Narrower content (larger fonts or a constrained screen) still wraps without overlapping.
+
+RF-24 supersedes those sizes. The initial size is 1100×800: the settings and the toolbar are on one row each in both languages, also with DejaVu Sans, and the annual view shows the whole year. The minimum is 800×600 plus the menu bar: the settings and the toolbar take two rows each, the summary of the planner is still beside a calendar that shows the day number, the work mode, and the marks of each date, and nothing scrolls. It is smaller than before because nothing depends on it any more: the layouts adapt to any size, and the content scrolls below what they need. A wider minimum would not have helped on a small screen, where the window cannot have it.
 
 ### 6.3. Calendar date generation
 
@@ -1112,8 +1140,10 @@ hybrid-work-calendar/
     │               ├── ExportCompletion.java             (RF-23, with the files below)
     │               ├── ExportConfirmations.java
     │               ├── {ExportCompletionPanel,ExportCompletionDialog}.java
-    │               ├── {ExportedFileLauncher,DesktopService}.java
+    │               ├── {ExportedFileLauncher,DesktopService,FileRevealer,LinuxFileManager}.java
     │               ├── WindowPlacement.java
+    │               ├── {Reflow,StackLayout,ActionRowLayout,ToolbarLayout,MainLayout}.java (RF-24)
+    │               ├── {FittingScrollPane,Reveal,WrappingLabel,AdaptiveContent,MessageBox}.java (RF-24)
     │               ├── AboutPanel.java
     │               ├── AboutDialog.java
     │               ├── CalendarStyle.java
@@ -1191,6 +1221,7 @@ hybrid-work-calendar/
                     ├── {ExportCompletionTest,ExportCompletionPanelTest,ExportCompletionLayoutTest}.java
                     ├── ExportedFileLauncherTest.java
                     ├── FakeDesktop.java
+                    ├── {FileSelectionTest,FakeProcess}.java
                     ├── ICalendarExportActionTest.java
                     ├── ICalendarOptionsPanelTest.java
                     ├── LanguageSwitchTest.java
@@ -1257,6 +1288,13 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | `ExportConfirmations` | Shows one confirmation for each completion, one at a time, once no other dialog of the window is open, and none after it closes (RF-23). |
 | `ExportCompletionPanel` / `ExportCompletionDialog` | The content of the confirmation, testable headless, and its application-modal dialog, with the thread of the requests to the desktop (RF-23). |
 | `ExportedFileLauncher` / `DesktopService` | Open file, Show in folder, and Open folder with their checks, fallback, and outcome, and the calls to `java.awt.Desktop`, replaceable in tests (RF-23). They block, so never on the EDT. |
+| `FileRevealer` / `LinuxFileManager` | The ways to select the file in its folder: Java's own, or else the file manager of a Linux desktop through `gdbus`, bounded in time and output (RF-23). The program is replaced in tests. |
+| `Reflow` | The size a component needs in a given width (RF-24), asked to the layouts and components that adapt to it. |
+| `StackLayout` / `ActionRowLayout` / `ToolbarLayout` / `MainLayout` / `WrapLayout` / `LegendLayout` | The arrangements of RF-24. They keep no state about what they lay out, so a size does not depend on the ones before it. |
+| `FittingScrollPane` | Content as wide and as high as the room there is, which scrolls only below its minimum, and follows the keyboard focus. |
+| `Reveal` | Scrolls what the keyboard reaches into view through every scroll pane around it (RF-24). |
+| `MessageBox` | The message boxes and confirmations: a `JOptionPane` that fits the usable screen (RF-24). |
+| `AdaptiveContent` / `WindowPlacement` | What the dialogs share to adapt, and the sizes and places of windows on a screen. |
 | `FileChooserExportDialogs` | The Swing file dialogs of an export, with its title and filter (one for PDF, one for iCalendar): `JFileChooser` save dialog, replacement confirmation, and problem messages; remembers the last folder for the session. |
 | `ApplicationLanguage` / `Messages` | The two languages (locale, autonym, saved value), and the checked texts of one language: lookup, `MessageFormat` formatting, month, weekday, date, and week names, and rendering of a `Localizable`. Immutable and safe on any thread (RF-16). |
 | `LocalizedMessage` / `LocalizedValue` / `LocalizedReason` | A message key with typed arguments, rendered only when shown, so a status, warning, or reason can be shown again in another language; `LocalizedReason` exceptions keep an English `getMessage()` for logs. `FileProblems` turns file exceptions into reasons. |
@@ -1633,8 +1671,25 @@ The desktop is replaced by one that only records what it is asked, and the dialo
 | T104 | Names | Every mode, language, period, and format; years 1 and 9999; several locales of the computer; copies of a request; neither the filter nor what is included changes them. |
 | T105 | Origin in the window | Both modes with both hybrid types, work that is not hybrid, no schedule, and a saved, unsaved, or missing vacation or holidays only; the options show what the save dialog suggests; changes of mode, view, period, and language after the start change nothing. |
 | T106 | One confirmation | For each published file, once, on the EDT, with the path the user chose and the status; none after a cancellation, a refused replacement, no events, a failure, a refused task, or a closed window; another dialog or confirmation is waited for. |
-| T107 | Desktop | The exact path once; every capability present or missing; the fallback to the folder only when showing the file is not supported; missing file and folder; failures of every kind, and a retry. |
-| T108 | Content of the dialog | Both languages and themes, names, mnemonics, Tab order, Enter, Escape; long paths; requests off the EDT and one at a time; dismissal during one. In constrained areas such as 800 × 600 and 1024 × 550, at 100%, 150%, and 200% scaling: every button whole, every text shown or reachable by scrolling, a stable layout; with enough room, one row of buttons and no scroll bar. |
+| T107 | Desktop | The exact path once; every capability present or missing; the fallback to the folder only when showing the file is not supported; missing file and folder; failures of every kind, and a retry. Selection: Java's own way first and alone; on Linux, one call with the exact address and an empty startup identifier; names with spaces, accents, quotes, `%`, `#`, backslashes, and line breaks; no client, bus, service, or method opens the folder once; an error, a timeout, an interruption, and endless output open nothing else and leave no program running. |
+| T108 | Content of the dialog | Both languages and themes, names, mnemonics, Tab order, Enter, Escape; long paths; requests off the EDT and one at a time; dismissal during one. In constrained areas such as 800 × 600 and 1024 × 550, at 100%, 150%, and 200% scaling: every button whole, every text shown or reachable by scrolling, a stable layout; with enough room, one row of buttons and no scroll bar. The content is the same with any title bar and borders, known or not, on screens with any origin, and follows each outcome. |
+
+### 9.16. Tests of the adaptive layout (RF-24)
+
+Real component trees are laid out in a content area of a given size, never at the size they ask for, with the scale of FlatLaf set and restored by each test. `LayoutChecks` requires that every control is whole in each of its containers, or in what a scroll pane reaches, with its whole text, over no other control, and that a second layout moves nothing.
+
+| ID | Case | Expected result |
+| --- | --- | --- |
+| T109 | Main window | Both languages and themes, 100%, 150%, and 200%, both modes and views, every kind of schedule, at the initial, minimum, large, and smaller sizes, such as 1024×488 and 640×420: all is whole, with six weeks or at least a whole month. |
+| T110 | Changes of rows | Every few pixels between 560 and 1200: no cut text in any arrangement; growing and shrinking ends in the layout of a new window; other weeks, months, and summaries move no control. |
+| T111 | Compact dates and legend | A letter on every working day when a name does not fit, with the same tooltip; names again with room; no entry of the legend alone. |
+| T112 | Scrolling | To a control that gets the focus and to a week reached with the keyboard; the wheel changes the period over a calendar and scrolls elsewhere. |
+| T113 | State | Invalid text, mode, and view through changes of language, theme, and size. |
+| T114 | Dialogs | Each content at its own size and in smaller areas, at each scale: no larger than the area, all whole or reached by scrolling, final buttons outside what scrolls; what was entered is kept; Escape; long messages and paths as plain text. |
+| T115 | Placement | Sizes and places in usable areas that begin elsewhere than at zero, or that are not known. |
+| T116 | Message boxes | The whole box and a frame in usable areas of 800×600 and 1024×550, one on a screen at the left, at each scale: buttons whole and in view, all of a long path, markup, and many lines within reach; a short text at its usual size; buttons one below another in the smallest areas; `Cancel`, Escape, and closing never confirm. |
+| T117 | Nested scrolling | A target outside a larger inner scroll pane and outside the outer one, on both axes, is in view in both; nothing moves if it already is; dates of Annual and Monthly at 200%, on Tab and with the arrow keys; rows of a table while it has the focus; no scrolling after a click or when the window is activated. |
+| T118 | Both marks on a date | At the least size of a date, and in the calendar at every width in both modes: number, letter, and both marks whole and apart, in both languages and themes and at each scale; the name again with room; no letter without a work mode. |
 
 ## 10. MVP acceptance criteria
 
@@ -1766,8 +1821,20 @@ Acceptance criteria for RF-23 (post-MVP, in development for version 0.4.0; see 1
 - [x] Each published file, and nothing else, is confirmed once with its real path, next to the message on the status line.
 - [x] Nothing is opened unless the user asks for it; an unsupported or failed request is told in the confirmation and never as a failure of the export.
 - [x] Requests to the desktop block neither the window nor the file executor.
+- [x] The confirmation shows its message and an ordinary path without scrolling, whenever the system tells its title bar.
+- [x] `Show in folder` selects the exported file where the desktop offers it, and never says so when only the folder was opened.
 - [x] Eligibility, content, safe publication, configuration, and dependencies are unchanged.
 - [ ] Manual verification on a desktop (checklist in section 11.32).
+
+Acceptance criteria for RF-24 (post-MVP, in development for version 0.4.0; see 11.33):
+
+- [x] No control or text of the main window is cut in either language, theme, mode, or view, at any size and at 100% to 200% scaling; what does not fit is reached by scrolling.
+- [x] Settings, toolbar, legend, and summary move in whole groups, and applying, navigating, and selecting move nothing.
+- [x] The dialogs fit the usable screen, with their final buttons always in view, and keep what was entered.
+- [x] Changes of language, theme, and size keep every pending and active state.
+- [x] Each concept has one name in each language; both bundles have the same keys and arguments.
+- [x] Schedule rules, export contents apart from the two legend names, configuration, and dependencies are unchanged.
+- [ ] Manual verification on a desktop (checklist in section 11.33).
 
 ## 11. Incremental development plan
 
@@ -2399,12 +2466,40 @@ At that time, no feature scope or release date for version 0.4.0 had been define
 - Capabilities are asked when a button is pressed rather than when the dialog opens: the answer is current, and an unavailable action can say why where it can be read, instead of being disabled.
 - A path is shown without `..` only if it is still the same file, which a symbolic link may change.
 - `PdfExportAction` now handles an executor that is shutting down as `ICalendarExportAction` did, and releases the guard.
+- Correction, after the maintainer saw the dialog too short to read on Ubuntu: the dialog was packed and then given the same size again with `setSize`. AWT keeps the content of a packed window when the window manager tells the title bar later, but keeps the outer size of a window whose size was set, so 37 pixels of title bar were taken from the texts. `WINDOW_OPENED` comes from Java, not from the window manager, so adjusting there could be too early. The dialog is now always sized with `pack()`, only moved afterwards, and measured again when its title bar or borders change.
+- The file is selected through `gdbus` rather than a D-Bus library, which would be another runtime dependency for one call. What tells that nobody took the request is the name of the D-Bus error, never the text of a message.
 
 **Tasks:**
 
 - [x] Names, completion, confirmation, and requests to the desktop, in English and Spanish.
 - [x] Automated tests (section 9.15) and documentation; `mvn clean verify` (1,792 tests, no failures, errors, or skips) and release notes regression checks (10 of 10), run locally.
 - [ ] Manual verification by the maintainer, with a disposable configuration and a temporary folder, and never importing into a real calendar: names from both modes, languages, formats, and periods, also with a saved vacation in Work Schedule and without a schedule; a custom name in a folder with spaces and accents; `Close`, Escape, and the window's button; `Open file` for a PDF, and for iCalendar with and without an associated application; `Show in folder` on the Linux desktop; a cancelled, refused, confirmed, and failed save; long paths, both themes, 100–200% scaling, Tab order, Enter, and the focus afterwards; changes of mode and language during an export; About open when an export ends; closing the application during an export; and the JAR and the Debian package.
+
+### 11.33. Post-0.3.0 iteration — Adaptive layout and consistent texts (stage 6 of 0.4.0)
+
+**Objective:** keep every window usable in both languages whatever the screen, the scale, and the font, and review the texts (RF-24).
+
+**Problems reproduced first:** at 1000×560 in Spanish with DejaVu Sans the settings wrapped and the cells were 3 pixels short for their two lines; at 200% on 800×600 and 1024×550, fields and planner buttons were cut, `Today` left the toolbar, and the calendar had no height; the legend left `Día libre de empresa` alone on a third row; the planner's and export dialogs could not be smaller than their content, whatever the screen.
+
+**Decisions:**
+
+- The layouts are asked for the height they need in a width (`Reflow`), instead of answering with a preferred size that depends on the width they had before. One layout is enough, and it does not depend on the sizes before it.
+- The initial width grew so that both languages are on one row with either font; the minimum shrank, because the arrangement for a narrow window is a designed one and no longer an accident.
+- Room is reserved for the longest summary instead of the present one: otherwise `Generate` could move the fields to other rows.
+- All dates show names or all show letters, decided with the longest name of the language, so that the calendar is even.
+- A click does not scroll, because the release of the button would then find another component under it.
+- Swing scrolls only the closest scroll pane to a component, which may itself be out of view in the window. `Reveal` goes through all of them, from the inside out, with the date, row, or caret that the keys act on rather than the whole component.
+- `MessageBox` measures a standard `JOptionPane` with everything but its text, and gives the text the room that is left on the screen. A limit for the text alone did not keep the box on a small screen at 200%.
+- The marks of a holiday and a company day off are two labels, which a narrow date puts one above the other. Reserving their width side by side would have moved the planner's summary below the calendar at the minimum size.
+- The label of a button is never shortened to fit: `Vacaciones` was already the short name of the planner.
+- Corrections in Spanish: `Día feriado` and `Día de descanso` in the legend, the PDF legend, the tooltips, and the iCalendar options; quotation marks `« »` in the import; the tooltip of `Quitar selección`. In both languages, the tooltip of `Monthly` no longer says that weeks are only selected there. No keyboard shortcut changes.
+
+**Tasks:**
+
+- [x] Layouts, main window, dates, legend, dialogs, message boxes, and placement on the screen.
+- [x] Review of the texts and mnemonics of both languages.
+- [x] Automated tests (section 9.16) and documentation; `mvn clean verify` (1,928 tests with the corrections of the review, no failures, errors, or skips), also with only DejaVu Sans, and release notes regression checks (10 of 10), run locally.
+- [ ] Manual verification by the maintainer, with a disposable configuration: the main window at its initial and minimum sizes, maximized, and resized slowly across each change of rows, in both languages, themes, modes, and views; 100%, 150%, and 200% scaling and a second screen with another scale; a small screen or resolution, where the content scrolls; Tab and Shift+Tab through scrolled content, the arrow keys in both calendars, and clicks on dates that are partly in view; the wheel over each calendar, the rest, and the summary; a change of language and theme with pending and invalid settings; each dialog on a small screen, resized, and with a long list; a message box with a long path; the file dialogs; and the JAR and the Debian package.
 
 ## 12. Possible future enhancements (not committed)
 

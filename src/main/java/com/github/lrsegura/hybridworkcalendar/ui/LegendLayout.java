@@ -13,15 +13,14 @@ import java.util.function.Predicate;
 import javax.swing.SwingUtilities;
 
 /**
- * Lays out the entries of the legend in one row when they fit. When they do not, it uses two rows
- * instead of leaving the last entry alone on the second one: the first group and the second group
- * if each has a row's worth of entries, or otherwise the two rows closest in width. Only a width that
- * two rows cannot fit fills as many rows as needed.
+ * Lays out the entries of the legend in as few rows as they fit in, without leaving one entry alone
+ * on a row if another division avoids it. The second group starts a row if each row still has its
+ * worth of entries; otherwise the rows are the closest in width.
  *
  * <p>Like {@link WrapLayout}, it reports the height that the width of the container needs, and
  * revalidates once more when a new width changes it.
  */
-final class LegendLayout implements LayoutManager {
+final class LegendLayout implements LayoutManager, Reflow.WidthAware {
 
     /** A row with fewer entries looks like a leftover of the other one. */
     private static final int MIN_ROW_ENTRIES = 2;
@@ -66,11 +65,16 @@ final class LegendLayout implements LayoutManager {
     }
 
     private Dimension size(Container target) {
+        return sizeFor(target, WrapLayout.availableWidth(target), false);
+    }
+
+    @Override
+    public Dimension sizeFor(Container target, int totalWidth, boolean minimum) {
         synchronized (target.getTreeLock()) {
             Insets insets = target.getInsets();
             int width = 0;
             int height = 0;
-            for (List<Component> row : rows(target)) {
+            for (List<Component> row : rows(target, totalWidth)) {
                 width = Math.max(width, width(row));
                 height += (height > 0 ? verticalGap : 0) + height(row);
             }
@@ -100,6 +104,10 @@ final class LegendLayout implements LayoutManager {
     }
 
     private List<List<Component>> rows(Container target) {
+        return rows(target, WrapLayout.availableWidth(target));
+    }
+
+    private List<List<Component>> rows(Container target, int totalWidth) {
         List<Component> entries = new ArrayList<>();
         for (Component component : target.getComponents()) {
             if (component.isVisible()) {
@@ -110,49 +118,52 @@ final class LegendLayout implements LayoutManager {
             return List.of();
         }
         Insets insets = target.getInsets();
-        int available = WrapLayout.availableWidth(target) - insets.left - insets.right;
-        if (width(entries) <= available) {
-            return List.of(entries);
-        }
-        int split = split(entries, available);
-        return split > 0 ? List.of(entries.subList(0, split), entries.subList(split, entries.size()))
-                : fill(entries, available);
+        return rows(entries, totalWidth - insets.left - insets.right);
     }
 
-    /** The first entry of the second of two rows, or 0 if two rows do not fit. */
-    private int split(List<Component> entries, int available) {
-        int best = 0;
-        int bestWidth = Integer.MAX_VALUE;
-        boolean bestIsFull = false;
-        for (int split = 1; split < entries.size(); split++) {
-            int width = Math.max(width(entries.subList(0, split)), width(entries.subList(split, entries.size())));
-            if (width > available) {
-                continue;
+    /**
+     * The rows that fit a width: as few as possible, then with as few entries alone on one, then
+     * with a row that starts with the second group, and then of the most even widths.
+     */
+    private List<List<Component>> rows(List<Component> entries, int available) {
+        // Every way to divide a few entries: a bit for each entry after which a row ends.
+        List<List<Component>> best = null;
+        long bestCost = Long.MAX_VALUE;
+        for (int breaks = 0; breaks < 1 << entries.size() - 1; breaks++) {
+            List<List<Component>> rows = new ArrayList<>();
+            int start = 0;
+            for (int end = 1; end <= entries.size(); end++) {
+                if (end == entries.size() || (breaks & 1 << end - 1) != 0) {
+                    rows.add(entries.subList(start, end));
+                    start = end;
+                }
             }
-            boolean full = Math.min(split, entries.size() - split) >= MIN_ROW_ENTRIES;
-            if (full && secondGroup.test(entries.get(split)) && !secondGroup.test(entries.get(split - 1))) {
-                return split;
-            }
-            if (full && !bestIsFull || full == bestIsFull && width < bestWidth) {
-                best = split;
-                bestWidth = width;
-                bestIsFull = full;
+            long cost = cost(rows, available);
+            if (cost < bestCost) {
+                best = rows;
+                bestCost = cost;
             }
         }
         return best;
     }
 
-    /** Fills one row after another. */
-    private List<List<Component>> fill(List<Component> entries, int available) {
-        List<List<Component>> rows = new ArrayList<>();
-        int start = 0;
-        for (int end = 1; end <= entries.size(); end++) {
-            if (end == entries.size() || width(entries.subList(start, end + 1)) > available) {
-                rows.add(entries.subList(start, end));
-                start = end;
-            }
+    private long cost(List<List<Component>> rows, int available) {
+        int widest = 0;
+        int tooWide = 0;
+        int leftovers = 0;
+        boolean groupsApart = false;
+        Component previous = null;
+        for (List<Component> row : rows) {
+            int width = width(row);
+            widest = Math.max(widest, width);
+            // An entry wider than the row has nowhere else to go.
+            tooWide += width > available && row.size() > 1 ? 1 : 0;
+            leftovers += row.size() < MIN_ROW_ENTRIES ? 1 : 0;
+            groupsApart |= previous != null && secondGroup.test(row.getFirst()) && !secondGroup.test(previous);
+            previous = row.getLast();
         }
-        return rows;
+        return ((tooWide * 100L + rows.size()) * 100 + (rows.size() > 1 ? leftovers : 0)) * 1_000_000
+                + (groupsApart || rows.size() == 1 ? 0 : 500_000) + Math.min(widest, 499_999);
     }
 
     private int width(List<Component> row) {

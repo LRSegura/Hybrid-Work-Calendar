@@ -1,10 +1,6 @@
 package com.github.lrsegura.hybridworkcalendar.ui;
 
-import java.awt.BorderLayout;
 import java.awt.FlowLayout;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.util.EnumMap;
@@ -25,7 +21,6 @@ import javax.swing.JRadioButton;
 import javax.swing.KeyStroke;
 
 import com.formdev.flatlaf.FlatClientProperties;
-import com.formdev.flatlaf.util.UIScale;
 import com.github.lrsegura.hybridworkcalendar.export.EventCategory;
 import com.github.lrsegura.hybridworkcalendar.export.ExportScope;
 import com.github.lrsegura.hybridworkcalendar.export.ICalendarExportRequest;
@@ -74,7 +69,6 @@ final class ICalendarOptionsPanel extends JPanel {
      */
     ICalendarOptionsPanel(ICalendarExportAction.Snapshot snapshot, ICalendarExportAction.Options initial,
             Consumer<ICalendarExportAction.Options> onExport, Runnable onCancel) {
-        super(new BorderLayout());
         this.snapshot = Objects.requireNonNull(snapshot, "Snapshot must not be null.");
         this.messages = snapshot.messages();
         String periodHeading = messages.text("ics.options.period");
@@ -83,10 +77,9 @@ final class ICalendarOptionsPanel extends JPanel {
         Objects.requireNonNull(onExport, "Export handler must not be null.");
         Objects.requireNonNull(onCancel, "Cancel handler must not be null.");
 
-        JPanel form = new JPanel(new GridBagLayout());
-        form.setBorder(CalendarStyle.padding(16, 20, 12, 20));
-        int row = 0;
-        form.add(heading(periodHeading), headingCell(row++, 0));
+        setBorder(CalendarStyle.padding(16, 20, 16, 20));
+        JPanel form = AdaptiveContent.stack(0, null);
+        form.add(heading(periodHeading, 0));
         JPanel periods = group(periodHeading);
         ButtonGroup periodGroup = new ButtonGroup();
         for (ExportScope scope : ExportScope.values()) {
@@ -100,10 +93,10 @@ final class ICalendarOptionsPanel extends JPanel {
             periodButtons.put(scope, button);
             periods.add(button);
         }
-        form.add(periods, groupCell(row++));
+        form.add(periods);
 
         String contentHeading = messages.text("ics.options.content");
-        form.add(heading(contentHeading), headingCell(row++, UIScale.scale(10)));
+        form.add(heading(contentHeading, 10));
         JPanel contents = group(contentHeading);
         for (EventCategory category : EventCategory.values()) {
             boolean simulated = category == EventCategory.VACATION && snapshot.plan().simulation();
@@ -121,15 +114,15 @@ final class ICalendarOptionsPanel extends JPanel {
             categoryButtons.put(category, button);
             contents.add(button);
         }
-        form.add(contents, groupCell(row++));
+        form.add(contents);
         if (!snapshot.plan().isEmpty()) {
-            JLabel precedence = new JLabel(messages.text("ics.options.precedence"));
+            WrappingLabel precedence = new WrappingLabel(messages.text("ics.options.precedence"));
             precedence.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HINT);
             precedence.setBorder(CalendarStyle.padding(4, 16, 0, 0));
-            form.add(precedence, groupCell(row++));
+            form.add(precedence);
         }
 
-        form.add(heading(workdaysHeading), headingCell(row++, UIScale.scale(10)));
+        form.add(heading(workdaysHeading, 10));
         JPanel filters = group(workdaysHeading);
         ButtonGroup filterGroup = new ButtonGroup();
         for (WorkdayFilter filter : WorkdayFilter.values()) {
@@ -141,30 +134,25 @@ final class ICalendarOptionsPanel extends JPanel {
             filterButtons.put(filter, button);
             filters.add(button);
         }
-        form.add(filters, groupCell(row++));
+        form.add(filters);
 
-        JPanel fileName = new JPanel(new FlowLayout(FlowLayout.LEADING, UIScale.scale(6), 0));
+        JPanel fileName = AdaptiveContent.wrappingRow(FlowLayout.LEADING, 6);
         JLabel caption = new JLabel(messages.text("ics.options.fileName"));
         caption.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HINT);
         caption.setLabelFor(fileNameLabel);
         fileName.add(caption);
         fileName.add(fileNameLabel);
         fileNameLabel.getAccessibleContext().setAccessibleName(messages.text("ics.options.fileName.accessibleName"));
-        GridBagConstraints fileNameCell = groupCell(row);
-        fileNameCell.insets = new Insets(UIScale.scale(12), 0, 0, 0);
-        form.add(fileName, fileNameCell);
-        add(form, BorderLayout.CENTER);
+        JPanel fileNameArea = AdaptiveContent.stack(0, null, fileName);
+        fileNameArea.setBorder(CalendarStyle.padding(12, 0, 0, 0));
+        form.add(fileNameArea);
 
         exportButton.setText(messages.text("ics.options.export"));
         exportButton.setMnemonic(messages.mnemonic("ics.options.export.mnemonic"));
         cancelButton.setText(messages.text("ics.options.cancel"));
         exportButton.addActionListener(event -> onExport.accept(getSelectedOptions()));
         cancelButton.addActionListener(event -> onCancel.run());
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, UIScale.scale(8), 0));
-        buttons.setBorder(CalendarStyle.padding(0, 20, 16, 14));
-        buttons.add(exportButton);
-        buttons.add(cancelButton);
-        add(buttons, BorderLayout.SOUTH);
+        AdaptiveContent.fill(this, form, AdaptiveContent.buttons(exportButton, cancelButton));
 
         getInputMap(WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), CANCEL_ACTION);
         getActionMap().put(CANCEL_ACTION, new AbstractAction() {
@@ -287,8 +275,10 @@ final class ICalendarOptionsPanel extends JPanel {
         return null;
     }
 
-    private static JLabel heading(String text) {
+    /** @param space above it, before scaling */
+    private static JLabel heading(String text, int space) {
         JLabel label = new JLabel(text);
+        label.setBorder(CalendarStyle.padding(space, 0, 2, 0));
         label.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HEADING);
         return label;
     }
@@ -307,21 +297,5 @@ final class ICalendarOptionsPanel extends JPanel {
         button.setMnemonic(mnemonic);
         button.getAccessibleContext().setAccessibleDescription(group);
         return button;
-    }
-
-    private static GridBagConstraints headingCell(int row, int top) {
-        GridBagConstraints cell = groupCell(row);
-        cell.insets = new Insets(top, 0, UIScale.scale(2), 0);
-        return cell;
-    }
-
-    private static GridBagConstraints groupCell(int row) {
-        GridBagConstraints cell = new GridBagConstraints();
-        cell.gridx = 0;
-        cell.gridy = row;
-        cell.anchor = GridBagConstraints.LINE_START;
-        cell.fill = GridBagConstraints.HORIZONTAL;
-        cell.weightx = 1;
-        return cell;
     }
 }
