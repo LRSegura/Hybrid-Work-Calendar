@@ -29,6 +29,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 
@@ -47,11 +48,11 @@ class ICalendarExportRequestTest {
             WorkSchedule.singleDayEveryFourWeeks(SUNDAY_NOVEMBER_29_2026, DayOfWeek.WEDNESDAY);
 
     private static ICalendarExportRequest month(int year, int month, WorkSchedule schedule, WorkdayFilter filter) {
-        return ICalendarExportRequest.of(CalendarExportRequest.forMonth(YearMonth.of(year, month), schedule), filter);
+        return ICalendarExportRequest.of(CalendarExportRequest.forMonth(YearMonth.of(year, month), schedule, Horizons.EVERYTHING), filter);
     }
 
     private static ICalendarExportRequest year(int year, WorkSchedule schedule, WorkdayFilter filter) {
-        return ICalendarExportRequest.of(CalendarExportRequest.forYear(Year.of(year), schedule), filter);
+        return ICalendarExportRequest.of(CalendarExportRequest.forYear(Year.of(year), schedule, Horizons.EVERYTHING), filter);
     }
 
     private static List<LocalDate> dates(ICalendarExportRequest request) {
@@ -89,12 +90,12 @@ class ICalendarExportRequestTest {
         WorkMode modeOf(LocalDate date);
     }
 
-    /** Every Monday to Friday from first to end, exclusive, whose expected mode the filter includes. */
-    private static List<ICalendarExportRequest.Workday> expected(LocalDate first, LocalDate end, ModeRule rule,
-            WorkdayFilter filter) {
+    /** Every Monday to Friday from first, or the reference if later (RF-25), to end, exclusive, whose expected mode the filter includes. */
+    private static List<ICalendarExportRequest.Workday> expected(LocalDate first, LocalDate end, LocalDate reference,
+            ModeRule rule, WorkdayFilter filter) {
         List<ICalendarExportRequest.Workday> workdays = new ArrayList<>();
         for (LocalDate date = first; date.isBefore(end); date = date.plusDays(1)) {
-            if (date.getDayOfWeek().getValue() >= DayOfWeek.SATURDAY.getValue()) {
+            if (date.getDayOfWeek().getValue() >= DayOfWeek.SATURDAY.getValue() || date.isBefore(reference)) {
                 continue;
             }
             WorkMode mode = rule.modeOf(date);
@@ -134,11 +135,11 @@ class ICalendarExportRequestTest {
     void weeklyCycles(Weekly pattern, WorkdayFilter filter, int year) {
         WorkSchedule schedule = pattern.schedule();
         ICalendarExportRequest whole = year(year, schedule, filter);
-        assertEquals(expected(LocalDate.of(year, 1, 1), LocalDate.of(year + 1, 1, 1), pattern::modeOf, filter),
+        assertEquals(expected(LocalDate.of(year, 1, 1), LocalDate.of(year + 1, 1, 1), pattern.reference(), pattern::modeOf, filter),
                 whole.getWorkdays());
         for (Month month : Month.values()) {
             YearMonth yearMonth = YearMonth.of(year, month);
-            assertEquals(expected(yearMonth.atDay(1), yearMonth.plusMonths(1).atDay(1), pattern::modeOf, filter),
+            assertEquals(expected(yearMonth.atDay(1), yearMonth.plusMonths(1).atDay(1), pattern.reference(), pattern::modeOf, filter),
                     month(year, month.getValue(), schedule, filter).getWorkdays(), yearMonth::toString);
         }
     }
@@ -162,11 +163,11 @@ class ICalendarExportRequestTest {
     void singleDaySchedules(DayOfWeek day, WorkdayFilter filter, int year) {
         WorkSchedule schedule = WorkSchedule.singleDayEveryFourWeeks(SUNDAY_NOVEMBER_29_2026, day);
         ModeRule rule = date -> singleDayModeOf(SUNDAY_NOVEMBER_29_2026, day, date);
-        assertEquals(expected(LocalDate.of(year, 1, 1), LocalDate.of(year + 1, 1, 1), rule, filter),
+        assertEquals(expected(LocalDate.of(year, 1, 1), LocalDate.of(year + 1, 1, 1), SUNDAY_NOVEMBER_29_2026, rule, filter),
                 year(year, schedule, filter).getWorkdays());
         for (Month month : Month.values()) {
             YearMonth yearMonth = YearMonth.of(year, month);
-            assertEquals(expected(yearMonth.atDay(1), yearMonth.plusMonths(1).atDay(1), rule, filter),
+            assertEquals(expected(yearMonth.atDay(1), yearMonth.plusMonths(1).atDay(1), SUNDAY_NOVEMBER_29_2026, rule, filter),
                     month(year, month.getValue(), schedule, filter).getWorkdays(), yearMonth::toString);
         }
     }
@@ -195,7 +196,8 @@ class ICalendarExportRequestTest {
             merged.sort(null);
             assertAll(
                     () -> assertEquals(both, merged),
-                    () -> assertEquals(261, both.size(), "the weekdays of 2027"),
+                    () -> assertEquals(schedule == WEEKLY_3X1 ? 260 : 261, both.size(),
+                            "the weekdays of 2027, without the one before the reference"),
                     () -> assertTrue(new HashSet<>(onSite).stream().noneMatch(remote::contains)));
         }
     }
@@ -203,13 +205,13 @@ class ICalendarExportRequestTest {
     // ---- ICS-02: worked examples ------------------------------------------------------------
 
     @Test
-    @DisplayName("3×1 from the week of January 3, 2027: January holds 5 on-site, 16 remote and 21 workdays in all")
+    @DisplayName("3×1 from the week of January 3, 2027: January holds 5 on-site and 15 remote workdays, none before the reference")
     void weeklyExample() {
         assertAll(
                 () -> assertEquals(datesOf(2027, 1, 4, 5, 6, 7, 8), dates(month(2027, 1, WEEKLY_3X1, WorkdayFilter.ON_SITE_ONLY))),
-                () -> assertEquals(datesOf(2027, 1, 1, 11, 12, 13, 14, 15, 18, 19, 20, 21, 22, 25, 26, 27, 28, 29),
+                () -> assertEquals(datesOf(2027, 1, 11, 12, 13, 14, 15, 18, 19, 20, 21, 22, 25, 26, 27, 28, 29),
                         dates(month(2027, 1, WEEKLY_3X1, WorkdayFilter.REMOTE_ONLY))),
-                () -> assertEquals(21, month(2027, 1, WEEKLY_3X1, WorkdayFilter.ON_SITE_AND_REMOTE).getWorkdays().size()),
+                () -> assertEquals(20, month(2027, 1, WEEKLY_3X1, WorkdayFilter.ON_SITE_AND_REMOTE).getWorkdays().size()),
                 // The next on-site week starts on Sunday, January 31: its days are in February.
                 () -> assertEquals(datesOf(2027, 2, 1, 2, 3, 4, 5),
                         dates(month(2027, 2, WEEKLY_3X1, WorkdayFilter.ON_SITE_ONLY))));
@@ -264,11 +266,12 @@ class ICalendarExportRequestTest {
     @Test
     @DisplayName("Leap years: February 29, 2024 is a workday; 2024 has 262 weekdays and February 21")
     void leapYear() {
-        List<LocalDate> february = dates(month(2024, 2, WEEKLY_3X1, WorkdayFilter.ON_SITE_AND_REMOTE));
+        WorkSchedule schedule = new WorkSchedule(LocalDate.of(2023, 12, 31), 3, 1);
+        List<LocalDate> february = dates(month(2024, 2, schedule, WorkdayFilter.ON_SITE_AND_REMOTE));
         assertAll(
                 () -> assertTrue(february.contains(LocalDate.of(2024, 2, 29))),
                 () -> assertEquals(21, february.size()),
-                () -> assertEquals(262, year(2024, WEEKLY_3X1, WorkdayFilter.ON_SITE_AND_REMOTE).getWorkdays().size()),
+                () -> assertEquals(262, year(2024, schedule, WorkdayFilter.ON_SITE_AND_REMOTE).getWorkdays().size()),
                 () -> assertEquals(LocalDate.of(2024, 2, 29), february.getLast()));
     }
 
@@ -287,11 +290,11 @@ class ICalendarExportRequestTest {
     }
 
     @Test
-    @DisplayName("Dates long before and after the reference are classified too")
+    @DisplayName("Dates long after the reference have a work mode; those before it have none, however long before")
     void farFromReference() {
         Weekly pattern = new Weekly(SUNDAY_JANUARY_3_2027, 3, 1);
         for (int year : new int[] {1901, 1999, 2100, 2399}) {
-            assertEquals(expected(LocalDate.of(year, 1, 1), LocalDate.of(year + 1, 1, 1), pattern::modeOf,
+            assertEquals(expected(LocalDate.of(year, 1, 1), LocalDate.of(year + 1, 1, 1), SUNDAY_JANUARY_3_2027, pattern::modeOf,
                     WorkdayFilter.ON_SITE_ONLY), year(year, WEEKLY_3X1, WorkdayFilter.ON_SITE_ONLY).getWorkdays());
         }
     }
@@ -312,14 +315,17 @@ class ICalendarExportRequestTest {
     @DisplayName("Supported years: an iCalendar date has four digits")
     class Years {
 
+        /** From the Sunday before Monday, January 1, 0001. */
+        private static final WorkSchedule FIRST = new WorkSchedule(LocalDate.of(0, 12, 31), 3, 1);
+
         @Test
         @DisplayName("January 0001 to November 9999, and the years 0001 to 9998, can be exported")
         void supported() {
             assertAll(
-                    () -> assertEquals(LocalDate.of(1, 1, 1), dates(month(1, 1, WEEKLY_3X1, WorkdayFilter.ON_SITE_AND_REMOTE)).getFirst()),
+                    () -> assertEquals(LocalDate.of(1, 1, 1), dates(month(1, 1, FIRST, WorkdayFilter.ON_SITE_AND_REMOTE)).getFirst()),
                     () -> assertEquals(LocalDate.of(9999, 11, 30),
                             dates(month(9999, 11, WEEKLY_3X1, WorkdayFilter.ON_SITE_AND_REMOTE)).getLast()),
-                    () -> assertEquals(LocalDate.of(1, 1, 1), dates(year(1, WEEKLY_3X1, WorkdayFilter.ON_SITE_AND_REMOTE)).getFirst()),
+                    () -> assertEquals(LocalDate.of(1, 1, 1), dates(year(1, FIRST, WorkdayFilter.ON_SITE_AND_REMOTE)).getFirst()),
                     () -> assertEquals(LocalDate.of(9998, 12, 31),
                             dates(year(9998, WEEKLY_3X1, WorkdayFilter.ON_SITE_AND_REMOTE)).getLast()));
         }
@@ -328,12 +334,12 @@ class ICalendarExportRequestTest {
         @DisplayName("December 9999, the year 9999, year 0, negative and huge years are refused with a message")
         void refused() {
             List<CalendarExportRequest> outside = List.of(
-                    CalendarExportRequest.forMonth(YearMonth.of(9999, 12), WEEKLY_3X1),
-                    CalendarExportRequest.forYear(Year.of(9999), WEEKLY_3X1),
-                    CalendarExportRequest.forMonth(YearMonth.of(0, 12), WEEKLY_3X1),
-                    CalendarExportRequest.forYear(Year.of(-1), WEEKLY_3X1),
-                    CalendarExportRequest.forYear(Year.of(Year.MAX_VALUE), WEEKLY_3X1),
-                    CalendarExportRequest.forMonth(YearMonth.of(Year.MIN_VALUE, 1), WEEKLY_3X1));
+                    CalendarExportRequest.forMonth(YearMonth.of(9999, 12), WEEKLY_3X1, Horizons.EVERYTHING),
+                    CalendarExportRequest.forYear(Year.of(9999), WEEKLY_3X1, Horizons.EVERYTHING),
+                    CalendarExportRequest.forMonth(YearMonth.of(0, 12), WEEKLY_3X1, Horizons.EVERYTHING),
+                    CalendarExportRequest.forYear(Year.of(-1), WEEKLY_3X1, Horizons.EVERYTHING),
+                    CalendarExportRequest.forYear(Year.of(Year.MAX_VALUE), WEEKLY_3X1, Horizons.EVERYTHING),
+                    CalendarExportRequest.forMonth(YearMonth.of(Year.MIN_VALUE, 1), WEEKLY_3X1, Horizons.EVERYTHING));
             for (CalendarExportRequest period : outside) {
                 assertFalse(ICalendarExportRequest.isSupported(period), period::toString);
                 IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
@@ -359,7 +365,7 @@ class ICalendarExportRequestTest {
                     () -> assertEquals("work-calendar-0001-03.ics", month(1, 3, WEEKLY_3X1, WorkdayFilter.ON_SITE_ONLY).getDefaultFileName()),
                     () -> assertEquals("January 2027", month(2027, 1, WEEKLY_3X1, WorkdayFilter.ON_SITE_ONLY).getPeriodTitle()),
                     () -> assertEquals("work-calendar-2027-01.pdf",
-                            CalendarExportRequest.forMonth(YearMonth.of(2027, 1), WEEKLY_3X1).getDefaultFileName(),
+                            CalendarExportRequest.forMonth(YearMonth.of(2027, 1), WEEKLY_3X1, Horizons.EVERYTHING).getDefaultFileName(),
                             "the PDF name differs in the extension only"));
         } finally {
             Locale.setDefault(previous);
@@ -369,7 +375,7 @@ class ICalendarExportRequestTest {
     @Test
     @DisplayName("Equality by period, schedule and filter; nulls are refused")
     void equalityAndNulls() {
-        CalendarExportRequest january = CalendarExportRequest.forMonth(YearMonth.of(2027, 1), WEEKLY_3X1);
+        CalendarExportRequest january = CalendarExportRequest.forMonth(YearMonth.of(2027, 1), WEEKLY_3X1, Horizons.EVERYTHING);
         assertAll(
                 () -> assertEquals(ICalendarExportRequest.of(january, WorkdayFilter.ON_SITE_ONLY),
                         ICalendarExportRequest.of(january, WorkdayFilter.ON_SITE_ONLY)),

@@ -73,7 +73,7 @@ import com.github.lrsegura.hybridworkcalendar.ui.VacationSummaryPanel.Metric;
 @ExtendWith(FlatLafExtension.class)
 class VacationPlannerTest {
 
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-01-13T12:00:00Z"), ZoneOffset.UTC);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-01-01T12:00:00Z"), ZoneOffset.UTC);
     private static final String CYCLE = "schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
             + "referenceWeekStart=2027-01-17\ntheme=LIGHT\nlanguage=ENGLISH\n";
     private static final String HOLIDAY = "holiday.2027-01-21=Sample holiday\n";
@@ -159,7 +159,8 @@ class VacationPlannerTest {
         @Test
         @DisplayName("The second worked example: a holiday within ten days, with the cycle's statistics")
         void workedExample() throws IOException {
-            openPlanner(CYCLE + HOLIDAY);
+            // The same weeks on site, with a cycle that has started before the vacation.
+            openPlanner(CYCLE.replace("2027-01-17", "2026-12-20") + HOLIDAY);
             assertAll(
                     () -> assertEquals("No vacation selected", onEdt(planner.getSummary()::getStateText)),
                     () -> assertEquals("Select a working day", onEdt(planner::getStartText)),
@@ -523,11 +524,11 @@ class VacationPlannerTest {
         void exports() throws IOException {
             openPlanner(CYCLE);
             choose(january(4));
-            assertTrue(onEdt(() -> panel.exportSnapshot().orElseThrow().plan().hasVacation()));
+            assertTrue(onEdt(() -> panel.exportSnapshot().orElseThrow().plan().overlay().vacation().isPresent()));
             type("2abc");
             leave();
             assertAll(
-                    () -> assertFalse(onEdt(() -> panel.exportSnapshot().orElseThrow().plan().hasVacation())),
+                    () -> assertFalse(onEdt(() -> panel.exportSnapshot().orElseThrow().plan().overlay().vacation().isPresent())),
                     () -> assertTrue(onEdt(() -> panel.exportRequest().isPresent()), "the work schedule"));
         }
 
@@ -769,7 +770,7 @@ class VacationPlannerTest {
         @DisplayName("Reset and Generate keep the holidays, the plan and the simulation, and only change the statistics")
         void independentOfCycle() throws IOException {
             openPlanner(CYCLE + HOLIDAY + PLAN);
-            choose(january(12));
+            choose(january(19));
             LocalDate end = onEdt(() -> ((VacationResult) planner.getState().getDraftOutcome().orElseThrow()).end());
             show(PlanningMode.WORK_SCHEDULE);
             click(panel.getResetButton());
@@ -782,7 +783,7 @@ class VacationPlannerTest {
             show(PlanningMode.VACATION_PLANNER);
             assertAll(
                     () -> assertEquals("Unavailable", value(Metric.ON_SITE)),
-                    () -> assertEquals(january(12), onEdt(() -> planner.getState().getDraftStart())));
+                    () -> assertEquals(january(19), onEdt(() -> planner.getState().getDraftStart())));
             show(PlanningMode.WORK_SCHEDULE);
             onEdt(() -> {
                 panel.getCalendarPanel().moveFocus(3);
@@ -792,7 +793,8 @@ class VacationPlannerTest {
             finishFileOperations();
             show(PlanningMode.VACATION_PLANNER);
             assertAll(
-                    () -> assertEquals("4", value(Metric.ON_SITE)),
+                    // January 19, 20 and 22.
+                    () -> assertEquals("3", value(Metric.ON_SITE)),
                     () -> assertEquals(end, onEdt(() -> ((VacationResult) planner.getState().getDraftOutcome().orElseThrow()).end())));
         }
     }
@@ -808,7 +810,7 @@ class VacationPlannerTest {
             dialogs.applied = HolidayCalendar.of(List.of(new Holiday(january(21), "Sample holiday")));
             click(planner.getHolidaysButton());
             assertAll(
-                    () -> assertEquals(january(13), dialogs.proposed, "today, in the month shown"),
+                    () -> assertEquals(january(1), dialogs.proposed, "today, in the month shown"),
                     () -> assertEquals("Fri, Jan 22, 2027", value(Metric.END), "not before it is saved"));
             finishFileOperations();
             DayCell cell = onEdt(() -> panel.getCalendarPanel().getCells().stream()
@@ -1015,7 +1017,10 @@ class VacationPlannerTest {
         void keyboard() throws IOException {
             openPlanner(CYCLE);
             JComponent grid = onEdt(panel.getCalendarPanel()::getGrid);
-            assertEquals(january(13), onEdt(panel.getCalendarPanel()::getFocusedDate), "today");
+            assertEquals(january(1), onEdt(panel.getCalendarPanel()::getFocusedDate), "today");
+            for (int day = 0; day < 12; day++) {
+                key(grid, KeyEvent.VK_RIGHT);
+            }
             key(grid, KeyEvent.VK_RIGHT);
             key(grid, KeyEvent.VK_DOWN);
             key(grid, KeyEvent.VK_ENTER);

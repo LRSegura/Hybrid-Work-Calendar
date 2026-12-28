@@ -32,10 +32,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import com.formdev.flatlaf.util.UIScale;
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.export.EventCategory;
 import com.github.lrsegura.hybridworkcalendar.export.ExportScope;
 import com.github.lrsegura.hybridworkcalendar.export.WorkdayFilter;
+import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
 
 /**
  * The content of the Export to iCalendar dialog, without a dialog: the period labels named after
@@ -47,10 +49,10 @@ class ICalendarOptionsPanelTest {
 
     private static final WorkSchedule WEEKLY_3X1 = new WorkSchedule(LocalDate.of(2027, 1, 3), 3, 1);
     private static final ICalendarExportAction.Snapshot JANUARY =
-            new ICalendarExportAction.Snapshot(WEEKLY_3X1, YearMonth.of(2027, 1), CalendarView.MONTHLY);
+            new ICalendarExportAction.Snapshot(WEEKLY_3X1, YearMonth.of(2027, 1), CalendarView.MONTHLY, ApplicationLanguage.ENGLISH, Horizons.EVERYTHING);
     /** Annual 2028, reached from June 2027 by moving one year: the month offered is June 2028. */
     private static final ICalendarExportAction.Snapshot ANNUAL_2028 =
-            new ICalendarExportAction.Snapshot(WEEKLY_3X1, YearMonth.of(2028, 6), CalendarView.ANNUAL);
+            new ICalendarExportAction.Snapshot(WEEKLY_3X1, YearMonth.of(2028, 6), CalendarView.ANNUAL, ApplicationLanguage.ENGLISH, Horizons.EVERYTHING);
 
     private final List<ICalendarExportAction.Options> exported = new ArrayList<>();
     private final List<String> cancelled = new ArrayList<>();

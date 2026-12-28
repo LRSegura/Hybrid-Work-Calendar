@@ -21,8 +21,8 @@ import java.util.Optional;
  * @param weekdayHolidays registered holidays from Monday to Friday between the start and the end
  * @param weekdayCompanyDays company days off from Monday to Friday between the start and the end
  *                        that are not holidays too, so that no date is in both counts
- * @param workModeDays    the spent days by work mode, or empty when no hybrid schedule is active:
- *                        unknown or not applicable, which is not the same as none
+ * @param workModeDays    the spent days by work mode, or empty unless a hybrid schedule assigns one to
+ *                        every spent day: unknown or not applicable, which is not the same as none
  */
 public record VacationResult(VacationRequest request, LocalDate end, LocalDate returnToWork, LocalDate restStart,
         LocalDate restEnd, List<LocalDate> chargedDates, int weekdayHolidays, int weekdayCompanyDays,
@@ -70,6 +70,16 @@ public record VacationResult(VacationRequest request, LocalDate end, LocalDate r
     /** Tells whether a date is one of the consecutive days off, spent or not. */
     public boolean isDayOff(LocalDate date) {
         return !date.isBefore(restStart) && !date.isAfter(restEnd);
+    }
+
+    /** Whether the user is back at work, or was, on a date: nothing of the vacation is left to plan. */
+    public boolean isCompleted(PlanningHorizon horizon) {
+        return !returnToWork.isAfter(horizon.asOf());
+    }
+
+    /** Whether the vacation has started and is not completed. */
+    public boolean isInProgress(PlanningHorizon horizon) {
+        return !start().isAfter(horizon.asOf()) && !isCompleted(horizon);
     }
 
     private static int daysBetween(LocalDate first, LocalDate last) {

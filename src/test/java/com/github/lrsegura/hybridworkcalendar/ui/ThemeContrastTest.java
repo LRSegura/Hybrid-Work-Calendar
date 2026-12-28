@@ -52,6 +52,22 @@ class ThemeContrastTest {
 
     @ParameterizedTest(name = "{0}")
     @EnumSource(ApplicationTheme.class)
+    @DisplayName("Past dates (RF-25) can be read, and are neither a weekend nor a day that can be chosen")
+    void pastDates(ApplicationTheme theme) {
+        onEdt(() -> Appearance.install(theme));
+        List<String> failures = new ArrayList<>();
+        check(failures, CalendarStyle.PAST_DAY_TEXT, color(CalendarStyle.PAST_DAY_BACKGROUND), "past day", TEXT);
+        check(failures, CalendarStyle.TODAY_OUTLINE, color(CalendarStyle.PAST_DAY_BACKGROUND), "past day", INDICATOR);
+        for (String other : List.of(CalendarStyle.WORKING_DAY_BACKGROUND, CalendarStyle.NON_WORKING_DAY_BACKGROUND)) {
+            if (color(other).equals(color(CalendarStyle.PAST_DAY_BACKGROUND))) {
+                failures.add("A past day looks like " + shortName(other));
+            }
+        }
+        assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(ApplicationTheme.class)
     @DisplayName("Calendar texts and outlines keep their contrast on every cell background and overlay")
     void calendarContrast(ApplicationTheme theme) {
         onEdt(() -> Appearance.install(theme));

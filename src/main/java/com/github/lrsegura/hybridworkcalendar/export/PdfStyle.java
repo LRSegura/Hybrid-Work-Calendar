@@ -22,6 +22,8 @@ final class PdfStyle {
     static final Rgb REMOTE = new Rgb(0xDDF2E4);
     static final Rgb ON_SITE = new Rgb(0xFFE7C2);
     static final Rgb NON_WORKING = new Rgb(0xEDF0F3);
+    /** Monday to Friday before the current date: lighter than a non-working day, with a gray number. */
+    static final Rgb PAST = new Rgb(0xF7F8FA);
     /** The marks of vacation days and days off, holidays (RF-17) and company days off (RF-22), as in the Light theme. */
     static final Rgb VACATION = new Rgb(0x7C3AED);
     static final Rgb HOLIDAY = new Rgb(0x0F766E);

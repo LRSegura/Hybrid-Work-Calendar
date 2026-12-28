@@ -34,9 +34,18 @@ with its files; see "Releasing a new version" in the README.
   and **Show in folder**, which selects the file in your file manager, also on Linux desktops such as
   GNOME. Nothing is opened unless you ask for it. Where the system cannot select a file, its folder is
   opened.
+- The calendar shows when a saved vacation is in progress or completed.
 
 ### Changed
 
+- The application plans from today on. Past dates are dimmed and cannot be chosen as the first week of a cycle or
+  the start of a vacation, the calendar begins at the current month or year, and the search for the best
+  dates begins today.
+- A cycle has work modes only from the week you choose on: earlier days are neutral, instead of repeating the cycle
+  backward. Cycles saved with a past week keep working as they were, with the same phase.
+- On-site and remote days of a vacation are **Unavailable** when the cycle does not cover all of it.
+- Exports hold nothing before today: PDF prints past dates and dates before the cycle without a work mode, and
+  iCalendar has no events for them. An export is available only if the period has something left.
 - The window adapts to its size, so nothing is cut in Spanish, with large scaling, or on a small screen: the
   settings, the toolbar and the legend move to more rows, the vacation summary goes below the calendar, dates
   use one line, and when even that does not fit, the content scrolls. It opens at 1100×800 and can be made

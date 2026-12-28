@@ -53,8 +53,8 @@ final class ICalendarOptionsPanel extends JPanel {
     private final Map<ExportScope, JRadioButton> periodButtons = new EnumMap<>(ExportScope.class);
     private final Map<EventCategory, JCheckBox> categoryButtons = new EnumMap<>(EventCategory.class);
     private final Map<WorkdayFilter, JRadioButton> filterButtons = new EnumMap<>(WorkdayFilter.class);
-    /** Whether to include company days off in the periods that have some. */
-    private boolean companyDaysWanted;
+    /** What to include in the periods that have some of it. */
+    private final Set<EventCategory> wanted = EnumSet.noneOf(EventCategory.class);
     private final JLabel fileNameLabel = new JLabel();
     private final JButton exportButton = new JButton();
     private final JButton cancelButton = new JButton();
@@ -87,7 +87,7 @@ final class ICalendarOptionsPanel extends JPanel {
                     periodHeading);
             button.addItemListener(event -> {
                 showFileName();
-                updateCompanyDays();
+                updateCategories();
             });
             periodGroup.add(button);
             periodButtons.put(scope, button);
@@ -104,18 +104,21 @@ final class ICalendarOptionsPanel extends JPanel {
             JCheckBox button = new JCheckBox(messages.text(simulated ? key + ".simulation" : key));
             button.setMnemonic(messages.mnemonic(key + ".mnemonic"));
             button.getAccessibleContext().setAccessibleDescription(contentHeading);
-            button.setEnabled(snapshot.isAvailable(category));
-            if (!button.isEnabled()) {
-                // A schedule that is not hybrid is active, but it has no cycle.
-                boolean notHybrid = category == EventCategory.WORK_SCHEDULE && snapshot.schedule() != null;
-                button.setToolTipText(messages.text(notHybrid ? "ics.workSchedule.notHybrid" : key + ".unavailable"));
-            }
+            // Only the user's clicks: the box is also cleared while the period has nothing of it.
+            button.addActionListener(event -> {
+                if (button.isSelected()) {
+                    wanted.add(category);
+                } else {
+                    wanted.remove(category);
+                }
+            });
             button.addItemListener(event -> updateEnabled());
             categoryButtons.put(category, button);
             contents.add(button);
         }
         form.add(contents);
-        if (!snapshot.plan().isEmpty()) {
+        if (snapshot.isAvailable(EventCategory.VACATION) || snapshot.isAvailable(EventCategory.HOLIDAYS)
+                || snapshot.isAvailable(EventCategory.COMPANY_DAYS_OFF)) {
             WrappingLabel precedence = new WrappingLabel(messages.text("ics.options.precedence"));
             precedence.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HINT);
             precedence.setBorder(CalendarStyle.padding(4, 16, 0, 0));
@@ -162,34 +165,39 @@ final class ICalendarOptionsPanel extends JPanel {
             }
         });
 
-        companyDaysWanted = initial.categories().contains(EventCategory.COMPANY_DAYS_OFF);
-        JCheckBox companyDays = categoryButtons.get(EventCategory.COMPANY_DAYS_OFF);
-        // Only the user's clicks: the box is also cleared while the period has no company days.
-        companyDays.addActionListener(event -> companyDaysWanted = companyDays.isSelected());
+        wanted.addAll(initial.categories());
         periodButtons.get(initial.scope()).setSelected(true);
         filterButtons.get(initial.filter()).setSelected(true);
-        initial.categories().stream().filter(category -> category != EventCategory.COMPANY_DAYS_OFF)
-                .forEach(category -> categoryButtons.get(category).setSelected(snapshot.isAvailable(category)));
-        updateCompanyDays();
+        updateCategories();
         updateEnabled();
         showFileName();
     }
 
     /**
-     * Company days off can be included only in a period that has some. The choice made for one
-     * period is back when it is selected again.
+     * A category can be included only in a period that has some of it, from the current date on. The
+     * choice made for one period is back when it is selected again.
      */
-    private void updateCompanyDays() {
+    private void updateCategories() {
         ExportScope scope = selected(periodButtons);
-        JCheckBox button = categoryButtons.get(EventCategory.COMPANY_DAYS_OFF);
-        if (scope == null || button == null) {
+        if (scope == null) {
             // Still being built, or between the two periods.
             return;
         }
-        boolean available = snapshot.isAvailable(EventCategory.COMPANY_DAYS_OFF, scope);
-        button.setEnabled(available);
-        button.setSelected(available && companyDaysWanted);
-        button.setToolTipText(available ? null : messages.text("ics.category.COMPANY_DAYS_OFF.unavailable"));
+        categoryButtons.forEach((category, button) -> {
+            boolean available = snapshot.isAvailable(category, scope);
+            button.setEnabled(available);
+            button.setSelected(available && wanted.contains(category));
+            button.setToolTipText(available ? null : messages.text(unavailableKey(category)));
+        });
+    }
+
+    private String unavailableKey(EventCategory category) {
+        String key = "ics.category." + category.name() + ".unavailable";
+        if (category != EventCategory.WORK_SCHEDULE || snapshot.schedule() == null) {
+            return key;
+        }
+        // A schedule that is not hybrid is active but has no cycle; any other has no workday left here.
+        return snapshot.schedule().isHybrid() ? key + ".period" : "ics.workSchedule.notHybrid";
     }
 
     /** The filter is about workdays only, and an export includes something. */

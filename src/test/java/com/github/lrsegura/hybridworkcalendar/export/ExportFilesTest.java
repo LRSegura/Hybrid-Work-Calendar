@@ -41,6 +41,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 
 /** File names of exported documents and their safe writing. */
@@ -251,7 +252,7 @@ class ExportFilesTest {
         void exportedDocumentOpens() throws IOException {
             Path file = Files.createDirectory(folder.resolve("My exports")).resolve("hybrid-work-calendar-2027-01.pdf");
             new PdfCalendarExporter().export(CalendarExportRequest.forMonth(YearMonth.of(2027, 1),
-                    new WorkSchedule(LocalDate.of(2027, 1, 3), 3, 1)), file, false);
+                    new WorkSchedule(LocalDate.of(2027, 1, 3), 3, 1), Horizons.EVERYTHING), file, false);
             try (PDDocument document = Loader.loadPDF(file.toFile())) {
                 assertEquals(1, document.getNumberOfPages());
             }

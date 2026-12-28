@@ -33,12 +33,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.export.CalendarExportRequest;
 import com.github.lrsegura.hybridworkcalendar.export.ExportFiles;
 import com.github.lrsegura.hybridworkcalendar.export.ExportScope;
 import com.github.lrsegura.hybridworkcalendar.export.ICalendarExportRequest;
 import com.github.lrsegura.hybridworkcalendar.export.WorkdayFilter;
+import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
 import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
 import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
@@ -56,7 +58,7 @@ class ICalendarExportActionTest {
 
     private static final WorkSchedule WEEKLY_3X1 = new WorkSchedule(LocalDate.of(2027, 1, 3), 3, 1);
     private static final ICalendarExportAction.Snapshot JANUARY_MONTHLY =
-            new ICalendarExportAction.Snapshot(WEEKLY_3X1, YearMonth.of(2027, 1), CalendarView.MONTHLY);
+            new ICalendarExportAction.Snapshot(WEEKLY_3X1, YearMonth.of(2027, 1), CalendarView.MONTHLY, ApplicationLanguage.ENGLISH, Horizons.EVERYTHING);
     private static final ICalendarExportAction.Options MONTH_ON_SITE =
             new ICalendarExportAction.Options(ExportScope.MONTH, WorkdayFilter.ON_SITE_ONLY);
 
@@ -148,7 +150,7 @@ class ICalendarExportActionTest {
     void defaultOptions() {
         ICalendarExportAction action = createAction();
         ICalendarExportAction.Snapshot annual =
-                new ICalendarExportAction.Snapshot(WEEKLY_3X1, YearMonth.of(2028, 6), CalendarView.ANNUAL);
+                new ICalendarExportAction.Snapshot(WEEKLY_3X1, YearMonth.of(2028, 6), CalendarView.ANNUAL, ApplicationLanguage.ENGLISH, Horizons.EVERYTHING);
         dialogs.chooseOptions(new ICalendarExportAction.Options(ExportScope.YEAR, WorkdayFilter.REMOTE_ONLY));
         dialogs.files().cancel();
         onEdt(action::start);
@@ -198,7 +200,7 @@ class ICalendarExportActionTest {
         // 52 remote weeks after one on-site week: March 2027 has no on-site day.
         WorkSchedule longRemote = new WorkSchedule(LocalDate.of(2027, 1, 3), 52, 1);
         ICalendarExportAction.Snapshot march =
-                new ICalendarExportAction.Snapshot(longRemote, YearMonth.of(2027, 3), CalendarView.MONTHLY);
+                new ICalendarExportAction.Snapshot(longRemote, YearMonth.of(2027, 3), CalendarView.MONTHLY, ApplicationLanguage.ENGLISH, Horizons.EVERYTHING);
         current.set(Optional.of(march));
         ICalendarExportAction action = createAction();
         ICalendarExportAction.Options remote = new ICalendarExportAction.Options(ExportScope.MONTH, WorkdayFilter.REMOTE_ONLY);
@@ -221,7 +223,7 @@ class ICalendarExportActionTest {
     @DisplayName("No matching workday, then Cancel: no file, no save dialog, nothing queued")
     void noMatchesThenCancel() throws IOException {
         WorkSchedule longRemote = new WorkSchedule(LocalDate.of(2027, 1, 3), 52, 1);
-        current.set(Optional.of(new ICalendarExportAction.Snapshot(longRemote, YearMonth.of(2027, 3), CalendarView.MONTHLY)));
+        current.set(Optional.of(new ICalendarExportAction.Snapshot(longRemote, YearMonth.of(2027, 3), CalendarView.MONTHLY, ApplicationLanguage.ENGLISH, Horizons.EVERYTHING)));
         ICalendarExportAction action = createAction();
         dialogs.confirmOptions().cancelOptions();
         onEdt(action::start);
@@ -236,7 +238,7 @@ class ICalendarExportActionTest {
     @Test
     @DisplayName("A period an iCalendar file cannot hold is explained, and another one can be chosen")
     void unsupportedPeriod() {
-        current.set(Optional.of(new ICalendarExportAction.Snapshot(WEEKLY_3X1, YearMonth.of(9999, 12), CalendarView.MONTHLY)));
+        current.set(Optional.of(new ICalendarExportAction.Snapshot(WEEKLY_3X1, YearMonth.of(9999, 12), CalendarView.MONTHLY, ApplicationLanguage.ENGLISH, Horizons.EVERYTHING)));
         ICalendarExportAction action = createAction();
         dialogs.confirmOptions().cancelOptions();
         onEdt(action::start);
@@ -266,7 +268,7 @@ class ICalendarExportActionTest {
         assertAll(
                 () -> assertEquals(List.of(new Export(request(JANUARY_MONTHLY, ExportScope.MONTH, WorkdayFilter.REMOTE_ONLY),
                         file, false, false)), exports),
-                () -> assertEquals(List.of("Exported 16 workdays for January 2027 to " + file + "."),
+                () -> assertEquals(List.of("Exported 15 workdays for January 2027 to " + file + "."),
                         onEdt(() -> List.copyOf(successes))),
                 () -> assertEquals(List.of(), failures),
                 () -> assertTrue(onEdt(action::isEnabled)));
@@ -277,7 +279,7 @@ class ICalendarExportActionTest {
     void singularAndYear() {
         WorkSchedule wednesdays = WorkSchedule.singleDayEveryFourWeeks(LocalDate.of(2026, 11, 29), java.time.DayOfWeek.WEDNESDAY);
         ICalendarExportAction.Snapshot snapshot =
-                new ICalendarExportAction.Snapshot(wednesdays, YearMonth.of(2027, 1), CalendarView.MONTHLY);
+                new ICalendarExportAction.Snapshot(wednesdays, YearMonth.of(2027, 1), CalendarView.MONTHLY, ApplicationLanguage.ENGLISH, Horizons.EVERYTHING);
         current.set(Optional.of(snapshot));
         ICalendarExportAction action = createAction();
         dialogs.confirmOptions();
@@ -291,7 +293,7 @@ class ICalendarExportActionTest {
         assertAll(
                 () -> assertEquals("Exported 1 workday for January 2027 to " + folder.resolve("january.ics") + ".",
                         onEdt(() -> successes.getFirst())),
-                () -> assertEquals(CalendarExportRequest.forYear(java.time.Year.of(2027), wednesdays),
+                () -> assertEquals(CalendarExportRequest.forYear(java.time.Year.of(2027), wednesdays, Horizons.EVERYTHING),
                         exports.get(1).request().getPeriod()),
                 () -> assertEquals(Path.of("work-calendar-2027.ics"), dialogs.files().suggestions().get(1)),
                 () -> assertEquals("Exported 13 workdays for 2027 to " + folder.resolve("year.ics") + ".",
@@ -330,7 +332,7 @@ class ICalendarExportActionTest {
     void capturedBeforeDialog() {
         ICalendarExportAction action = createAction();
         ICalendarExportAction.Snapshot later = new ICalendarExportAction.Snapshot(new WorkSchedule(LocalDate.of(2027, 1, 3), 2, 2),
-                YearMonth.of(2030, 5), CalendarView.ANNUAL);
+                YearMonth.of(2030, 5), CalendarView.ANNUAL, ApplicationLanguage.ENGLISH, Horizons.EVERYTHING);
         dialogs.confirmOptions().whileChoosingOptions(() -> current.set(Optional.of(later)));
         dialogs.files().choose(folder.resolve("january.ics"));
         onEdt(action::start);
@@ -367,7 +369,7 @@ class ICalendarExportActionTest {
     void sharedWithPdf() {
         ICalendarExportAction iCalendar = createAction();
         ScriptedExportDialogs pdfDialogs = new ScriptedExportDialogs();
-        CalendarExportRequest january = CalendarExportRequest.forMonth(YearMonth.of(2027, 1), WEEKLY_3X1);
+        CalendarExportRequest january = CalendarExportRequest.forMonth(YearMonth.of(2027, 1), WEEKLY_3X1, Horizons.EVERYTHING);
         List<CalendarExportRequest> pdfExports = new ArrayList<>();
         PdfExportAction pdf = onEdt(() -> new PdfExportAction(() -> Optional.of(january), pdfDialogs, (request, file, replace) -> {
             pdfExports.add(request);

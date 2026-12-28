@@ -37,12 +37,12 @@ class VacationCalculatorTest {
 
     private static VacationResult result(String start, int days, HolidayCalendar holidays, WorkSchedule schedule) {
         return assertInstanceOf(VacationResult.class,
-                VacationCalculator.calculate(new VacationRequest(LocalDate.parse(start), days), holidays, schedule));
+                VacationCalculator.calculate(new VacationRequest(LocalDate.parse(start), days), holidays, schedule, Horizons.EVERYTHING));
     }
 
     private static Problem problem(LocalDate start, int days, HolidayCalendar holidays) {
         return assertInstanceOf(VacationOutcome.Invalid.class,
-                VacationCalculator.calculate(new VacationRequest(start, days), holidays, null)).problem();
+                VacationCalculator.calculate(new VacationRequest(start, days), holidays, null, Horizons.EVERYTHING)).problem();
     }
 
     @ParameterizedTest(name = "{0}, {1} days, holiday {2}")
@@ -115,7 +115,7 @@ class VacationCalculatorTest {
     void adjacentHolidays() {
         // Holidays on Thursday 7 and Friday 8 before, and Monday 18 and Tuesday 19 after.
         VacationResult result = result("2027-01-11", 5,
-                holidays("2027-01-07", "2027-01-08", "2027-01-18", "2027-01-19"), WEEKLY_3X1);
+                holidays("2027-01-07", "2027-01-08", "2027-01-18", "2027-01-19"), new WorkSchedule(LocalDate.of(2026, 12, 20), 3, 1));
         assertAll(
                 () -> assertEquals(LocalDate.of(2027, 1, 15), result.end()),
                 () -> assertEquals(LocalDate.of(2027, 1, 20), result.returnToWork()),
@@ -147,16 +147,16 @@ class VacationCalculatorTest {
     @Test
     @DisplayName("VP-04 the plan's 3x1 example: 4 on-site days avoided, 6 remote, 1 holiday, 10 used")
     void weeklyStatistics() {
-        VacationResult result = result("2027-01-11", 10, holidays("2027-01-21"), WEEKLY_3X1);
+        VacationResult result = result("2027-01-11", 10, holidays("2027-01-21"), new WorkSchedule(LocalDate.of(2026, 12, 20), 3, 1));
         assertAll(
                 () -> assertEquals(Optional.of(new WorkModeDays(4, 6)), result.workModeDays()),
                 () -> assertEquals(1, result.weekdayHolidays()));
     }
 
     @ParameterizedTest(name = "{0} weeks from the reference")
-    @ValueSource(ints = {-520, -4, 0, 4, 520})
-    @DisplayName("VP-04 four weeks of a 3x1 cycle avoid five on-site days, before and after the reference")
-    void bothSidesOfReference(int weeks) {
+    @ValueSource(ints = {0, 4, 520})
+    @DisplayName("VP-04 four weeks of a 3x1 cycle avoid five on-site days, however far from the reference")
+    void farFromReference(int weeks) {
         LocalDate monday = LocalDate.of(2027, 1, 18).plusWeeks(weeks);
         assertAll(
                 () -> assertEquals(Optional.of(new WorkModeDays(5, 15)),
@@ -176,7 +176,7 @@ class VacationCalculatorTest {
     @EnumSource(value = DayOfWeek.class, names = {"SATURDAY", "SUNDAY"}, mode = EnumSource.Mode.EXCLUDE)
     @DisplayName("VP-04 a single-day schedule avoids one on-site day in four weeks, none if it is a holiday")
     void singleDayStatistics(DayOfWeek day) {
-        WorkSchedule schedule = WorkSchedule.singleDayEveryFourWeeks(LocalDate.of(2027, 1, 17), day);
+        WorkSchedule schedule = WorkSchedule.singleDayEveryFourWeeks(LocalDate.of(2026, 12, 20), day);
         LocalDate onSite = LocalDate.of(2027, 1, 17).plusDays(day.getValue());
         VacationResult withHoliday = result("2027-01-11", 10, holidays(onSite.toString()), schedule);
         assertAll(
@@ -240,7 +240,7 @@ class VacationCalculatorTest {
     @Test
     @DisplayName("RF-18 without a hybrid cycle the dates are the same, and there are no measures by work mode")
     void notHybrid() {
-        VacationResult weekly = result("2027-01-11", 10, holidays("2027-01-21"), WEEKLY_3X1);
+        VacationResult weekly = result("2027-01-11", 10, holidays("2027-01-21"), new WorkSchedule(LocalDate.of(2026, 12, 20), 3, 1));
         for (WorkSchedule schedule : new WorkSchedule[] {WorkSchedule.fullyOnSite(), WorkSchedule.fullyRemote()}) {
             VacationResult result = result("2027-01-11", 10, holidays("2027-01-21"), schedule);
             assertAll(

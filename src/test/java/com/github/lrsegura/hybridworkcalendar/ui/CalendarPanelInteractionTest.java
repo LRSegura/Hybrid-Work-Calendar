@@ -38,7 +38,7 @@ import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 @ExtendWith(FlatLafExtension.class)
 class CalendarPanelInteractionTest {
 
-    private static final LocalDate TODAY = LocalDate.of(2026, 12, 11);
+    private static final LocalDate TODAY = LocalDate.of(2026, 11, 29);
     private static final CalendarMonth DECEMBER_2026 = new CalendarMonth(YearMonth.of(2026, 12));
 
     /** Row 2 of December 2026: Sunday, December 13 to Saturday, December 19. */

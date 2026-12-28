@@ -17,7 +17,10 @@ import com.github.lrsegura.hybridworkcalendar.domain.VacationResult.WorkModeDays
  * The range is about the start only: a vacation may end after it.
  *
  * <p>The results are ordered by the objective, then by the other measures, all from more to fewer,
- * and the earliest start decides what is left, so the same search always gives the same order.
+ * and the earliest start decides what is left, so the same search always gives the same order. A
+ * past date is never a start (RF-25). The on-site days are unknown for a vacation with a day the
+ * cycle does not cover: it is no candidate when they are the objective, and goes after those whose
+ * on-site days are known, none included, where they only break a tie.
  *
  * @param first     the first possible start
  * @param last      the last possible start, at most {@link #MAX_RANGE_DAYS} days from the first
@@ -31,7 +34,9 @@ public record VacationSearch(LocalDate first, LocalDate last, int days, Vacation
 
     /** Why two dates are not a range to search. */
     public enum RangeProblem {
-        UNSUPPORTED_DATE, REVERSED, TOO_LONG
+        UNSUPPORTED_DATE, REVERSED, TOO_LONG,
+        /** The range starts before the current date; see {@link #rangeProblem(LocalDate, LocalDate, PlanningHorizon)}. */
+        STARTS_IN_PAST
     }
 
     public VacationSearch {
@@ -56,16 +61,23 @@ public record VacationSearch(LocalDate first, LocalDate last, int days, Vacation
                 : Optional.empty();
     }
 
+    /** Returns what is wrong with a range the user asks for, which cannot start on a past date either. */
+    public static Optional<RangeProblem> rangeProblem(LocalDate first, LocalDate last, PlanningHorizon horizon) {
+        return rangeProblem(first, last)
+                .or(() -> horizon.includes(first) ? Optional.empty() : Optional.of(RangeProblem.STARTS_IN_PAST));
+    }
+
     /**
      * Returns every possible vacation, the best first. A start on a non-working day is not
-     * moved to another date, and is no candidate.
+     * moved to another date, and is no candidate, and neither is a past date.
      *
      * @param holidays the registered holidays and company days off
      * @param schedule the active schedule, or null
+     * @param horizon  the current date, the same for the whole search
      * @throws IllegalArgumentException if the objective is on-site days and there is no hybrid
      *                                  schedule, without which they distinguish no start
      */
-    public List<VacationResult> run(HolidayCalendar holidays, WorkSchedule schedule) {
+    public List<VacationResult> run(HolidayCalendar holidays, WorkSchedule schedule, PlanningHorizon horizon) {
         if (objective == VacationObjective.ON_SITE_DAYS && WorkSchedule.hybridCycleOf(schedule) == null) {
             throw new IllegalArgumentException("On-site days need an active hybrid schedule.");
         }
@@ -73,8 +85,9 @@ public record VacationSearch(LocalDate first, LocalDate last, int days, Vacation
         // Counted, not compared with the last date, whose next day may not be supported.
         long starts = ChronoUnit.DAYS.between(first, last) + 1;
         for (long offset = 0; offset < starts; offset++) {
-            if (VacationCalculator.calculate(new VacationRequest(first.plusDays(offset), days), holidays, schedule)
-                    instanceof VacationResult result) {
+            if (VacationCalculator.calculateNew(new VacationRequest(first.plusDays(offset), days), holidays, schedule,
+                    horizon) instanceof VacationResult result
+                    && (objective != VacationObjective.ON_SITE_DAYS || result.workModeDays().isPresent())) {
                 candidates.add(result);
             }
         }
@@ -85,8 +98,9 @@ public record VacationSearch(LocalDate first, LocalDate last, int days, Vacation
     private Comparator<VacationResult> order() {
         Comparator<VacationResult> daysOff = descending(VacationResult::continuousDaysOff);
         Comparator<VacationResult> holidays = descending(VacationResult::weekdayHolidays);
-        // The same for every candidate without a hybrid schedule, so it decides nothing then.
-        Comparator<VacationResult> onSite = descending(result -> result.workModeDays().map(WorkModeDays::onSite).orElse(0));
+        // Unknown goes after every known count, zero too, and ties with unknown: without a hybrid
+        // schedule it is the same for every candidate and decides nothing.
+        Comparator<VacationResult> onSite = descending(result -> result.workModeDays().map(WorkModeDays::onSite).orElse(-1));
         Comparator<VacationResult> measures = switch (objective) {
             case CONTINUOUS_DAYS_OFF -> daysOff.thenComparing(onSite).thenComparing(holidays);
             case WEEKDAY_HOLIDAYS -> holidays.thenComparing(daysOff).thenComparing(onSite);

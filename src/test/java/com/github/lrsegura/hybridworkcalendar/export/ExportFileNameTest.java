@@ -19,6 +19,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay;
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
 
@@ -31,7 +32,7 @@ class ExportFileNameTest {
     private static final WorkSchedule WEEKLY_3X1 = new WorkSchedule(LocalDate.of(2027, 1, 3), 3, 1);
 
     private static CalendarExportRequest request(ExportOrigin origin, ApplicationLanguage language, ExportScope scope) {
-        return CalendarExportRequest.of(scope, YearMonth.of(2027, 1), WEEKLY_3X1).inLanguage(language).startedFrom(origin);
+        return CalendarExportRequest.of(scope, YearMonth.of(2027, 1), WEEKLY_3X1, Horizons.EVERYTHING).inLanguage(language).startedFrom(origin);
     }
 
     @ParameterizedTest(name = "{0}, {1}, {2}: {3}")
@@ -63,9 +64,9 @@ class ExportFileNameTest {
             Locale.setDefault(Locale.forLanguageTag(tag));
             for (ApplicationLanguage language : ApplicationLanguage.values()) {
                 for (ExportOrigin origin : ExportOrigin.values()) {
-                    CalendarExportRequest early = CalendarExportRequest.of(ExportScope.MONTH, YearMonth.of(1, 3), WEEKLY_3X1)
+                    CalendarExportRequest early = CalendarExportRequest.of(ExportScope.MONTH, YearMonth.of(1, 3), WEEKLY_3X1, Horizons.EVERYTHING)
                             .inLanguage(language).startedFrom(origin);
-                    CalendarExportRequest late = CalendarExportRequest.of(ExportScope.YEAR, YearMonth.of(9999, 12), WEEKLY_3X1)
+                    CalendarExportRequest late = CalendarExportRequest.of(ExportScope.YEAR, YearMonth.of(9999, 12), WEEKLY_3X1, Horizons.EVERYTHING)
                             .inLanguage(language).startedFrom(origin);
                     assertAll(
                             () -> assertTrue(early.getDefaultFileName(".ics").matches("[a-z]+-[a-z]+-0001-03\\.ics"),
@@ -85,7 +86,7 @@ class ExportFileNameTest {
         CalendarExportRequest planner = request(ExportOrigin.VACATION_PLANNER, ApplicationLanguage.ENGLISH, ExportScope.MONTH);
         assertAll(
                 () -> assertEquals(ExportOrigin.WORK_SCHEDULE,
-                        CalendarExportRequest.forMonth(YearMonth.of(2027, 1), WEEKLY_3X1).getOrigin(), "the default"),
+                        CalendarExportRequest.forMonth(YearMonth.of(2027, 1), WEEKLY_3X1, Horizons.EVERYTHING).getOrigin(), "the default"),
                 () -> assertEquals(ExportOrigin.VACATION_PLANNER, planner.withOverlay(CalendarOverlay.NONE, false).getOrigin()),
                 () -> assertEquals("calendario-vacaciones-2027-01.pdf",
                         planner.inLanguage(ApplicationLanguage.SPANISH).getDefaultFileName()),

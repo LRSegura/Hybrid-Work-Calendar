@@ -39,7 +39,7 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 @ExtendWith(FlatLafExtension.class)
 class PlannerExportActionTest {
 
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-01-13T12:00:00Z"), ZoneOffset.UTC);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-01-01T12:00:00Z"), ZoneOffset.UTC);
     private static final String NO_CYCLE = "schemaVersion=2\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\nreferenceWeekStart=\n";
     private static final String CYCLE = NO_CYCLE.replace("Start=", "Start=2027-01-17");
     private static final String PLAN = "vacation.start=2027-01-11\nvacation.days=5\nholiday.2027-01-20=Sample\n";

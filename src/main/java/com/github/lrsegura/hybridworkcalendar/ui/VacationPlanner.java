@@ -77,6 +77,9 @@ final class VacationPlanner {
     /** What the planner needs from the window. */
     interface Host {
 
+        /** Takes the current date if it has changed, before an action that depends on it. */
+        void refreshDate();
+
         /** Runs a file operation in the background, after those already queued. */
         void runInBackground(FileOperation operation, Runnable onSuccess, Consumer<IOException> onFailure);
 
@@ -90,7 +93,7 @@ final class VacationPlanner {
         /** Called after any change of the holidays, the saved plan or the simulation. */
         void plannerChanged();
 
-        /** The first day of the month shown, or of the year in the annual view. */
+        /** The first day of the month shown, or of the year in the annual view, that is not past. */
         LocalDate firstShownDate();
 
         /** The last day of the month shown, or of the year in the annual view. */
@@ -206,7 +209,9 @@ final class VacationPlanner {
 
     /** A date was chosen in a calendar: it becomes the start, or the reason it cannot is shown. */
     void chooseDate(LocalDate date) {
+        host.refreshDate();
         LocalizedMessage problem = !PlannerDates.isSupported(date) ? LocalizedMessage.of("planner.date.unsupported")
+                : !state.getHorizon().includes(date) ? LocalizedMessage.of("planner.date.past")
                 : state.getHolidays().isWorkingDay(date) ? null
                 : LocalizedMessage.of(state.getHolidays().isHoliday(date) ? "planner.date.holiday"
                         : state.getHolidays().isCompanyDay(date) ? "planner.date.companyDay" : "planner.date.weekend",
@@ -257,15 +262,29 @@ final class VacationPlanner {
 
     /** Searches with the days typed, whatever the start is; the result becomes the simulation. */
     private void findBestDates() {
+        host.refreshDate();
         Integer days = state.getDraftDays();
         if (days == null) {
             return;
         }
-        dialogs.findBestDates(messages, days, host.firstShownDate(), host.lastShownDate(),
-                () -> new VacationSearchPanel.Inputs(state.getHolidays(), state.getSchedule())).ifPresent(request -> {
+        dialogs.findBestDates(messages, days, host.firstShownDate(), host.lastShownDate(), this::searchInputs)
+                .ifPresent(request -> {
+                    host.refreshDate();
+                    if (!state.getHorizon().includes(request.start())) {
+                        // The day changed as the dialog closed.
+                        dateProblem = LocalizedMessage.of("planner.date.past");
+                        host.showError(dateProblem);
+                        return;
+                    }
                     simulate(request);
                     host.showDate(request.start());
                 });
+    }
+
+    /** What a search depends on now, the current date included. */
+    private VacationSearchPanel.Inputs searchInputs() {
+        host.refreshDate();
+        return new VacationSearchPanel.Inputs(state.getHolidays(), state.getSchedule(), state.getHorizon());
     }
 
     private void clear() {
@@ -281,22 +300,33 @@ final class VacationPlanner {
     // ---- File operations -------------------------------------------------------------------
 
     private void save() {
-        Optional<VacationRequest> request = state.getDraftOutcome().filter(VacationResult.class::isInstance)
-                .map(outcome -> outcome.request());
-        if (busy || request.isEmpty() || state.isDraftSaved()) {
+        host.refreshDate();
+        if (busy || !isDraftValid() || state.isDraftSaved()) {
             return;
         }
         // Entries that could not be read are saved data too: they are not replaced without asking.
-        if (state.hasSavedEntry() && !dialogs.confirmReplacePlan(messages, state.getSaved().isPresent())) {
-            return;
+        if (state.hasSavedEntry()) {
+            if (!dialogs.confirmReplacePlan(messages, state.getSaved().isPresent())) {
+                return;
+            }
+            // The day may have changed while the question was open; the summary tells why then.
+            host.refreshDate();
+            if (!isDraftValid()) {
+                return;
+            }
         }
-        // Captured here: what is edited while it is saved stays an unsaved simulation.
-        VacationRequest captured = request.get();
+        // Captured here: what is edited while it is saved stays an unsaved simulation, and a start
+        // that passes meanwhile is that of a vacation already accepted.
+        VacationRequest captured = state.getDraftRequest().orElseThrow();
         run(() -> configStore.saveVacation(captured), () -> {
             state.setSaved(captured);
             changed();
             host.showInfo(LocalizedMessage.of(state.isDraftSaved() ? "planner.saved" : "planner.saved.pendingChanges"));
         }, reason -> host.showError(LocalizedMessage.of("planner.saveFailed", reason)));
+    }
+
+    private boolean isDraftValid() {
+        return state.getDraftOutcome().orElse(null) instanceof VacationResult;
     }
 
     private void delete() {
@@ -384,7 +414,7 @@ final class VacationPlanner {
         startLabel.setText(start == null ? messages.text("planner.start.none") : messages.compactDate(start));
         startLabel.setForeground(start == null ? CalendarStyle.color(CalendarStyle.SECONDARY_TEXT)
                 : UIManager.getColor("Label.foreground"));
-        boolean valid = state.getDraftOutcome().orElse(null) instanceof VacationResult;
+        boolean valid = isDraftValid();
         saveButton.setEnabled(!busy && valid && !state.isDraftSaved());
         saveButton.setToolTipText(messages.text(!valid ? "planner.save.tooltip.invalid"
                 : state.isDraftSaved() ? "planner.save.tooltip.unchanged" : "planner.save.tooltip"));

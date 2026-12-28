@@ -45,6 +45,7 @@ final class PdfExportAction extends AbstractAction {
 
     private static final Logger LOGGER = System.getLogger(PdfExportAction.class.getName());
 
+    private String nothingText;
     private final Supplier<Optional<CalendarExportRequest>> requests;
     private final Dialogs dialogs;
     private final Exporter exporter;
@@ -118,6 +119,8 @@ final class PdfExportAction extends AbstractAction {
         putValue(NAME, messages.text("export.pdf.action"));
         putValue(MNEMONIC_KEY, (int) messages.mnemonic("export.pdf.action.mnemonic"));
         putValue(LONG_DESCRIPTION, messages.text("export.pdf.action.description"));
+        nothingText = messages.text("export.pdf.nothing");
+        refreshEnabled();
     }
 
     /**
@@ -125,7 +128,10 @@ final class PdfExportAction extends AbstractAction {
      * when what the calendar shows changes and when an export of either format starts or ends.
      */
     void refreshEnabled() {
-        setEnabled(!guard.isBusy() && requests.get().isPresent());
+        boolean available = requests.get().isPresent();
+        setEnabled(!guard.isBusy() && available);
+        // The tooltip of its menu item, only to tell why there is nothing to export.
+        putValue(SHORT_DESCRIPTION, available ? null : nothingText);
     }
 
     /** True while an export of either format is under way. */

@@ -3,13 +3,13 @@ package com.github.lrsegura.hybridworkcalendar.export;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay;
 import com.github.lrsegura.hybridworkcalendar.domain.CompanyDayOff;
 import com.github.lrsegura.hybridworkcalendar.domain.Holiday;
+import com.github.lrsegura.hybridworkcalendar.domain.PlanningHorizon;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedIllegalArgumentException;
 import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
 
 import java.time.DateTimeException;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,8 +24,11 @@ import java.util.Set;
  * <p>The workdays are the dates of the period itself, from its first day up to the day after it,
  * never the adjacent days a month grid shows; Saturdays and Sundays are left out first, because
  * the schedule classifies them too, and each remaining date keeps the work mode
- * {@link WorkSchedule#getWorkMode} gives it, if the filter includes that mode. They are computed
+ * {@link PlanningHorizon#workModeOf} gives it, if the filter includes that mode. They are computed
  * once, when the request is created, from at most 366 dates.
+ *
+ * <p>No event is on a date before the current one of the {@link CalendarExportRequest}, and no
+ * workday before the reference of the cycle (RF-25); the other events do not depend on the cycle.
  *
  * <p>It can include the vacation days, the public holidays (RF-17) and the company days off
  * (RF-22) too. Each date has at most one event: an included vacation day, holiday or company day
@@ -181,12 +184,13 @@ public final class ICalendarExportRequest {
 
     private static List<Event> selectEvents(CalendarExportRequest period, WorkdayFilter filter,
             Set<EventCategory> categories) {
-        Optional<WorkSchedule> schedule = period.getHybridCycle()
-                .filter(active -> categories.contains(EventCategory.WORK_SCHEDULE));
+        PlanningHorizon horizon = period.getHorizon();
+        WorkSchedule schedule = categories.contains(EventCategory.WORK_SCHEDULE) ? period.getHybridCycle().orElse(null)
+                : null;
         List<Event> selected = new ArrayList<>();
         LocalDate end = period.getEndExclusive();
-        for (LocalDate date = period.getFirstDate(); date.isBefore(end); date = date.plusDays(1)) {
-            CalendarOverlay.DayStatus status = period.getOverlay().statusOf(date);
+        for (LocalDate date = period.getFirstPlannedDate(); date.isBefore(end); date = date.plusDays(1)) {
+            CalendarOverlay.DayStatus status = period.getOverlay().statusOf(date, horizon);
             Optional<String> holiday = status.holiday().map(Holiday::name)
                     .filter(name -> categories.contains(EventCategory.HOLIDAYS));
             Optional<String> companyDay = status.companyDay().map(CompanyDayOff::name)
@@ -202,13 +206,9 @@ public final class ICalendarExportRequest {
                 selected.add(new Event(date, EventKind.VACATION, ""));
                 continue;
             }
-            // The schedule classifies weekends too, so they are left out before the filter.
-            if (schedule.isEmpty() || date.getDayOfWeek() == DayOfWeek.SATURDAY || date.getDayOfWeek() == DayOfWeek.SUNDAY) {
-                continue;
-            }
-            WorkMode mode = schedule.get().getWorkMode(date);
-            if (filter.includes(mode)) {
-                selected.add(new Event(date, mode == WorkMode.ON_SITE ? EventKind.ON_SITE : EventKind.REMOTE, ""));
+            Optional<WorkMode> mode = horizon.workModeOf(date, schedule).filter(filter::includes);
+            if (mode.isPresent()) {
+                selected.add(new Event(date, mode.get() == WorkMode.ON_SITE ? EventKind.ON_SITE : EventKind.REMOTE, ""));
             }
         }
         return selected;

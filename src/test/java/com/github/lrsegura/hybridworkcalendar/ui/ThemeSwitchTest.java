@@ -56,6 +56,7 @@ import com.formdev.flatlaf.ui.FlatLineBorder;
 
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
@@ -71,8 +72,8 @@ import com.github.lrsegura.hybridworkcalendar.ui.MainPanel.StatusSeverity;
 class ThemeSwitchTest {
 
     /** Friday, December 11, 2026, at noon UTC. */
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-11T12:00:00Z"), ZoneOffset.UTC);
-    private static final LocalDate TODAY = LocalDate.of(2026, 12, 11);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC);
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 1);
     private static final LocalDate WEEK_OF_DECEMBER_13 = LocalDate.of(2026, 12, 13);
 
     @TempDir
@@ -181,7 +182,7 @@ class ThemeSwitchTest {
                     () -> assertEquals(darkButtonText, onEdt(() -> ((ChevronIcon) panel.getNextMonthButton().getIcon()).getColor())),
                     () -> assertEquals(ChevronIcon.Direction.LEFT,
                             onEdt(() -> ((ChevronIcon) panel.getPreviousMonthButton().getIcon()).getDirection())),
-                    () -> assertEquals("Previous month", onEdt(() -> panel.getPreviousMonthButton().getToolTipText())));
+                    () -> assertEquals("The current month is the first one that can be shown", onEdt(() -> panel.getPreviousMonthButton().getToolTipText())));
         }
 
         @Test
@@ -325,10 +326,11 @@ class ThemeSwitchTest {
                 for (CompactDayCell cell : annualCells()) {
                     LocalDate date = cell.getDate();
                     Color background = cell.isNonWorkingDay() ? CalendarStyle.color(CalendarStyle.NON_WORKING_DAY_BACKGROUND)
-                            : cell.getWorkMode() == null ? CalendarStyle.color(CalendarStyle.WORKING_DAY_BACKGROUND)
+                            : cell.isPast() ? CalendarStyle.color(CalendarStyle.PAST_DAY_BACKGROUND)
+                : cell.getWorkMode() == null ? CalendarStyle.color(CalendarStyle.WORKING_DAY_BACKGROUND)
                             : DayCell.modeBackground(cell.getWorkMode());
-                    Color text = CalendarStyle.color(cell.isNonWorkingDay() ? CalendarStyle.NON_WORKING_DAY_TEXT
-                            : CalendarStyle.DAY_TEXT);
+                    Color text = CalendarStyle.color(cell.isPast() ? CalendarStyle.PAST_DAY_TEXT
+                            : cell.isNonWorkingDay() ? CalendarStyle.NON_WORKING_DAY_TEXT : CalendarStyle.DAY_TEXT);
                     Color outline = CalendarStyle.color(cell.isToday() ? CalendarStyle.TODAY_OUTLINE : CalendarStyle.CELL_BORDER);
                     assertAll(date.toString(),
                             () -> assertEquals(background, cell.getBackground(), "background"),
@@ -617,8 +619,8 @@ class ThemeSwitchTest {
             CalendarPanel calendar = target.getCalendarPanel();
             int row = calendar.getVisibleMonth().getWeekStarts().indexOf(weekStart);
             assertTrue(row >= 0, () -> weekStart + " is not visible");
-            calendar.moveFocus(-CalendarMonth.WEEK_COUNT);
-            calendar.moveFocus(row);
+            calendar.moveFocus(CalendarMonth.WEEK_COUNT);
+            calendar.moveFocus(row - CalendarMonth.WEEK_COUNT + 1);
             calendar.selectFocusedWeek();
         });
     }
@@ -661,7 +663,7 @@ class ThemeSwitchTest {
         onEdt(() -> {
             for (DayCell cell : panel.getCalendarPanel().getCells()) {
                 LocalDate date = cell.getDate();
-                WorkMode expected = CalendarMonth.isWeekend(date) ? null : schedule.getWorkMode(date);
+                WorkMode expected = Horizons.expectedMode(date, schedule, LocalDate.now(CLOCK));
                 assertEquals(expected, cell.getWorkMode(), date::toString);
             }
         });
@@ -672,9 +674,10 @@ class ThemeSwitchTest {
         LocalDate date = cell.getDate();
         boolean nonWorking = cell.isNonWorkingDay();
         Color background = nonWorking ? CalendarStyle.color(CalendarStyle.NON_WORKING_DAY_BACKGROUND)
+                : cell.isPast() ? CalendarStyle.color(CalendarStyle.PAST_DAY_BACKGROUND)
                 : cell.getWorkMode() == null ? CalendarStyle.color(CalendarStyle.WORKING_DAY_BACKGROUND)
                 : DayCell.modeBackground(cell.getWorkMode());
-        String dayTextKey = nonWorking
+        String dayTextKey = cell.isPast() ? CalendarStyle.PAST_DAY_TEXT : nonWorking
                 ? (cell.isInVisibleMonth() ? CalendarStyle.NON_WORKING_DAY_TEXT : CalendarStyle.ADJACENT_MONTH_NON_WORKING_DAY_TEXT)
                 : (cell.isInVisibleMonth() ? CalendarStyle.DAY_TEXT : CalendarStyle.ADJACENT_MONTH_DAY_TEXT);
         String modeTextKey = cell.isInVisibleMonth() ? CalendarStyle.MODE_TEXT : CalendarStyle.ADJACENT_MONTH_MODE_TEXT;

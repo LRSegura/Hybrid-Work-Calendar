@@ -9,6 +9,7 @@ import java.util.Objects;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay.DayStatus;
+import com.github.lrsegura.hybridworkcalendar.domain.PlanningHorizon;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 
@@ -16,9 +17,10 @@ import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
  * What a printed month shows, before any drawing: the 42 slots of the {@link CalendarMonth} grid,
  * Sunday first, each with its kind. Only the dates of the month are printed; the slots of the
  * adjacent months are blank, so every date appears once in a printed month and once in a printed
- * year. Saturdays and Sundays are non-working days; every other date takes its work mode from
- * {@link WorkSchedule}, which is asked only about the working days of the month, or has none without a schedule. Holidays
- * and vacation days are told apart from the kind, which they never change.
+ * year. Saturdays and Sundays are non-working days; every other date has the work mode that the
+ * {@link PlanningHorizon} takes from the schedule, or none: without a cycle, before its reference,
+ * or on a past date (RF-25). Holidays and vacation days are told apart from the kind, which they
+ * never change, and are not marked on past dates.
  */
 final class PrintedMonth {
 
@@ -28,8 +30,12 @@ final class PrintedMonth {
         BLANK,
         /** Saturday or Sunday of the month. */
         NON_WORKING,
+        /** Monday to Friday before the current date. */
+        PAST,
         /** Monday to Friday without an active hybrid schedule. */
         UNSCHEDULED,
+        /** Monday to Friday, not past, before the reference of the active hybrid schedule. */
+        BEFORE_CYCLE,
         REMOTE,
         ON_SITE
     }
@@ -65,23 +71,13 @@ final class PrintedMonth {
     }
 
     /**
-     * Classifies the slots of a month.
-     *
-     * @param yearMonth the month to print
-     * @param schedule  the active schedule
-     */
-    static PrintedMonth of(YearMonth yearMonth, WorkSchedule schedule) {
-        Objects.requireNonNull(schedule, "Schedule must not be null.");
-        return of(yearMonth, schedule, CalendarOverlay.NONE);
-    }
-
-    /**
      * Classifies the slots of a month with its holidays and vacation.
      *
-     * @param schedule the active schedule, or null; one that is not hybrid classifies nothing here
+     * @param yearMonth the month to print
+     * @param schedule  the active schedule, or null; one that is not hybrid classifies nothing here
+     * @param horizon   the current date of the export
      */
-    static PrintedMonth of(YearMonth yearMonth, WorkSchedule schedule, CalendarOverlay overlay) {
-        WorkSchedule cycle = WorkSchedule.hybridCycleOf(schedule);
+    static PrintedMonth of(YearMonth yearMonth, WorkSchedule schedule, CalendarOverlay overlay, PlanningHorizon horizon) {
         CalendarMonth month = new CalendarMonth(yearMonth);
         List<Day> days = new ArrayList<>(CalendarMonth.CELL_COUNT);
         for (LocalDate date : month.getDates()) {
@@ -89,11 +85,16 @@ final class PrintedMonth {
                 days.add(new Day(null, Kind.BLANK));
             } else if (CalendarMonth.isWeekend(date)) {
                 // The domain classifies weekends too, but they are never printed with a work mode.
-                days.add(new Day(date, Kind.NON_WORKING, overlay.statusOf(date)));
+                days.add(new Day(date, Kind.NON_WORKING, overlay.statusOf(date, horizon)));
             } else {
-                Kind kind = cycle == null ? Kind.UNSCHEDULED
-                        : cycle.getWorkMode(date) == WorkMode.ON_SITE ? Kind.ON_SITE : Kind.REMOTE;
-                days.add(new Day(date, kind, overlay.statusOf(date)));
+                Kind kind = horizon.workModeOf(date, schedule)
+                        .map(mode -> mode == WorkMode.ON_SITE ? Kind.ON_SITE : Kind.REMOTE)
+                        .orElseGet(() -> switch (horizon.phaseOf(date, schedule)) {
+                            case PAST -> Kind.PAST;
+                            case BEFORE_CYCLE -> Kind.BEFORE_CYCLE;
+                            case OPEN -> Kind.UNSCHEDULED;
+                        });
+                days.add(new Day(date, kind, overlay.statusOf(date, horizon)));
             }
         }
         return new PrintedMonth(yearMonth, days);

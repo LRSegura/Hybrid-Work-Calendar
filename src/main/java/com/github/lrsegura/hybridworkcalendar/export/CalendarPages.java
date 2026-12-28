@@ -117,7 +117,7 @@ final class CalendarPages {
             }
             top += 1.3f * PdfStyle.MONTH_MODE_LABEL_SIZE;
         }
-        if (day.kind() == PrintedMonth.Kind.UNSCHEDULED) {
+        if (!hasLabel(day.kind())) {
             return;
         }
 
@@ -261,8 +261,9 @@ final class CalendarPages {
 
     /**
      * Draws the period title with the application name on its right, then the two lines that
-     * describe the schedule, or one that says there is none, and one for the whole vacation if any
-     * of it is in the period.
+     * describe the schedule, or one that says there is none, one that says that the cycle has no
+     * workday in the period, if it is so, and one for the whole vacation if any of it is in the
+     * period.
      *
      * @return the bottom of the header
      */
@@ -271,6 +272,9 @@ final class CalendarPages {
         List<String> lines = new ArrayList<>(request.getSchedule()
                 .map(schedule -> ScheduleDescription.lines(schedule, messages))
                 .orElseGet(() -> List.of(messages.text("pdf.schedule.none"))));
+        if (request.getHybridCycle().isPresent() && !request.hasWorkdays()) {
+            lines.add(messages.text("pdf.schedule.noWorkdays"));
+        }
         if (request.showsVacation()) {
             VacationResult vacation = request.getOverlay().vacation().orElseThrow();
             lines.add(messages.format(request.isSimulation() ? "pdf.vacation.simulation" : "pdf.vacation.saved",
@@ -304,7 +308,7 @@ final class CalendarPages {
     private float drawLegend(List<PrintedMonth> months, boolean withMarks) throws IOException {
         List<LegendEntry> entries = new ArrayList<>();
         List<PrintedMonth.Day> days = months.stream().flatMap(month -> month.getDays().stream()).toList();
-        if (days.stream().noneMatch(day -> day.kind() == PrintedMonth.Kind.UNSCHEDULED)) {
+        if (days.stream().anyMatch(day -> day.kind() == PrintedMonth.Kind.REMOTE || day.kind() == PrintedMonth.Kind.ON_SITE)) {
             for (PrintedMonth.Kind kind : List.of(PrintedMonth.Kind.REMOTE, PrintedMonth.Kind.ON_SITE)) {
                 String mark = mark(kind);
                 entries.add(new LegendEntry(background(kind), withMarks ? mark : null, DayStatus.NONE,
@@ -312,6 +316,11 @@ final class CalendarPages {
             }
         }
         entries.add(new LegendEntry(PdfStyle.NON_WORKING, null, DayStatus.NONE, messages.text("pdf.legend.nonWorking")));
+        for (PrintedMonth.Kind kind : List.of(PrintedMonth.Kind.PAST, PrintedMonth.Kind.BEFORE_CYCLE)) {
+            if (days.stream().anyMatch(day -> day.kind() == kind)) {
+                entries.add(new LegendEntry(background(kind), null, DayStatus.NONE, messages.text("pdf.legend." + kind.name())));
+            }
+        }
         for (VacationDay vacation : List.of(VacationDay.CHARGED, VacationDay.DAY_OFF)) {
             days.stream().map(PrintedMonth.Day::status).filter(status -> status.vacation() == vacation).findFirst()
                     .ifPresent(status -> entries.add(new LegendEntry(PdfStyle.BLANK, null,
@@ -394,7 +403,8 @@ final class CalendarPages {
 
     private static Rgb background(PrintedMonth.Kind kind) {
         return switch (kind) {
-            case BLANK, UNSCHEDULED -> PdfStyle.BLANK;
+            case BLANK, UNSCHEDULED, BEFORE_CYCLE -> PdfStyle.BLANK;
+            case PAST -> PdfStyle.PAST;
             case NON_WORKING -> PdfStyle.NON_WORKING;
             case REMOTE -> PdfStyle.REMOTE;
             case ON_SITE -> PdfStyle.ON_SITE;
@@ -402,12 +412,21 @@ final class CalendarPages {
     }
 
     private static Rgb textColor(PrintedMonth.Kind kind) {
-        return kind == PrintedMonth.Kind.NON_WORKING ? PdfStyle.SECONDARY_TEXT : PdfStyle.TEXT;
+        return kind == PrintedMonth.Kind.NON_WORKING || kind == PrintedMonth.Kind.PAST ? PdfStyle.SECONDARY_TEXT
+                : PdfStyle.TEXT;
+    }
+
+    /** Whether the month page says in words what a date is; a date without a work mode has only its number. */
+    private static boolean hasLabel(PrintedMonth.Kind kind) {
+        return switch (kind) {
+            case REMOTE, ON_SITE, NON_WORKING -> true;
+            case BLANK, PAST, UNSCHEDULED, BEFORE_CYCLE -> false;
+        };
     }
 
     private String label(PrintedMonth.Kind kind) {
         return switch (kind) {
-            case BLANK, UNSCHEDULED -> throw new IllegalArgumentException("Nothing to label: " + kind + ".");
+            case BLANK, PAST, UNSCHEDULED, BEFORE_CYCLE -> throw new IllegalArgumentException("Nothing to label: " + kind + ".");
             case NON_WORKING -> messages.text("pdf.label.nonWorking");
             case REMOTE -> messages.text("pdf.label.REMOTE");
             case ON_SITE -> messages.text("pdf.label.ON_SITE");
@@ -422,7 +441,7 @@ final class CalendarPages {
         return switch (kind) {
             case REMOTE -> messages.text("pdf.mark.REMOTE");
             case ON_SITE -> messages.text("pdf.mark.ON_SITE");
-            case BLANK, NON_WORKING, UNSCHEDULED -> null;
+            case BLANK, NON_WORKING, PAST, UNSCHEDULED, BEFORE_CYCLE -> null;
         };
     }
 

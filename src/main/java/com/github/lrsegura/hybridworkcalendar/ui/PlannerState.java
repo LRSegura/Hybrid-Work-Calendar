@@ -7,6 +7,7 @@ import java.util.Optional;
 import com.github.lrsegura.hybridworkcalendar.config.StoredPlanner;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay;
 import com.github.lrsegura.hybridworkcalendar.domain.HolidayCalendar;
+import com.github.lrsegura.hybridworkcalendar.domain.PlanningHorizon;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationCalculator;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationOutcome;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationRequest;
@@ -20,6 +21,11 @@ import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
  * the active schedule, and is calculated again whenever one of these changes, so no result is ever
  * out of date.
  *
+ * <p>The current date is one of the things they depend on (RF-25). The saved plan may have started,
+ * and keeps its dates until the user replaces or deletes it. A simulation that is not the saved plan
+ * is a new vacation, which cannot start on a past date: one whose start passes stays as typed, and
+ * has no result.
+ *
  * <p>It is used on the Event Dispatch Thread only.
  */
 final class PlannerState {
@@ -29,6 +35,7 @@ final class PlannerState {
     /** True while the file holds vacation entries that could not be read. */
     private boolean unreadablePlan;
     private WorkSchedule schedule;
+    private PlanningHorizon horizon;
 
     private boolean draftStarted;
     private LocalDate draftStart;
@@ -38,7 +45,8 @@ final class PlannerState {
     private VacationOutcome savedOutcome;
     private VacationOutcome draftOutcome;
 
-    PlannerState(StoredPlanner stored) {
+    PlannerState(StoredPlanner stored, PlanningHorizon horizon) {
+        this.horizon = Objects.requireNonNull(horizon, "Horizon must not be null.");
         this.holidays = stored.holidays();
         this.saved = stored.vacation().orElse(null);
         this.unreadablePlan = stored.vacationWarning().isPresent();
@@ -46,9 +54,9 @@ final class PlannerState {
     }
 
     private void recalculate() {
-        savedOutcome = saved == null ? null : VacationCalculator.calculate(saved, holidays, schedule);
-        draftOutcome = getDraftRequest().map(request -> VacationCalculator.calculate(request, holidays, schedule))
-                .orElse(null);
+        savedOutcome = saved == null ? null : VacationCalculator.calculate(saved, holidays, schedule, horizon);
+        draftOutcome = getDraftRequest().map(request -> isDraftSaved() ? savedOutcome
+                : VacationCalculator.calculateNew(request, holidays, schedule, horizon)).orElse(null);
     }
 
     // ---- Saved state and what it depends on ------------------------------------------------
@@ -60,6 +68,16 @@ final class PlannerState {
     /** Takes the holidays the file holds now; both vacations are calculated again with them. */
     void setHolidays(HolidayCalendar holidays) {
         this.holidays = Objects.requireNonNull(holidays, "Holidays must not be null.");
+        recalculate();
+    }
+
+    PlanningHorizon getHorizon() {
+        return horizon;
+    }
+
+    /** Takes the current date. Nothing is moved to it, and nothing is saved. */
+    void setHorizon(PlanningHorizon horizon) {
+        this.horizon = Objects.requireNonNull(horizon, "Horizon must not be null.");
         recalculate();
     }
 
@@ -158,17 +176,19 @@ final class PlannerState {
 
     /**
      * The holidays and the valid vacation of a mode: the simulation in the planner, the saved plan
-     * otherwise. They never show together, and an invalid one is not shown at all.
+     * otherwise. They never show together, and an invalid or completed one is not shown at all.
      */
     CalendarOverlay overlay(PlanningMode mode) {
         VacationOutcome outcome = mode == PlanningMode.VACATION_PLANNER ? draftOutcome : savedOutcome;
-        return new CalendarOverlay(holidays, outcome instanceof VacationResult result ? Optional.of(result) : Optional.empty());
+        return new CalendarOverlay(holidays, outcome instanceof VacationResult result && !result.isCompleted(horizon)
+                ? Optional.of(result) : Optional.empty());
     }
 
     CalendarPlan calendarPlan(PlanningMode mode) {
         boolean planning = mode == PlanningMode.VACATION_PLANNER;
         CalendarOverlay overlay = overlay(mode);
-        LocalDate start = planning && draftStart != null && holidays.isWorkingDay(draftStart) ? draftStart : null;
+        LocalDate start = planning && draftStart != null && horizon.includes(draftStart)
+                && holidays.isWorkingDay(draftStart) ? draftStart : null;
         return new CalendarPlan(overlay, planning, start);
     }
 }

@@ -68,7 +68,7 @@ import com.github.lrsegura.hybridworkcalendar.ui.Appearance.ThemeChangeException
 @ExtendWith(FlatLafExtension.class)
 class MainMenuBarTest {
 
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-11T12:00:00Z"), ZoneOffset.UTC);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC);
     private static final LocalDate WEEK_OF_DECEMBER_13 = LocalDate.of(2026, 12, 13);
 
     @TempDir
@@ -486,8 +486,8 @@ class MainMenuBarTest {
         onEdt(() -> {
             CalendarPanel calendar = panel.getCalendarPanel();
             int row = calendar.getVisibleMonth().getWeekStarts().indexOf(weekStart);
-            calendar.moveFocus(-CalendarMonth.WEEK_COUNT);
-            calendar.moveFocus(row);
+            calendar.moveFocus(CalendarMonth.WEEK_COUNT);
+            calendar.moveFocus(row - CalendarMonth.WEEK_COUNT + 1);
             calendar.selectFocusedWeek();
         });
     }

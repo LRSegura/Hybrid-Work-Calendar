@@ -23,7 +23,9 @@ import java.util.Objects;
  *
  * <p>Calendar weeks run from Sunday to Saturday. The reference is the Sunday of the first
  * on-site week of a weekly cycle, or of the week that holds the on-site day. Deciding that
- * weekends carry no work color is a presentation concern.
+ * weekends carry no work color is a presentation concern, and which dates are part of the plan,
+ * from the reference and the current date on, is decided by {@link PlanningHorizon}: here every date has a
+ * classification, before the reference too.
  *
  * <p>Each type has its own parameters: the reference is meaningful only for the hybrid types, the
  * week counts only for a weekly cycle and the on-site day only for a single-day schedule. Their

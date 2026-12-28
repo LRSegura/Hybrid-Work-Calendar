@@ -37,6 +37,7 @@ import com.github.lrsegura.hybridworkcalendar.domain.CompanyDayOff;
 import com.github.lrsegura.hybridworkcalendar.domain.DayCategory;
 import com.github.lrsegura.hybridworkcalendar.domain.Holiday;
 import com.github.lrsegura.hybridworkcalendar.domain.HolidayCalendar;
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
 import com.github.lrsegura.hybridworkcalendar.i18n.LocalizedMessage;
@@ -118,14 +119,14 @@ class AdaptiveDialogsTest {
 
         ICalendarExportAction.Snapshot snapshot = new ICalendarExportAction.Snapshot(
                 new WorkSchedule(LocalDate.of(2027, 1, 3), 3, 1), YearMonth.of(2027, 5), CalendarView.MONTHLY, language,
-                new ICalendarExportAction.Plan(new CalendarOverlay(DAYS, Optional.empty()), false, true));
+                new ICalendarExportAction.Plan(new CalendarOverlay(DAYS, Optional.empty()), false, true), Horizons.EVERYTHING);
         contents.put("iCalendar options",
                 new ICalendarOptionsPanel(snapshot, snapshot.defaultOptions(), options -> { }, () -> { }));
         return contents;
     }
 
     private static VacationSearchPanel search(Messages messages, WorkSchedule schedule) {
-        VacationSearchPanel.Inputs inputs = new VacationSearchPanel.Inputs(DAYS, schedule);
+        VacationSearchPanel.Inputs inputs = new VacationSearchPanel.Inputs(DAYS, schedule, Horizons.EVERYTHING);
         return new VacationSearchPanel(messages, 5, LocalDate.of(2027, 1, 1), LocalDate.of(2027, 12, 31), () -> inputs,
                 used -> { }, () -> { });
     }

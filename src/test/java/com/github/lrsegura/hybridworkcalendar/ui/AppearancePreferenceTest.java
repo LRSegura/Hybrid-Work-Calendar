@@ -63,7 +63,7 @@ import com.github.lrsegura.hybridworkcalendar.ui.MainPanel.StatusSeverity;
 class AppearancePreferenceTest {
 
     /** Friday, December 11, 2026. */
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-11T12:00:00Z"), ZoneOffset.UTC);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC);
     private static final LocalDate WEEK_OF_DECEMBER_13 = LocalDate.of(2026, 12, 13);
     private static final String CYCLE = "schemaVersion=1\nremoteWeeks=2\nonSiteWeeks=2\nreferenceWeekStart=2026-12-13\n";
     private static final Color DARK_REMOTE_DAY = new Color(0x233E34);
@@ -179,7 +179,7 @@ class AppearancePreferenceTest {
                     new ScriptedICalendarDialogs(),
                     (request, destination, replace) -> new ExportFiles.Publication(destination, Optional.empty()), Runnable::run,
                     new ExportGuard(), message -> { }, message -> { }), () -> { }, theme -> { }));
-            DayCell remoteDay = onEdt(() -> cellOf(panel, LocalDate.of(2026, 12, 1)));
+            DayCell remoteDay = onEdt(() -> cellOf(panel, LocalDate.of(2026, 12, 28)));
             assertAll(
                     () -> assertEquals(Optional.of(ApplicationTheme.DARK), activeTheme()),
                     // Created after the installation, the components have the dark colors without
@@ -592,8 +592,8 @@ class AppearancePreferenceTest {
         CalendarPanel calendar = panel.getCalendarPanel();
         int row = calendar.getVisibleMonth().getWeekStarts().indexOf(weekStart);
         assertTrue(row >= 0, () -> weekStart + " is not visible");
-        calendar.moveFocus(-CalendarMonth.WEEK_COUNT);
-        calendar.moveFocus(row);
+        calendar.moveFocus(CalendarMonth.WEEK_COUNT);
+        calendar.moveFocus(row - CalendarMonth.WEEK_COUNT + 1);
         calendar.selectFocusedWeek();
     }
 }

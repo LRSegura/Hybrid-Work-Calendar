@@ -37,6 +37,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.export.ExportFiles;
@@ -44,6 +45,7 @@ import com.github.lrsegura.hybridworkcalendar.export.ExportScope;
 import com.github.lrsegura.hybridworkcalendar.export.ICalendarExporter;
 import com.github.lrsegura.hybridworkcalendar.export.ICalendarReader;
 import com.github.lrsegura.hybridworkcalendar.export.WorkdayFilter;
+import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
 
 /**
  * The iCalendar export in a running window: what it starts from (the active cycle, the navigation
@@ -55,7 +57,7 @@ import com.github.lrsegura.hybridworkcalendar.export.WorkdayFilter;
 @ExtendWith(FlatLafExtension.class)
 class MainPanelICalendarExportTest {
 
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-11T12:00:00Z"), ZoneOffset.UTC);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC);
     private static final LocalDate WEEK_OF_DECEMBER_13 = LocalDate.of(2026, 12, 13);
     private static final LocalDate WEEK_OF_DECEMBER_6 = LocalDate.of(2026, 12, 6);
     private static final WorkSchedule SAVED = new WorkSchedule(WEEK_OF_DECEMBER_13, 3, 1);
@@ -129,7 +131,7 @@ class MainPanelICalendarExportTest {
         Window window = open();
         assertAll(
                 () -> assertTrue(onEdt(window.action()::isEnabled)),
-                () -> assertEquals(Optional.of(new ICalendarExportAction.Snapshot(SAVED, YearMonth.of(2026, 12), CalendarView.MONTHLY)),
+                () -> assertEquals(Optional.of(new ICalendarExportAction.Snapshot(SAVED, YearMonth.of(2026, 12), CalendarView.MONTHLY, ApplicationLanguage.ENGLISH, Horizons.asOf(CLOCK))),
                         onEdt(window.panel()::exportSnapshot)));
     }
 
@@ -301,9 +303,9 @@ class MainPanelICalendarExportTest {
         Path file = exportFolder().resolve("year.ics");
         assertAll(
                 () -> assertEquals(Path.of("work-calendar-2026.ics"), dialogs.files().suggestions().getFirst()),
-                () -> assertEquals("Exported 261 workdays for 2026 to " + file + ".", onEdt(panel::getStatusText)),
+                () -> assertEquals("Exported 14 workdays for 2026 to " + file + ".", onEdt(panel::getStatusText)),
                 () -> assertEquals(MainPanel.StatusSeverity.INFO, onEdt(panel::getStatusSeverity)),
-                () -> assertEquals(261, ICalendarReader.read(Files.readAllBytes(file)).events().size()),
+                () -> assertEquals(14, ICalendarReader.read(Files.readAllBytes(file)).events().size()),
                 () -> assertArrayEquals(configBefore, Files.readAllBytes(configFile())),
                 () -> assertEquals(modifiedBefore, Files.getLastModifiedTime(configFile())),
                 () -> assertEquals(before, state(panel)),
@@ -379,7 +381,7 @@ class MainPanelICalendarExportTest {
     }
 
     private static ICalendarExportAction.Snapshot snapshot(YearMonth cursor, CalendarView view) {
-        return new ICalendarExportAction.Snapshot(SAVED, cursor, view);
+        return new ICalendarExportAction.Snapshot(SAVED, cursor, view, ApplicationLanguage.ENGLISH, Horizons.asOf(CLOCK));
     }
 
     private static ICalendarExportAction.Snapshot currentSnapshot(MainPanel panel) {
@@ -422,8 +424,8 @@ class MainPanelICalendarExportTest {
             CalendarPanel calendar = panel.getCalendarPanel();
             int row = calendar.getVisibleMonth().getWeekStarts().indexOf(weekStart);
             assertTrue(row >= 0, () -> weekStart + " is not visible");
-            calendar.moveFocus(-CalendarMonth.WEEK_COUNT);
-            calendar.moveFocus(row);
+            calendar.moveFocus(CalendarMonth.WEEK_COUNT);
+            calendar.moveFocus(row - CalendarMonth.WEEK_COUNT + 1);
             calendar.selectFocusedWeek();
         });
     }

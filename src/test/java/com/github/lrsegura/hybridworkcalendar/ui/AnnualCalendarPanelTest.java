@@ -58,6 +58,8 @@ import com.formdev.flatlaf.FlatClientProperties;
 import com.formdev.flatlaf.ui.FlatLineBorder;
 
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
+import com.github.lrsegura.hybridworkcalendar.domain.PlanningHorizon.DayPhase;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 
@@ -70,6 +72,8 @@ import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 class AnnualCalendarPanelTest {
 
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 11);
+    /** Before every year these tests show, so that no date is past. */
+    private static final LocalDate EARLIER = LocalDate.of(2020, 1, 1);
     private static final LocalDate WEEK_OF_NOVEMBER_29 = LocalDate.of(2026, 11, 29);
     private static final WorkSchedule WEDNESDAY_EVERY_FOUR_WEEKS =
             WorkSchedule.singleDayEveryFourWeeks(WEEK_OF_NOVEMBER_29, DayOfWeek.WEDNESDAY);
@@ -211,13 +215,13 @@ class AnnualCalendarPanelTest {
         void matchesDomainAndMonthlyCalendar(String name, WorkSchedule schedule) {
             CalendarPanel monthly = onEdt(CalendarPanel::new);
             for (int year : new int[] {2025, 2026, 2027, 2028}) {
-                show(year, schedule);
+                show(year, schedule, EARLIER);
                 onEdt(() -> {
                     Map<LocalDate, WorkMode> monthlyModes = new HashMap<>();
                     monthly.setWorkSchedule(schedule);
                     for (Month month : Month.values()) {
                         CalendarMonth calendarMonth = new CalendarMonth(YearMonth.of(year, month));
-                        monthly.showMonth(calendarMonth, TODAY);
+                        monthly.showMonth(calendarMonth, EARLIER);
                         for (DayCell cell : monthly.getCells()) {
                             if (cell.isInVisibleMonth()) {
                                 monthlyModes.put(cell.getDate(), cell.getWorkMode());
@@ -226,7 +230,7 @@ class AnnualCalendarPanelTest {
                     }
                     for (CompactDayCell cell : datedCells()) {
                         LocalDate date = cell.getDate();
-                        WorkMode expected = CalendarMonth.isWeekend(date) ? null : schedule.getWorkMode(date);
+                        WorkMode expected = Horizons.expectedMode(date, schedule, EARLIER);
                         assertEquals(expected, cell.getWorkMode(), date::toString);
                         assertEquals(monthlyModes.get(date), cell.getWorkMode(), () -> "monthly differs on " + date);
                         assertEquals(expectedBackground(cell), cell.getBackground(), date::toString);
@@ -238,7 +242,7 @@ class AnnualCalendarPanelTest {
         @Test
         @DisplayName("Without an active cycle, working days are neutral and say so; weekends stay non-working")
         void noActiveCycle() {
-            show(2026, null);
+            show(2026, null, EARLIER);
             onEdt(() -> {
                 for (CompactDayCell cell : datedCells()) {
                     LocalDate date = cell.getDate();
@@ -257,8 +261,8 @@ class AnnualCalendarPanelTest {
         @Test
         @DisplayName("Worked example: Wednesday every 4 weeks from Nov 29, 2026 has Dec 2 and Dec 30 in one December")
         void workedExample() {
-            show(2026, WEDNESDAY_EVERY_FOUR_WEEKS);
-            assertEquals(Set.of(LocalDate.of(2026, 11, 4), LocalDate.of(2026, 12, 2), LocalDate.of(2026, 12, 30)),
+            show(2026, WEDNESDAY_EVERY_FOUR_WEEKS, EARLIER);
+            assertEquals(Set.of(LocalDate.of(2026, 12, 2), LocalDate.of(2026, 12, 30)),
                     onSiteDatesIn(Month.NOVEMBER, Month.DECEMBER));
             List<CompactDayCell> december = onEdt(() -> panel.getMonthPanels().get(11).getCells());
             assertEquals("Wednesday, December 30, 2026 — On-site",
@@ -266,7 +270,7 @@ class AnnualCalendarPanelTest {
                             .findFirst().orElseThrow().getToolTipText()));
 
             // The cycle does not restart on January 1.
-            show(2027, WEDNESDAY_EVERY_FOUR_WEEKS);
+            show(2027, WEDNESDAY_EVERY_FOUR_WEEKS, EARLIER);
             assertEquals(Set.of(LocalDate.of(2027, 1, 27), LocalDate.of(2027, 2, 24), LocalDate.of(2027, 3, 24)),
                     onSiteDatesIn(Month.JANUARY, Month.FEBRUARY, Month.MARCH));
             assertEquals(13, onEdt(() -> datedCells().stream().filter(cell -> cell.getWorkMode() == WorkMode.ON_SITE).count()));
@@ -275,13 +279,14 @@ class AnnualCalendarPanelTest {
         @Test
         @DisplayName("A new schedule recolors the same year, and removing it makes the year neutral again")
         void scheduleChangesRecolor() {
-            show(2026, null);
+            show(2026, null, EARLIER);
             WorkSchedule schedule = new WorkSchedule(LocalDate.of(2026, 1, 4), 3, 1);
-            show(2026, schedule);
+            show(2026, schedule, EARLIER);
             assertEquals(schedule, onEdt(panel::getWorkSchedule));
             assertTrue(onEdt(() -> datedCells().stream().filter(cell -> !cell.isNonWorkingDay())
-                    .allMatch(cell -> cell.getWorkMode() == schedule.getWorkMode(cell.getDate()))));
-            show(2026, null);
+                    .allMatch(cell -> cell.getWorkMode()
+                            == Horizons.expectedMode(cell.getDate(), schedule, EARLIER))));
+            show(2026, null, EARLIER);
             assertTrue(onEdt(() -> datedCells().stream().allMatch(cell -> cell.getWorkMode() == null)));
         }
 
@@ -496,7 +501,7 @@ class AnnualCalendarPanelTest {
         @EnumSource(ApplicationTheme.class)
         @DisplayName("Cells, outlines, headings and day names take the colors of the installed theme")
         void takesThemeColors(ApplicationTheme theme) {
-            show(2026, WEDNESDAY_EVERY_FOUR_WEEKS);
+            show(2026, WEDNESDAY_EVERY_FOUR_WEEKS, EARLIER);
             FlatLafExtension.changeTheme(ApplicationTheme.DARK, panel, panel::refreshTheme);
             if (theme == ApplicationTheme.LIGHT) {
                 FlatLafExtension.changeTheme(ApplicationTheme.LIGHT, panel, panel::refreshTheme);
@@ -525,7 +530,7 @@ class AnnualCalendarPanelTest {
         @Test
         @DisplayName("Dark really changes the compact cells and keeps the year and schedule")
         void darkChangesCells() {
-            show(2026, WEDNESDAY_EVERY_FOUR_WEEKS);
+            show(2026, WEDNESDAY_EVERY_FOUR_WEEKS, EARLIER);
             CompactDayCell onSite = onEdt(() -> datedCells().stream()
                     .filter(cell -> LocalDate.of(2026, 12, 2).equals(cell.getDate())).findFirst().orElseThrow());
             Color light = onEdt(onSite::getBackground);
@@ -543,7 +548,7 @@ class AnnualCalendarPanelTest {
         @DisplayName("A colored date that becomes a placeholder paints nothing: no work-mode color is left behind")
         void placeholderLeavesNoColor(ApplicationTheme theme) {
             FlatLafExtension.changeTheme(theme, panel, panel::refreshTheme);
-            show(2026, new WorkSchedule(LocalDate.of(2025, 12, 28), 3, 1));
+            show(2026, new WorkSchedule(LocalDate.of(2025, 12, 28), 3, 1), EARLIER);
             onEdt(() -> {
                 layOut(panel, 1000, 520);
                 // The Thursday of the first row of January: January 1 in 2026, on-site in this
@@ -558,7 +563,7 @@ class AnnualCalendarPanelTest {
                         "the date is painted on its work-mode color");
                 assertNotEquals(modeColor.getRGB(), date.getRGB(0, 0), "the date keeps its rounded corners");
 
-                panel.showYear(Year.of(2027), TODAY, new WorkSchedule(LocalDate.of(2025, 12, 28), 3, 1));
+                panel.showYear(Year.of(2027), EARLIER, new WorkSchedule(LocalDate.of(2025, 12, 28), 3, 1));
                 layOut(panel, 1000, 520);
                 assertTrue(cell.isPlaceholder());
                 assertFalse(cell.isOpaque());
@@ -577,7 +582,8 @@ class AnnualCalendarPanelTest {
             assertThrows(IllegalArgumentException.class,
                     () -> january.showMonth(new CalendarMonth(YearMonth.of(2026, 2)), TODAY, null));
             assertThrows(IllegalArgumentException.class,
-                    () -> new CompactDayCell().showDate(LocalDate.of(2026, 12, 12), false, WorkMode.REMOTE));
+                    () -> new CompactDayCell().showDate(LocalDate.of(2026, 12, 12), false, WorkMode.REMOTE,
+                            DayPhase.OPEN, false));
         });
     }
 
@@ -627,7 +633,11 @@ class AnnualCalendarPanelTest {
     }
 
     private void show(int year, WorkSchedule schedule) {
-        onEdt(() -> panel.showYear(Year.of(year), TODAY, schedule));
+        show(year, schedule, TODAY);
+    }
+
+    private void show(int year, WorkSchedule schedule, LocalDate today) {
+        onEdt(() -> panel.showYear(Year.of(year), today, schedule));
     }
 
     private List<CompactDayCell> datedCells() {

@@ -54,7 +54,7 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 @ExtendWith(FlatLafExtension.class)
 class ExportCompletionTest {
 
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-01-13T12:00:00Z"), ZoneOffset.UTC);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2027-01-01T12:00:00Z"), ZoneOffset.UTC);
     private static final String WEEKLY = "schemaVersion=3\nscheduleType=WEEKLY\nremoteWeeks=3\nonSiteWeeks=1\n"
             + "referenceWeekStart=2027-01-03\ntheme=LIGHT\nlanguage=ENGLISH\n";
     private static final String SINGLE_DAY = "schemaVersion=3\nscheduleType=SINGLE_DAY_EVERY_FOUR_WEEKS\n"

@@ -1,6 +1,6 @@
 # Hybrid Work Calendar — Functional and Technical Specification
 
-- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). The vacation planner (RF-17, section 11.25) is included in version 0.3.0, published on 2026-12-26 (tag `v0.3.0`, section 11.26). The source now uses the development version `0.4.0-SNAPSHOT` (section 11.27), whose first two stages add work that is not hybrid, 100% on-site or 100% remote (RF-18, section 11.28), and the selection of the reference week in the annual view (RF-19, section 11.29), whose third stage adds navigation with the mouse wheel (RF-20, section 11.30), whose fourth stage adds the import of days from iCalendar (RF-21) and company days off (RF-22, both in section 11.31), whose fifth stage adds suggested names and a confirmation for exports (RF-23, section 11.32), and whose sixth stage makes the layouts adapt to the room there is and reviews the texts of both languages (RF-24, section 11.33), not yet released.
+- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). The vacation planner (RF-17, section 11.25) is included in version 0.3.0, published on 2026-12-26 (tag `v0.3.0`, section 11.26). The source now uses the development version `0.4.0-SNAPSHOT` (section 11.27), whose first two stages add work that is not hybrid, 100% on-site or 100% remote (RF-18, section 11.28), and the selection of the reference week in the annual view (RF-19, section 11.29), whose third stage adds navigation with the mouse wheel (RF-20, section 11.30), whose fourth stage adds the import of days from iCalendar (RF-21) and company days off (RF-22, both in section 11.31), whose fifth stage adds suggested names and a confirmation for exports (RF-23, section 11.32), and whose sixth stage makes the layouts adapt to the room there is and reviews the texts of both languages (RF-24, section 11.33), and whose seventh stage makes it plan from the current date on (RF-25, section 11.34), not yet released.
 - **Application type:** desktop, Java Swing.
 - **Objective:** visualize a hybrid work calendar based on a configurable cycle of on-site and remote weeks, or on one on-site day every four weeks (RF-11), and plan a vacation, also for work that is not hybrid (RF-18).
 - **Persistence:** local properties file; no database.
@@ -39,9 +39,10 @@ After the 0.3.0 release, the user requested support for people who do not work a
 - As of RF-21, add days to the planner from a local iCalendar file or pasted text, after reviewing them.
 - As of RF-23, open a file just exported, or its folder, from a confirmation.
 - As of RF-24, use every window in both languages also with a small screen, a large scale, or a wide font.
+- As of RF-25, plan from the current date on: choose, see, search, and export only dates that are not past, with a cycle that begins at its reference.
 - As of RF-22, register company days off, which are not working days either, apart from public holidays.
 - Restore the last applied cycle when the application restarts (and, as of RF-10, the last saved theme).
-- Calculate the work mode for any date before or after the reference.
+- Calculate the work mode for any date before or after the reference (as of RF-25, the application shows it only from today and the reference on).
 - Visually distinguish remote and on-site weeks using colors and a legend.
 - Allow navigation between months, returning to the current month, and resetting the configuration.
 - Operate locally and without an Internet connection.
@@ -73,6 +74,8 @@ These features may be considered later but must not be implemented as part of th
 | Reference (`referenceWeekStart`) | Sunday of the first week of the on-site block, or, for a single-day schedule, of the week that holds the on-site day. It is a week identifier, not a working day. |
 | On-site day (`onSiteDay`) | Single-day schedule only: the weekday, Monday through Friday, that is on-site in each recurrence week. |
 | Recurrence week | Single-day schedule only: the reference week and every week a multiple of four weeks before or after it. |
+| Today | The local date of the application's clock (RF-25). It can be planned; the dates before it are past. |
+| Coverage of a cycle | The dates from the later of today and the reference on, the only ones whose work mode is shown, counted, or exported (RF-25). |
 | Selected week | Row chosen as the pending reference; does not change the active cycle by itself. |
 | Visible month | Month and year currently displayed. |
 | Active configuration | Last valid parameters (schedule type and its parameters) applied through `Generate` or recovered from the file. |
@@ -92,6 +95,8 @@ The **3×1** notation uses the remote × on-site order. Chronologically, the cyc
 
 ### RF-02. Cycle configuration
 
+> RF-25 supersedes this section where it allows weeks that are over: a new reference needs a workday from today on.
+
 | Field | Control | Value without configuration | Rule |
 | --- | --- | --- | --- |
 | `Schedule type` | `JComboBox` | `Weekly cycle` | `Weekly cycle`, `One on-site day every 4 weeks` (RF-11), `100% on-site`, or `100% remote` (RF-18, without any of the fields below). |
@@ -102,7 +107,7 @@ The **3×1** notation uses the remote × on-site order. Chronologically, the cyc
 
 Only the controls of the selected type are shown. Hidden controls keep their in-session values but are neither validated nor applied; no draft is persisted.
 
-Remove the date text field and any DatePicker used to choose the reference. Do not allow selection of individual days. Display the selected range in the language shown (RF-16; for example, `Dec 13 – Dec 19, 2026`, `13 – 19 dic 2026` in Spanish). Past or future weeks and weeks spanning two months or years can be selected.
+Remove the date text field and any DatePicker used to choose the reference. Do not allow selection of individual days. Display the selected range in the language shown (RF-16; for example, `Dec 13 – Dec 19, 2026`, `13 – 19 dic 2026` in Spanish). Weeks spanning two months or years can be selected, and only weeks with a workday from today on (RF-25).
 
 ### RF-03. Generate calendar
 
@@ -113,7 +118,7 @@ When **Generate** is clicked:
 3. Save the configuration safely according to RF-08 and, if successful, make it the new active cycle.
 4. Redraw the visible month and update the active configuration information. Preserve the selection and visible month.
 
-If there is no selection (or, for a single-day schedule, no on-site day), disable `Generate` or display a clear validation message in the language shown (RF-16). If parameters are invalid or writing fails, display an error in that language; preserve the active cycle and last valid file. Selecting another row or editing the spinners does not change work-mode colors or the file until generation succeeds. Applying again replaces the previous cycle for all dates. A schedule that is not hybrid (RF-18) needs no selection or parameter.
+If there is no selection (or, for a single-day schedule, no on-site day), disable `Generate` or display a clear validation message in the language shown (RF-16). If parameters are invalid or writing fails, display an error in that language; preserve the active cycle and last valid file. Selecting another row or editing the spinners does not change work-mode colors or the file until generation succeeds. Applying again replaces the previous cycle, whose work modes are not shown any more, not even before the new reference (RF-25). A schedule that is not hybrid (RF-18) needs no selection or parameter.
 
 ### RF-04. Monthly calendar
 
@@ -126,11 +131,13 @@ If there is no selection (or, for a single-day schedule, no on-site day), disabl
 - Weekends remain part of the row interaction surface; hovering or clicking over them must highlight or select the entire week, not the day. Do not use `setEnabled(false)` on a receiving component if it prevents this interaction.
 - Correctly display months with 28, 29, 30, and 31 days and year transitions.
 - The annual view selects the same weeks (RF-19), with one selection for both views.
+- Past dates are neutral and cannot be chosen, and a week partly over is highlighted only from today on (RF-25).
 
 ### RF-05. Visual identification
 
 - `Remote`: soft green (`#DDF2E4` in Light, `#233E34` in Dark). `On-site`: soft orange/amber (`#FFE7C2` in Light, `#503C26` in Dark). Monday through Friday only; working-day cells also show the work-mode text when a cycle is active.
 - Without an active cycle: neutral working-day background (`#FFFFFF` in Light, `#282E38` in Dark). `Non-working days`: neutral gray background (`#EDF0F3` in Light, `#21262E` in Dark).
+- Past dates: dimmed number on a neutral background (`#F5F7F9` in Light, `#242932` in Dark), without work mode or marks. Dates before the reference have the neutral background of a calendar without a cycle (RF-25).
 - Current day: border or indicator independent of the work mode, including on weekends.
 - Permanent legend in the language shown (RF-16); tooltip or textual description of work mode to avoid relying on color alone. Weekends are described as `Non-working day`.
 - Hover: when entering any cell or child component of a row, subtly highlight all seven cells as a unit. Moving the cursor within the same row must not cause flickering. Restore the previous appearance on exit.
@@ -143,7 +150,7 @@ If there is no selection (or, for a single-day schedule, no on-site day), disabl
 
 | Control | Behavior |
 | --- | --- |
-| `Previous month` / `Next month` | Go back or forward one month. |
+| `Previous month` / `Next month` | Go back or forward one month; not before the current one (RF-25). |
 | `Today` | Return to the current month. |
 | Month indicator | Name in the language shown (RF-16), for example `January 2027` or `Enero de 2027`. |
 
@@ -245,6 +252,8 @@ Requirement added after the MVP at the user's explicit request.
 
 ### RF-11. One on-site day every four weeks
 
+> RF-25 supersedes this section where it shows on-site days before the reference: the calculation still repeats in both directions, but only the days from today and the reference on are used, and the on-site day of a new reference week must not be past.
+
 Requirement added after the 0.1.0 release at the user's explicit request.
 
 - A second schedule type, selected with `Schedule type`: exactly one chosen working day of the reference week is on-site; the other four working days of that week and every working day of the following three weeks are remote. In the fifth week the same weekday is on-site again, and the cycle repeats indefinitely in both directions. It is a recurring 28-day schedule, not a calendar-month schedule: some months contain two on-site days, and navigation never realigns it.
@@ -255,6 +264,8 @@ Requirement added after the 0.1.0 release at the user's explicit request.
 - Restart restores the type, reference, and on-site day (RF-01, RF-08); `Reset` returns to the weekly cycle (RF-07), and restarting after it does not recover the single-day schedule.
 
 ### RF-12. Annual calendar view
+
+> RF-25 supersedes this section where it opens earlier years or months: the first year is the current one, and its months that are over are shown but not opened.
 
 Requirement added after the 0.1.0 release at the user's explicit request. It supersedes the exclusion of an annual view from the MVP (section 2.2); the monthly calendar remains the main view. As of RF-19, which supersedes the statements below that differ, the reference week can also be selected in the annual view.
 
@@ -299,6 +310,8 @@ In Annual, the title shows only the year (for example `2027`) and the arrows and
 - Nothing about the annual view is persisted: the view, cursor, and scroll position are session-only. The file format (`schemaVersion=2`, version 1 compatibility), path, and saving rules are unchanged (RF-08).
 
 ### RF-13. PDF export
+
+> RF-25 supersedes this section where it describes past dates or dates before the reference, which are printed without a work mode, and makes the export depend on what the period has from today on.
 
 > RF-17 extends this export with the vacation and holidays shown, and makes it available without an active schedule when there is one of them to export. The rest of this section applies unchanged.
 
@@ -390,6 +403,8 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 - Expanded sections are session-only and never saved; the configuration file is not read or written.
 
 ### RF-15. iCalendar export
+
+> RF-25 supersedes this section where it includes past dates or dates before the reference, which give no workday events.
 
 > RF-17 extends this export with the vacation and holidays shown, and makes it available without an active schedule when there is one of them to export. The rest of this section applies unchanged.
 
@@ -511,6 +526,8 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 
 ### RF-17. Vacation planner
 
+> RF-25 supersedes this section where it allows starts and search ranges before today, or gives on-site and remote days that the cycle does not cover.
+
 Requirement added after the 0.2.0 release at the user's explicit request. It supersedes, for the planner only, the exclusion of holidays, vacations, and the selection of individual days, and the rule that an export needs an active schedule. It changes no rule of the work cycle: `WorkSchedule` never sees a holiday or a vacation, and a date can be both nominally on-site and a vacation day.
 
 > RF-22 adds company days off, which are excluded from the working days as holidays are, and RF-21 lets days be imported as well as entered by hand. Where they differ from this section, they prevail: the working day, the dialog (now `Non-working days...`), one more measure, one more mark, and one more kind of event. The rest applies unchanged.
@@ -607,6 +624,8 @@ vacation.days=10
 
 ### RF-18. Work that is not hybrid
 
+> With RF-25, also in these modes nothing before today is chosen, marked, or exported. The last hybrid cycle can be applied again with its past reference, unchanged.
+
 Requirement added after the 0.3.0 release at the user's explicit request, for version 0.4.0. It lets people who work every day at the same place use the planner and its exports. Where it differs from RF-01 to RF-17, it supersedes them; with a hybrid cycle or without a schedule, they apply unchanged.
 
 **Types.** `Schedule type` also offers `100% on-site` (`FULLY_ON_SITE`; Spanish `100% presencial`) and `100% remote` (`FULLY_REMOTE`; `100% remoto`), after the two hybrid types. Every date has that one work mode in the domain. They have no reference, week counts, or on-site day, and asking for one is a programming error. They are applied only by choosing them and pressing `Generate`: missing or invalid data is never read as one of them, and an applied one is not the same as having no schedule. A new installation still starts with the unconfigured weekly cycle.
@@ -641,6 +660,8 @@ One rule decides all of this: Work Schedule is available unless the active sched
 
 ### RF-19. Reference week selection in the annual view
 
+> RF-25 supersedes this section where it selects weeks through past dates or starts the focus on them.
+
 Requirement added after RF-18 at the user's explicit request, for version 0.4.0. It supersedes the statements of RF-12 that reserved the selection to the monthly view. It adds no schedule type, setting, or saved entry.
 
 **When.** In Work Schedule, while the chosen schedule type is hybrid, with or without an active schedule, and so also while a cycle is being set up to replace work that is not hybrid (RF-18). With a chosen type that is not hybrid, dates have neither hover nor selection. In the vacation planner, dates choose the start of the vacation, as in RF-17, whatever the type.
@@ -664,6 +685,8 @@ Requirement added after RF-18 at the user's explicit request, for version 0.4.0.
 **Out of scope:** selection of single days or ranges of weeks, changing year with the arrow keys, and navigation with the mouse wheel (later added by RF-20).
 
 ### RF-20. Navigation with the mouse wheel
+
+> With RF-25, the wheel stops at the current month or year, as the arrows do.
 
 Requirement added after RF-19 at the user's explicit request, for version 0.4.0. It supersedes the exclusion of RF-19. It is a shortcut for the previous and next arrows, which stay as they are, and it adds no control, setting, or saved entry.
 
@@ -814,13 +837,65 @@ Requirement added after RF-23 at the user's explicit request, for version 0.4.0.
 
 **Out of scope:** a saved window size, a smaller font to make things fit, other languages, and a new design.
 
+### RF-25. Planning from the current date on
+
+Requirement added after RF-24 at the user's explicit request, for version 0.4.0. The application plans what is ahead; it is not a record of what was worked. RF-25 supersedes the earlier sections wherever they select, show, search, or export dates before today or before the start of the cycle. The calculation of the cycle (section 5.2), the saved file, and the types of RF-18 do not change.
+
+**Terms.** *Today* is the local date of the application's clock, and it is included in what can be planned. The *coverage* of a hybrid cycle starts on the later of today and the Sunday of its reference.
+
+**Dates that can be chosen.**
+
+| Choice | Rule |
+| --- | --- |
+| Reference week | Through a date from today on, in a week with a Monday to Friday from today on. The reference is still the true Sunday, also if it is past or in the previous year. Holidays do not count here. |
+| On-site day of a single-day schedule | Its date in the reference week must be today or later. Otherwise `Generate` is disabled and a message asks for another day or a later week; neither is changed for the user. Either can be chosen first. |
+| Start of a vacation | Today or later, and a working day as in RF-17. |
+
+- It is the same with the mouse and the keyboard, in both views, and in the adjacent dates of Monthly. On Wednesday, the present week is chosen from Wednesday to Saturday; on Saturday, the first one is the next. On Friday, January 1, 2027, the week of December 27, 2026 can be chosen through January 1 or 2.
+- A date that cannot be chosen has no hover, and choosing it changes nothing and says why. The keyboard starts on the first date or week that can be chosen and does not go before it. The outline and the hover of a week cover only its dates from today on.
+
+- What counts is the date the user acted on and the day it is then, not the day the calendar was drawn: just after midnight, a click on yesterday, or `Enter` on it in Annual, selects nothing, although its week can still be chosen through today. The arrow keys of Monthly act on a whole week, so there `Enter` still selects the present one. If the clock went back, a date still drawn as past can be chosen.
+
+**Periods.** The first one is the current month in Monthly and the current year in Annual. There the previous arrow is disabled, and its tooltip says why; the wheel does nothing. Going back to the current year in Annual moves the cursor from a month that is over to the current one. Annual keeps the twelve months of the current year, but the names of those that are over do not open them. The next arrow is disabled at the last period that can be shown.
+
+**What the dates show.**
+
+| Date | Shown |
+| --- | --- |
+| Past | Its number, dimmed, on a neutral background, and `Past date, unavailable for planning` in its description. No work mode, holiday, vacation, or selection. |
+| From today on, before the reference | A neutral date, `Work cycle has not started`, with its holidays and vacation. |
+| In the coverage, Monday to Friday | The work mode of the cycle, with its phase: a cycle that began long ago is neither moved nor restarted. |
+| Saturday and Sunday | As before. |
+
+For example, as of June 15, 2027, a 3×1 cycle with its reference on July 4 shows no work mode until July 5; July 5 to 9 are on-site, July 12 to 30 remote, and August 2 to 6 on-site. A cycle that starts later and replaces the active one leaves the days before it without a work mode, once it is saved: there is one cycle, not a sequence of them.
+
+**Saved cycles.** A valid reference in the past is restored as it is, whatever its age, and nothing is rewritten. `Generate` accepts it again if nothing else changed, and so it does with the last hybrid cycle (RF-18). A candidate that differs in anything from both needs a reference that can be chosen today.
+
+**Vacations.**
+
+- A saved vacation that has started keeps its start, count, last day, and return; it is a `Vacation in progress` until the day of return, and only its remaining dates are marked and exported. From the day of return on it is a `Saved vacation completed`, without marks or exports, and stays in the file until it is replaced or deleted.
+- `Save plan` accepts only starts from today on. A simulation whose start passes is kept with the reason, and is neither saved nor exported; it does not become a vacation in progress.
+- On-site and remote days are given only if every vacation day is in the coverage. Otherwise both are `Unavailable`, with the reason in the tooltip, never zero or a part. The dates and the other measures are given all the same.
+
+**Best dates.** The suggested range starts no earlier than today, and a range that does is refused. For `On-site days avoided`, starts whose on-site days are not known are left out; if none is left, the message suggests another range or measure. For the other measures they are listed, and in a tie they go after any known count, zero included. `Use this start` checks the date again.
+
+**Exports.** The day an export begins is captured with the rest of its snapshot, before the first dialog, and decides everything in it; the writers never read the clock for that (`DTSTAMP` is still the moment of writing).
+
+- A period that is over is refused. An export is available only if something of the period from that day on can be exported: a workday in the coverage, a holiday or company day off, or a day of the vacation.
+- PDF keeps the whole month or year. Past dates and dates before the cycle are neutral, and are in the legend if there are any. If the period has a cycle but no workday, a line says so. The line of the vacation has its original dates.
+- iCalendar has no event before that day, and no workday before the cycle. The kinds of event available are those of the period chosen in the options, which change with it; a kind wanted for one period is selected again when it is available.
+
+**Change of day.** The date is checked every minute while the window exists, when it gets the focus, and before each choice, navigation, `Generate`, `Save plan`, search, and export. A new date moves today, the first period, and the coverage. The active cycle, the saved plan, valid pending choices, a later period, the mode, the view, the theme, and the language stay. A pending choice that is no longer valid stays shown, with the reason, and is not replaced. Nothing is written. What was accepted before the change of day is finished.
+
+**Out of scope:** a history of work or of earlier cycles, several saved plans, the days left of a vacation, and hiding past days from the list of non-working days or from the import.
+
 ## 5. Business rules and algorithm
 
 ### 5.1. Principles
 
 1. Each week starts on Sunday and ends on Saturday. The five days from Monday through Friday are working days.
 2. The reference is the Sunday of the selected row, the first week of the on-site block.
-3. The cycle repeats without interruption backward and forward in time; its duration is the sum of both blocks.
+3. The calculation repeats the cycle without interruption backward and forward in time; its duration is the sum of both blocks. The application uses its result only from today and the reference on (RF-25), through `PlanningHorizon`.
 4. It is not affected by holidays, vacations (RF-17), company days off (RF-22), month or year transitions, or leap years.
 5. Do not generate or store a history of dates. The domain can classify any day by its week, but the UI does not paint work-mode colors on weekends.
 
@@ -1069,6 +1144,7 @@ hybrid-work-calendar/
     │           │   ├── WorkMode.java
     │           │   ├── WorkSchedule.java
     │           │   ├── CalendarMonth.java
+    │           │   ├── PlanningHorizon.java               (RF-25)
     │           │   ├── {Holiday,HolidayCalendar,PlannerDates}.java     (RF-17, with the files below)
     │           │   ├── {RegisteredDay,DayCategory,CompanyDayOff}.java  (RF-22)
     │           │   ├── {VacationRequest,VacationCalculator,VacationOutcome,VacationResult}.java
@@ -1262,6 +1338,7 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | `WorkMode` | Enum with `REMOTE` and `ON_SITE`. |
 | `ScheduleType` | Enum with `WEEKLY`, `SINGLE_DAY_EVERY_FOUR_WEEKS`, `FULLY_ON_SITE`, and `FULLY_REMOTE`, and whether each is hybrid (RF-18); its names are persisted (RF-08). |
 | `WorkSchedule` | Immutable model of the active configuration of any type, invariant validation, work-mode calculation by date, and `hybridCycleOf`, the cycle to show or export, if any (RF-18). Does not depend on Swing. |
+| `PlanningHorizon` | The current date as an immutable value, and all rules that depend on it (RF-25): past dates, periods, new references, phases of a date, and the work mode of a date in the coverage. No clock, no Swing. |
 | `CalendarMonth` | Dates of the visible month: 42 consecutive dates, rows identified by their Sunday, days of the month and adjacent days. Does not depend on Swing or know about work modes. |
 | `Appearance` | Installation of the saved theme at startup (with `Light` as a fallback) and runtime theme switching with validation and recovery; registers resources from `ui/theme`. Does not read or write files. |
 | `ApplicationTheme` | Enum with `LIGHT` and `DARK`, their display name, FlatLaf look and feel, and `ThemePreference`. |
@@ -1691,6 +1768,21 @@ Real component trees are laid out in a content area of a given size, never at th
 | T117 | Nested scrolling | A target outside a larger inner scroll pane and outside the outer one, on both axes, is in view in both; nothing moves if it already is; dates of Annual and Monthly at 200%, on Tab and with the arrow keys; rows of a table while it has the focus; no scrolling after a click or when the window is activated. |
 | T118 | Both marks on a date | At the least size of a date, and in the calendar at every width in both modes: number, letter, and both marks whole and apart, in both languages and themes and at each scale; the name again with room; no letter without a work mode. |
 
+### 9.17. Tests of planning from the current date on (RF-25)
+
+The clock is given by the test and moved by it, never by waiting. Expected dates come from worked examples or from a calculation of the test (`Horizons`), not from the classes tested. Earlier tests whose dates were past were moved to an earlier today.
+
+| ID | Case | Expected result |
+| --- | --- | --- |
+| T119 | Date policy (`PlanningHorizonTest`) | Yesterday, today, and tomorrow over months, years, and the leap day; reference weeks on Wednesday, Friday, Saturday, and Sunday, and across two years; on-site day; periods without overflow. |
+| T120 | Coverage | The example of RF-25, also opened in the middle of the cycle; several patterns; no work mode without a hybrid cycle. |
+| T121 | Vacations and search | In progress and completed, unknown and zero work modes, order of unknown counts, ranges from today on. |
+| T122 | Window (`FuturePlanningTest`) | Refused and accepted dates with mouse and keyboard in both views, outline of a week partly over, single day in either order, limits of navigation and months that are over, descriptions, saved and last cycles, failed save of a later cycle. |
+| T123 | Change of day | Midnight, new year, days of clock changes, pending week, simulation, accepted save, no write, check only while in a window. |
+| T124 | Exports (`FutureExportTest`) | Periods that are over, availability by period, captured day, events of the months equal to those of the year, vacation in progress, one PDF page with neutral dates, legend, and labels in both languages. |
+| T125 | Appearance | Contrast of past dates in both themes, and an unavailable arrow painted as disabled. |
+| T126 | Choice in a calendar drawn before the day changed | Yesterday refused by click in both views and by keyboard in Annual, whole week accepted by keyboard in Monthly; earlier choice, active cycle, and file unchanged; end of the week, new year, adjacent dates, clock going back, single day, old reference, and vacation start. |
+
 ## 10. MVP acceptance criteria
 
 - [x] Builds with Maven and Java 25 LTS; retains the MIT license.
@@ -1835,6 +1927,17 @@ Acceptance criteria for RF-24 (post-MVP, in development for version 0.4.0; see 1
 - [x] Each concept has one name in each language; both bundles have the same keys and arguments.
 - [x] Schedule rules, export contents apart from the two legend names, configuration, and dependencies are unchanged.
 - [ ] Manual verification on a desktop (checklist in section 11.33).
+
+Acceptance criteria for RF-25 (post-MVP, in development for version 0.4.0; see 11.34):
+
+- [x] A new vacation starts today or later; a new reference is a week with a workday left, and a new single-day schedule has its on-site day ahead.
+- [x] No way of navigating reaches an earlier month or year; Annual keeps the twelve months of the current year.
+- [x] Work modes are shown, counted, searched, and exported only from today and the reference on, with the phase of the cycle unchanged.
+- [x] Saved cycles with a past reference and vacations in progress are kept as they are, and nothing is written when the date changes.
+- [x] Unknown on-site days are never shown or compared as zero.
+- [x] Both exports use one captured day, and hold no past event, mark, or work mode.
+- [x] Configuration format, dependencies, and the behavior of RF-18 are unchanged.
+- [ ] Manual verification on a desktop (checklist in section 11.34).
 
 ## 11. Incremental development plan
 
@@ -2374,7 +2477,7 @@ The vacation planner had been merged with [pull request #19](https://github.com/
 - [x] Align README.md, AGENTS.md, and SPECIFICATION.md with the published 0.3.0 and the current development build.
 - [x] Run automated validation and review the changes, with JDK 25: `mvn clean verify` (1,436 tests, no failures, errors, or skips); release notes regression checks (10 of 10); `project-version.sh` reports `0.4.0-SNAPSHOT`; `validate-release-version.sh v0.4.0` rejects the SNAPSHOT, as intended; the development `.deb` (`0.4.0~SNAPSHOT`), `.tar.gz`, and JAR built and verified with their checksums; the release notes say `No changes documented yet. This is a development build.`; and About, opened from the JAR in a desktop session with an isolated configuration, shows `0.4.0-SNAPSHOT` and `Development build`.
 
-At that time, no feature scope or release date for version 0.4.0 had been defined. The maintainer later requested work that is not hybrid (RF-18, section 11.28), the reference week in the annual view (RF-19, section 11.29), the mouse wheel (RF-20, section 11.30), the import of days and company days off (RF-21 and RF-22, section 11.31), and suggested names and a confirmation for exports (RF-23, section 11.32); any other functionality requires an explicit request (section 12).
+At that time, no feature scope or release date for version 0.4.0 had been defined. The maintainer later requested work that is not hybrid (RF-18, section 11.28), the reference week in the annual view (RF-19, section 11.29), the mouse wheel (RF-20, section 11.30), the import of days and company days off (RF-21 and RF-22, section 11.31), suggested names and a confirmation for exports (RF-23, section 11.32), adaptive layouts (RF-24, section 11.33), and planning from the current date on (RF-25, section 11.34); any other functionality requires an explicit request (section 12).
 
 ### 11.28. Post-0.3.0 iteration — Work that is not hybrid (stage 1 of 0.4.0)
 
@@ -2500,6 +2603,43 @@ At that time, no feature scope or release date for version 0.4.0 had been define
 - [x] Review of the texts and mnemonics of both languages.
 - [x] Automated tests (section 9.16) and documentation; `mvn clean verify` (1,928 tests with the corrections of the review, no failures, errors, or skips), also with only DejaVu Sans, and release notes regression checks (10 of 10), run locally.
 - [ ] Manual verification by the maintainer, with a disposable configuration: the main window at its initial and minimum sizes, maximized, and resized slowly across each change of rows, in both languages, themes, modes, and views; 100%, 150%, and 200% scaling and a second screen with another scale; a small screen or resolution, where the content scrolls; Tab and Shift+Tab through scrolled content, the arrow keys in both calendars, and clicks on dates that are partly in view; the wheel over each calendar, the rest, and the summary; a change of language and theme with pending and invalid settings; each dialog on a small screen, resized, and with a long list; a message box with a long path; the file dialogs; and the JAR and the Debian package.
+
+### 11.34. Post-0.3.0 iteration — Planning from the current date on (stage 7 of 0.4.0)
+
+**Objective:** make the application plan from today on, with a cycle that begins at its reference (RF-25).
+
+**Decisions:**
+
+- `PlanningHorizon`, an immutable value with the current date, is the only place with the rules about past dates, coverage, reference weeks, and periods. It is passed to the calendars, the calculator, the search, and the exports; `WorkSchedule` still classifies any date and knows no clock.
+- A date without a work mode is an empty value, never `REMOTE` or a weekend.
+- The rules about new choices are applied to choices, not when the file is read, so old configurations stay valid without a migration.
+- A candidate equal to the active schedule or to the last hybrid cycle is a restoration. Comparing whole schedules leaves no way to change an old cycle while keeping its reference.
+- A saved vacation in progress is told from an expired simulation by being the saved plan, unchanged.
+- The search puts unknown counts after every known one in a single order, so that the comparison stays transitive.
+- The calendars give the controller the date the user acted on, or the row for the keyboard in Monthly, before they change anything; it takes the current date and accepts or refuses. A Sunday alone would not tell a date that has just passed from one that is left in the same week.
+- A Swing timer once a minute, plus a check before each action, is enough and leaves nothing running when the window is closed.
+- In Annual the names of the months that are over are disabled buttons without the chevron, so the months keep their places.
+
+**Tasks:**
+
+- [x] Date policy in the domain, vacations, and search.
+- [x] Calendars, navigation, `Generate`, planner, and change of day.
+- [x] PDF and iCalendar exports.
+- [x] Texts in both languages, automated tests (section 9.17), and documentation; `mvn clean verify` (2,088 tests, no failures, errors, or skips) and the release notes regression checks.
+
+Manual checks pending on a desktop, with an isolated configuration (`java -Duser.home=<temporary folder> -jar ...`):
+
+- [ ] An old saved cycle keeps its phase and its reference.
+- [ ] Past vacation starts and weeks cannot be chosen, with mouse and keyboard in both views; today and later dates can.
+- [ ] One on-site day every four weeks with a day of the present week that is over, then with one that is left.
+- [ ] A cycle that begins months ahead: neutral dates before it, colors from it on.
+- [ ] Previous at the first month and year with button, wheel, and keyboard; names of months that are over; `Today`, `Reset`, and the return from a later year.
+- [ ] Vacations before, across, and after the start of a cycle, and `Find best dates...` around it.
+- [ ] A vacation in progress and a completed one.
+- [ ] PDF and iCalendar of the current period and of a later one, from both modes.
+- [ ] 100% on-site and 100% remote, and the return to the last hybrid cycle.
+- [ ] Both languages and themes, larger fonts and scales: past dates can be read and look unavailable.
+- [ ] A change of day with the window open, if practical (covered only by automated tests otherwise).
 
 ## 12. Possible future enhancements (not committed)
 

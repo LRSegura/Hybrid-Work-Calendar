@@ -22,7 +22,7 @@ Hybrid Work Calendar shows a large monthly calendar in which every working day i
 - **one on-site day every 4 weeks**: you choose a week and one of its working days, which is
   on-site again every 28 days, while every other working day is remote.
 
-The application then classifies any past or future date. An **annual view** shows the twelve
+The application then shows how you work on every day ahead, from the week you choose on. An **annual view** shows the twelve
 months of a year at a glance with the same colors, and opens any of them in the monthly calendar.
 The month or year shown can be **exported to PDF**, as a one-page A4 document ready to print or
 share, or **exported to iCalendar** to import into another calendar. A **vacation planner** shows,
@@ -521,11 +521,10 @@ it with a new patch version.
    selected and its range is shown in the **First on-site week** field, for example
    `Dec 13 – Dec 19, 2026`. It can also be selected in the [annual view](#annual-view).
 3. Press **Generate**. The cycle is saved and then applied: Monday to Friday are colored and
-   labeled `Remote` (green) or `On-site` (orange), in past and future months alike. Saturday and
-   Sunday always stay neutral gray.
+   labeled `Remote` (green) or `On-site` (orange), from the selected week or from today on, whichever
+   is later. Saturday and Sunday always stay neutral gray.
 4. Changing the schedule type, the spinners, the on-site day or the selected week has no effect,
-   and is not saved, until you press **Generate** again. Generating again replaces the cycle for
-   every date.
+   and is not saved, until you press **Generate** again. Generating again replaces the cycle.
 5. Use the arrow buttons on either side of the month to change month and **Today** to return to
    the current month. Navigation keeps the selection and is never saved. **Annual** shows the
    whole year (see [Annual view](#annual-view)).
@@ -545,6 +544,24 @@ spinners or on-site day, selected week and colors) and shows the current month, 
 The legend explains the colors; today has a red border and the selected week a blue one. Every
 day also has a tooltip describing its date and work mode.
 
+### Dates ahead
+
+*In development for version 0.4.0; the published versions also show and select past dates.*
+
+Hybrid Work Calendar plans what is ahead; it is not a record of what you worked.
+
+- **Past dates** are dimmed and cannot be chosen, neither as the first week of a cycle nor as the start
+  of a vacation. The present week can be chosen, from today on, while it has a workday left.
+- The calendar begins at the **current month**, or the current year in **Annual**, where the months that
+  are over can be read but not opened.
+- **A cycle begins in the week you choose.** Days before it have no color. If you choose a week two months
+  ahead, the days until then stay neutral, and you can still plan holidays and vacations on them.
+- **What you had saved stays valid.** A cycle that began in the past keeps its week and its phase. To change
+  its settings, choose a week that is not over.
+- A saved vacation that has begun is shown as **Vacation in progress** with its original dates. After you
+  return, it is a **Saved vacation completed**, until you replace or delete it.
+- When the day changes with the window open, the calendar follows. Nothing is saved because of it.
+
 ### One on-site day every 4 weeks
 
 1. Choose **One on-site day every 4 weeks** in **Schedule type**. The week counts are replaced by
@@ -556,7 +573,7 @@ day also has a tooltip describing its date and work mode.
    every four weeks.` Selecting another row keeps the chosen day.
 3. Press **Generate**. That day is `On-site`; the other four working days of its week and every
    working day of the next three weeks are `Remote`; and the same weekday is on-site again in the
-   fifth week, before and after the reference alike. The summary reads, for example,
+   fifth week, and so on. In the present week, the on-site day cannot be one that has passed. The summary reads, for example,
    `Active: Wednesday every 4 weeks`.
 
 This is a recurring **28-day** schedule, not a monthly one: the on-site day comes back every four
@@ -603,7 +620,7 @@ and switching views changes, applies and saves nothing.
 - The colors are always those of the **active** schedule, the one last applied with **Generate**,
   for either schedule type; editing the settings changes nothing until **Generate** succeeds.
 - In **Annual**, the title shows the year, the arrows go to the previous or next year, and
-  **Today** goes to the current year. The monthly view remembers its month: from June 2027,
+  **Today** goes to the current year, the first one. The monthly view remembers its month: from June 2027,
   **Annual** shows 2027, the next year arrow shows 2028, and **Monthly** then shows June 2028.
 - **Click a month name** (or move to it with Tab and press Enter or Space) to open that month in
   the monthly view. Opening a month selects nothing.
@@ -637,8 +654,8 @@ Schedule** and in **Vacation Planner**.
 | **Monthly** | Previous month | Next month |
 | **Annual** | Previous year | Next year |
 
-It only changes what you see: it selects, applies and saves nothing. A very fast or long gesture is
-held to about eight steps a second, and nothing moves after you stop. The wheel does nothing together
+It stops at the current month or year, and only changes what you see: it selects, applies and saves
+nothing. A very fast or long gesture is held to about eight steps a second, and nothing moves after you stop. The wheel does nothing together
 with Ctrl, Alt or Shift, or over the rest of the window.
 
 When the twelve months do not fit in the window, the wheel over them still changes the year. To move
@@ -654,8 +671,8 @@ annual calendars. **Work Schedule** goes back to choosing the work cycle; switch
 1. Enter the **Vacation days** to spend: working days, from 1 to 366. Anything else is explained and
    stays as you typed it, without a result, until you correct it.
 2. Click the first day of the vacation in the monthly or the annual calendar, or move with the
-   arrow keys and press Enter or Space. It must be a working day: Monday to Friday and not a
-   registered holiday or company day off.
+   arrow keys and press Enter or Space. It must be a working day, today or later: Monday to Friday and
+   not a registered holiday or company day off.
 3. The result is shown at once: a solid violet strip marks each vacation day, and a hollow one the
    weekends and holidays around and between them. The panel on the right shows:
    - **Vacation starts**, **Vacation ends** (the last vacation day) and **Return to work**;
@@ -663,7 +680,8 @@ annual calendars. **Work Schedule** goes back to choosing the work cycle; switch
    - **Continuous days off**, which also counts the weekends and holidays right before and after;
    - **Weekday holidays** during the vacation, and **Company days off** if you have registered any;
    - **On-site days avoided** and **Remote days covered** by the active cycle (`Unavailable`
-     without one, and not shown if you work 100% on-site or 100% remote).
+     without one or if some vacation day is past or before the cycle begins, and not shown if you work
+     100% on-site or 100% remote).
 4. **Save plan** keeps it. Until then it is an **Unsaved simulation**: try as many as you like.
 
 For example, 10 days from Monday, January 11, 2027 end on Friday, January 22, with 16 continuous
@@ -718,10 +736,11 @@ of your computer or text that you paste, and never connects to an address.
 - A file that is damaged, incomplete, larger than 2 MB or with more than 10,000 events is refused.
 - Importing the same calendar again adds nothing new.
 
-**Best dates.** **Find best dates...** tries every working day between two dates, at most 366 days
-apart, as the start of a vacation with the days you entered, and lists the ten best by on-site days
+**Best dates.** **Find best dates...** tries every working day between two dates, from today on and at
+most 366 days apart, as the start of a vacation with the days you entered, and lists the ten best by on-site days
 avoided, continuous days off or weekday holidays; ties are decided by the other two and then by the
-earliest start. The vacation may end after the range. **Use this start** shows the selected one as a
+earliest start. A vacation whose on-site days are not known, because the cycle begins later, is not
+compared by them. The vacation may end after the range. **Use this start** shows the selected one as a
 simulation, without saving it.
 
 **Exports.** Both exports take the vacation shown: the saved plan in Work Schedule, the simulation in
@@ -732,10 +751,13 @@ the planner. Exporting a simulation does not save it.
 **File → Export to PDF...** (or `Ctrl+E`; with the keyboard, Alt+F then E) saves what the calendar
 shows as a one-page PDF document:
 
-- in the **Monthly** view, the month shown, with every date labeled `Remote`, `On-site` or
+- in the **Monthly** view, the month shown, with its dates labeled `Remote`, `On-site` or
   `Non-working day`;
 - in the **Annual** view, the twelve months of the year shown, four by three, with `R` or `O` next
-  to every working day, whatever part of the year is scrolled into view.
+  to the working days, whatever part of the year is scrolled into view.
+
+Past dates, and those before the cycle begins, are printed without a work mode or marks of past
+holidays; the legend tells them apart.
 
 The document is in the language the application shows when you choose **Export to PDF...** (see
 [Language](#language)): in Spanish, `Remoto`, `Presencial` and `Día no laborable`, and `R` or `P`
@@ -752,9 +774,8 @@ months' days are left blank, and today is not marked.
 - Holidays, company days off and the vacation shown (see [Vacation planner](#vacation-planner)) are
   marked too, with a legend and a line with the dates of the whole vacation. The names of the holidays
   and company days off are not printed.
-- Export is available once a hybrid schedule is active: after **Generate**, or at start with a saved
-  schedule. Without one, or with 100% on-site or 100% remote, it is available only when the period
-  shown has a holiday, a company day off or part of the vacation. It always exports the **active** schedule:
+- Export is available when the period shown has something from today on: workdays of the active
+  cycle, a holiday, a company day off or part of the vacation. It always exports the **active** schedule:
   changes not yet applied with **Generate** are never exported.
 - The save dialog suggests a [name](#file-names-and-confirmation) such as `work-calendar-2027-01.pdf`.
   A name without an extension gets `.pdf`; a name with another extension, such as `.txt`, is refused so
@@ -806,7 +827,8 @@ events do not repeat by themselves: export a longer period, or export again, whe
   `Vacation`, `Public holiday: <its name>` or `Company day off: <its name>`; a date that is both is one
   event with both. If you include only the work schedule, the file has every workday of
   the cycle, vacation or not. Holidays and company days off on a weekend are included too.
-- Export is available once a hybrid schedule is active, or a vacation, holiday or company day off can be exported, and always uses the
+- Nothing before today is included, nor workdays before the cycle begins. **Include** offers what the
+  period chosen has. Export is available when the month or its year has something, and always uses the
   **active** schedule: changes not yet applied with **Generate** are never exported. Only one
   export, PDF or iCalendar, runs at a time.
 - If the choice has no matching workday, for example a month inside a long remote block with

@@ -8,6 +8,8 @@ import java.awt.RenderingHints;
 import java.awt.geom.Path2D;
 import java.util.Objects;
 
+import javax.swing.UIManager;
+
 import com.formdev.flatlaf.icons.FlatAbstractIcon;
 
 /**
@@ -44,7 +46,8 @@ final class ChevronIcon extends FlatAbstractIcon {
     protected void paintIcon(Component component, Graphics2D graphics) {
         graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         graphics.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
-        graphics.setColor(color);
+        boolean enabled = component == null || component.isEnabled();
+        graphics.setColor(enabled ? color : UIManager.getColor("Button.disabledText"));
         graphics.setStroke(new BasicStroke(STROKE_WIDTH, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         // The point sits at the side the chevron points to, centered vertically.
         float tip = direction == Direction.LEFT ? 6f : 10f;

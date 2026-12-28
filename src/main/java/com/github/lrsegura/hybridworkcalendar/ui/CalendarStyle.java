@@ -34,6 +34,9 @@ final class CalendarStyle {
 
     static final String WORKING_DAY_BACKGROUND = PREFIX + "workingDayBackground";
     static final String NON_WORKING_DAY_BACKGROUND = PREFIX + "nonWorkingDayBackground";
+    /** A Monday to Friday before the current date (RF-25), and the number of any past date. */
+    static final String PAST_DAY_BACKGROUND = PREFIX + "pastDayBackground";
+    static final String PAST_DAY_TEXT = PREFIX + "pastDayForeground";
     static final String REMOTE_BACKGROUND = PREFIX + "remoteBackground";
     static final String ON_SITE_BACKGROUND = PREFIX + "onSiteBackground";
     static final String CELL_BORDER = PREFIX + "cellBorderColor";
@@ -113,7 +116,8 @@ final class CalendarStyle {
     static final String STYLE_OPTIONS_HINT = "optionsHint";
 
     private static final List<String> COLOR_KEYS = List.of(
-            WORKING_DAY_BACKGROUND, NON_WORKING_DAY_BACKGROUND, REMOTE_BACKGROUND, ON_SITE_BACKGROUND,
+            WORKING_DAY_BACKGROUND, NON_WORKING_DAY_BACKGROUND, PAST_DAY_BACKGROUND, PAST_DAY_TEXT, REMOTE_BACKGROUND,
+            ON_SITE_BACKGROUND,
             CELL_BORDER, DAY_TEXT, NON_WORKING_DAY_TEXT, ADJACENT_MONTH_DAY_TEXT,
             ADJACENT_MONTH_NON_WORKING_DAY_TEXT, MODE_TEXT, ADJACENT_MONTH_MODE_TEXT, DAY_NAME_TEXT,
             WEEKEND_DAY_NAME_TEXT, TODAY_OUTLINE, WEEK_SELECTION_OUTLINE, WEEK_SELECTION_FILL,

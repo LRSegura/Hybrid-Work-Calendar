@@ -43,6 +43,7 @@ import com.formdev.flatlaf.FlatClientProperties;
 
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
@@ -57,7 +58,7 @@ import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 class MainPanelTest {
 
     /** Friday, December 11, 2026, at noon UTC. */
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-11T12:00:00Z"), ZoneOffset.UTC);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC);
     private static final LocalDate WEEK_OF_DECEMBER_13 = LocalDate.of(2026, 12, 13);
     private static final LocalDate WEEK_OF_DECEMBER_6 = LocalDate.of(2026, 12, 6);
 
@@ -139,8 +140,8 @@ class MainPanelTest {
             assertEquals(new WorkSchedule(WEEK_OF_DECEMBER_13, 2, 2), onEdt(panel::getActiveSchedule));
             Map<LocalDate, WorkMode> modes = shownWorkModes();
             assertAll(
-                    () -> assertEquals(WorkMode.REMOTE, modes.get(LocalDate.of(2026, 11, 30))),
-                    () -> assertEquals(WorkMode.REMOTE, modes.get(LocalDate.of(2026, 12, 7))),
+                    () -> assertNull(modes.get(LocalDate.of(2026, 11, 30)), "past"),
+                    () -> assertNull(modes.get(LocalDate.of(2026, 12, 7)), "before the reference"),
                     () -> assertEquals(WorkMode.ON_SITE, modes.get(LocalDate.of(2026, 12, 14))),
                     () -> assertEquals(WorkMode.ON_SITE, modes.get(LocalDate.of(2026, 12, 18))),
                     () -> assertEquals(WorkMode.ON_SITE, modes.get(LocalDate.of(2026, 12, 21))),
@@ -334,12 +335,9 @@ class MainPanelTest {
             generate();
             WorkSchedule applied = onEdt(panel::getActiveSchedule);
 
-            for (int step = 0; step < 3; step++) {
-                click(panel.getPreviousMonthButton());
-                assertCellsMatch(applied);
-            }
-            assertEquals(YearMonth.of(2026, 9), onEdt(panel::getVisibleMonth).getYearMonth());
-            for (int step = 0; step < 16; step++) {
+            click(panel.getPreviousMonthButton());
+            assertEquals(YearMonth.of(2026, 12), onEdt(panel::getVisibleMonth).getYearMonth());
+            for (int step = 0; step < 13; step++) {
                 click(panel.getNextMonthButton());
                 assertCellsMatch(applied);
             }
@@ -549,7 +547,7 @@ class MainPanelTest {
                 click(panel.getPreviousMonthButton());
                 assertCellsMatch(WEDNESDAY_FROM_NOVEMBER_29);
             }
-            assertEquals(WorkMode.ON_SITE, shownWorkModes().get(LocalDate.of(2026, 11, 4)));
+            assertEquals(YearMonth.of(2026, 12), onEdt(panel::getVisibleMonth).getYearMonth(), "not before the current month");
             click(panel.getTodayButton());
             assertAll(
                     () -> assertEquals(YearMonth.of(2026, 12), onEdt(panel::getVisibleMonth).getYearMonth()),
@@ -775,11 +773,11 @@ class MainPanelTest {
                     () -> assertEquals(Year.of(2028), onEdt(() -> panel.getAnnualCalendarPanel().getYear())));
             clickTimes(panel.getPreviousMonthButton(), 2);
             assertAll(
-                    () -> assertEquals(YearMonth.of(2026, 6), onEdt(panel::getNavigationCursor)),
+                    () -> assertEquals(YearMonth.of(2026, 12), onEdt(panel::getNavigationCursor), "June 2026 is over"),
                     () -> assertEquals("2026", onEdt(panel::getMonthText)));
             click(panel.getMonthlyViewButton());
             click(panel.getNextMonthButton());
-            assertEquals(YearMonth.of(2026, 7), onEdt(panel::getNavigationCursor));
+            assertEquals(YearMonth.of(2027, 1), onEdt(panel::getNavigationCursor));
         }
 
         @Test
@@ -837,11 +835,11 @@ class MainPanelTest {
                     () -> assertEquals(CalendarView.ANNUAL, onEdt(panel::getView)),
                     () -> assertEquals(YearMonth.of(2026, 12), onEdt(panel::getNavigationCursor)),
                     () -> assertEquals(Year.of(2026), onEdt(() -> panel.getAnnualCalendarPanel().getYear())),
-                    () -> assertEquals(List.of(LocalDate.of(2026, 12, 11)), onEdt(() -> annualCells().stream()
+                    () -> assertEquals(List.of(LocalDate.of(2026, 12, 1)), onEdt(() -> annualCells().stream()
                             .filter(CompactDayCell::isToday).map(CompactDayCell::getDate).toList())));
 
             click(panel.getMonthlyViewButton());
-            clickTimes(panel.getPreviousMonthButton(), 14);
+            clickTimes(panel.getNextMonthButton(), 14);
             click(panel.getTodayButton());
             assertAll(
                     () -> assertEquals(CalendarView.MONTHLY, onEdt(panel::getView)),
@@ -965,8 +963,12 @@ class MainPanelTest {
         }
 
         private void assertToolbarTexts(String previous, String next, String today) {
+            boolean first = onEdt(() -> !panel.getPreviousMonthButton().isEnabled());
             onEdt(() -> assertAll(
-                    () -> assertEquals(previous, panel.getPreviousMonthButton().getToolTipText()),
+                    () -> assertEquals(!first ? previous : previous.endsWith("month")
+                            ? "The current month is the first one that can be shown"
+                            : "The current year is the first one that can be shown",
+                            panel.getPreviousMonthButton().getToolTipText()),
                     () -> assertEquals(previous, panel.getPreviousMonthButton().getAccessibleContext().getAccessibleName()),
                     () -> assertEquals(next, panel.getNextMonthButton().getToolTipText()),
                     () -> assertEquals(next, panel.getNextMonthButton().getAccessibleContext().getAccessibleName()),
@@ -990,7 +992,7 @@ class MainPanelTest {
             assertTrue(cells.size() >= 365);
             for (CompactDayCell cell : cells) {
                 LocalDate date = cell.getDate();
-                WorkMode expected = CalendarMonth.isWeekend(date) ? null : schedule.getWorkMode(date);
+                WorkMode expected = Horizons.expectedMode(date, schedule, LocalDate.now(CLOCK));
                 assertEquals(expected, cell.getWorkMode(), date::toString);
             }
         }
@@ -1027,8 +1029,8 @@ class MainPanelTest {
             CalendarPanel calendar = panel.getCalendarPanel();
             int row = calendar.getVisibleMonth().getWeekStarts().indexOf(weekStart);
             assertTrue(row >= 0, () -> weekStart + " is not visible");
-            calendar.moveFocus(-CalendarMonth.WEEK_COUNT);
-            calendar.moveFocus(row);
+            calendar.moveFocus(CalendarMonth.WEEK_COUNT);
+            calendar.moveFocus(row - CalendarMonth.WEEK_COUNT + 1);
             calendar.selectFocusedWeek();
         });
     }
@@ -1103,10 +1105,12 @@ class MainPanelTest {
                 assertNull(cell.getWorkMode(), date::toString);
                 assertEquals(CalendarStyle.color(CalendarStyle.NON_WORKING_DAY_BACKGROUND), cell.getBackground(), date::toString);
             } else {
-                WorkMode expected = schedule.getWorkMode(date);
+                WorkMode expected = Horizons.expectedMode(date, schedule, LocalDate.now(CLOCK));
                 assertEquals(expected, cell.getWorkMode(), date::toString);
-                assertEquals(DayCell.modeBackground(expected), cell.getBackground(), date::toString);
-                assertEquals(DayCell.modeName(expected), cell.getModeLabel().getText(), date::toString);
+                assertEquals(expected != null ? DayCell.modeBackground(expected) : CalendarStyle.color(
+                        date.isBefore(LocalDate.now(CLOCK)) ? CalendarStyle.PAST_DAY_BACKGROUND
+                                : CalendarStyle.WORKING_DAY_BACKGROUND), cell.getBackground(), date::toString);
+                assertEquals(expected == null ? " " : DayCell.modeName(expected), cell.getModeLabel().getText(), date::toString);
             }
         }
     }

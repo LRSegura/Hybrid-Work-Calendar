@@ -40,6 +40,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
+import com.github.lrsegura.hybridworkcalendar.domain.Horizons;
 import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
 import com.github.lrsegura.hybridworkcalendar.export.CalendarExportRequest;
@@ -53,7 +54,7 @@ import com.github.lrsegura.hybridworkcalendar.export.PdfCalendarExporter;
 @ExtendWith(FlatLafExtension.class)
 class MainPanelExportTest {
 
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-11T12:00:00Z"), ZoneOffset.UTC);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC);
     private static final LocalDate WEEK_OF_DECEMBER_13 = LocalDate.of(2026, 12, 13);
     private static final LocalDate WEEK_OF_DECEMBER_6 = LocalDate.of(2026, 12, 6);
     private static final WorkSchedule SAVED = new WorkSchedule(WEEK_OF_DECEMBER_13, 3, 1);
@@ -131,7 +132,7 @@ class MainPanelExportTest {
         Window window = open();
         assertAll(
                 () -> assertTrue(onEdt(window.action()::isEnabled)),
-                () -> assertEquals(Optional.of(CalendarExportRequest.forMonth(YearMonth.of(2026, 12), SAVED)),
+                () -> assertEquals(Optional.of(CalendarExportRequest.forMonth(YearMonth.of(2026, 12), SAVED, Horizons.asOf(CLOCK))),
                         onEdt(window.panel()::exportRequest)));
     }
 
@@ -142,18 +143,18 @@ class MainPanelExportTest {
         Window window = open();
         MainPanel panel = window.panel();
         onEdt(() -> panel.getNextMonthButton().doClick(0));
-        assertEquals(CalendarExportRequest.forMonth(YearMonth.of(2027, 1), SAVED), request(panel));
+        assertEquals(CalendarExportRequest.forMonth(YearMonth.of(2027, 1), SAVED, Horizons.asOf(CLOCK)), request(panel));
 
         onEdt(() -> panel.getAnnualViewButton().doClick(0));
-        assertEquals(CalendarExportRequest.forYear(Year.of(2027), SAVED), request(panel));
+        assertEquals(CalendarExportRequest.forYear(Year.of(2027), SAVED, Horizons.asOf(CLOCK)), request(panel));
         onEdt(() -> panel.getNextMonthButton().doClick(0));
-        assertEquals(CalendarExportRequest.forYear(Year.of(2028), SAVED), request(panel));
+        assertEquals(CalendarExportRequest.forYear(Year.of(2028), SAVED, Horizons.asOf(CLOCK)), request(panel));
 
         onEdt(() -> panel.getAnnualCalendarPanel().getMonthPanels().get(Month.MARCH.ordinal()).getHeadingButton().doClick(0));
-        assertEquals(CalendarExportRequest.forMonth(YearMonth.of(2028, 3), SAVED), request(panel));
+        assertEquals(CalendarExportRequest.forMonth(YearMonth.of(2028, 3), SAVED, Horizons.asOf(CLOCK)), request(panel));
 
         onEdt(() -> panel.getTodayButton().doClick(0));
-        assertEquals(CalendarExportRequest.forMonth(YearMonth.of(2026, 12), SAVED), request(panel));
+        assertEquals(CalendarExportRequest.forMonth(YearMonth.of(2026, 12), SAVED, Horizons.asOf(CLOCK)), request(panel));
     }
 
     @Test
@@ -340,8 +341,8 @@ class MainPanelExportTest {
             CalendarPanel calendar = panel.getCalendarPanel();
             int row = calendar.getVisibleMonth().getWeekStarts().indexOf(weekStart);
             assertTrue(row >= 0, () -> weekStart + " is not visible");
-            calendar.moveFocus(-CalendarMonth.WEEK_COUNT);
-            calendar.moveFocus(row);
+            calendar.moveFocus(CalendarMonth.WEEK_COUNT);
+            calendar.moveFocus(row - CalendarMonth.WEEK_COUNT + 1);
             calendar.selectFocusedWeek();
         });
     }

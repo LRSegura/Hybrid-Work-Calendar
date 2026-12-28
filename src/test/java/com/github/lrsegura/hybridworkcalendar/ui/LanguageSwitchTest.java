@@ -82,7 +82,7 @@ import com.github.lrsegura.hybridworkcalendar.ui.MainPanel.StatusSeverity;
 class LanguageSwitchTest {
 
     /** Friday, December 11, 2026. */
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-11T12:00:00Z"), ZoneOffset.UTC);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC);
     private static final LocalDate WEEK_OF_DECEMBER_13 = LocalDate.of(2026, 12, 13);
     private static final Messages ENGLISH = Messages.english();
     private static final Messages SPANISH = Messages.of(ApplicationLanguage.SPANISH);
@@ -946,7 +946,7 @@ class LanguageSwitchTest {
                     () -> assertTrue(content.contains("SUMMARY:Trabajo presencial\r\n"), content),
                     () -> assertTrue(content.contains("SUMMARY:Trabajo remoto\r\n"), content),
                     () -> assertFalse(content.contains("Work\r\n"), content),
-                    () -> assertEquals("Exported 23 workdays for December 2026 to " + file + ".",
+                    () -> assertEquals("Exported 14 workdays for December 2026 to " + file + ".",
                             onEdt(window.panel::getStatusText)));
         }
     }
@@ -1017,8 +1017,8 @@ class LanguageSwitchTest {
         CalendarPanel calendar = panel.getCalendarPanel();
         int row = calendar.getVisibleMonth().getWeekStarts().indexOf(weekStart);
         assertTrue(row >= 0, () -> weekStart + " is not visible");
-        calendar.moveFocus(-CalendarMonth.WEEK_COUNT);
-        calendar.moveFocus(row);
+        calendar.moveFocus(CalendarMonth.WEEK_COUNT);
+        calendar.moveFocus(row - CalendarMonth.WEEK_COUNT + 1);
         calendar.selectFocusedWeek();
     }
 

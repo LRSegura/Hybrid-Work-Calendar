@@ -24,6 +24,7 @@ import com.formdev.flatlaf.ui.FlatLineBorder;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarMonth;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay.DayStatus;
 import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay.VacationDay;
+import com.github.lrsegura.hybridworkcalendar.domain.PlanningHorizon.DayPhase;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
 
@@ -74,6 +75,7 @@ final class DayCell extends JPanel {
     private boolean inVisibleMonth;
     private boolean today;
     private WorkMode workMode;
+    private DayPhase phase = DayPhase.OPEN;
     private DayStatus status = DayStatus.NONE;
     private Messages messages = Messages.english();
 
@@ -100,10 +102,11 @@ final class DayCell extends JPanel {
      * @param inVisibleMonth whether the date belongs to the visible month rather than an adjacent one
      * @param today          whether the date is the current system date
      * @param workMode       the work mode to show, or null for a non-working day or when no hybrid
-     *                       cycle is active
+     *                       cycle assigns one
+     * @param phase          whether the date is past, before the cycle or neither
      * @throws IllegalArgumentException if a work mode is given for a weekend
      */
-    void showDate(LocalDate date, boolean inVisibleMonth, boolean today, WorkMode workMode) {
+    void showDate(LocalDate date, boolean inVisibleMonth, boolean today, WorkMode workMode, DayPhase phase) {
         this.date = Objects.requireNonNull(date, "Date must not be null.");
         if (workMode != null && CalendarMonth.isWeekend(date)) {
             throw new IllegalArgumentException("Weekends have no work mode: " + date + ".");
@@ -111,6 +114,7 @@ final class DayCell extends JPanel {
         this.inVisibleMonth = inVisibleMonth;
         this.today = today;
         this.workMode = workMode;
+        this.phase = Objects.requireNonNull(phase, "Phase must not be null.");
 
         dayLabel.setText(Integer.toString(date.getDayOfMonth()));
         dayLabel.putClientProperty(FlatClientProperties.STYLE_CLASS,
@@ -142,7 +146,7 @@ final class DayCell extends JPanel {
         planLabel.setText(status.holiday().isPresent() ? messages.text("day.mark.holiday")
                 : status.companyDay().isPresent() ? messages.text("day.mark.companyDay")
                 : status.vacation() == VacationDay.CHARGED ? messages.text("day.mark.vacation") : "");
-        String description = describe(date, workMode, today, null, status, messages);
+        String description = describe(date, workMode, phase, today, null, status, messages);
         setToolTipText(description);
         getAccessibleContext().setAccessibleName(description);
     }
@@ -259,6 +263,10 @@ final class DayCell extends JPanel {
         return workMode;
     }
 
+    boolean isPast() {
+        return phase == DayPhase.PAST;
+    }
+
     boolean isNonWorkingDay() {
         return CalendarMonth.isWeekend(date);
     }
@@ -301,10 +309,16 @@ final class DayCell extends JPanel {
         if (isNonWorkingDay()) {
             return CalendarStyle.color(CalendarStyle.NON_WORKING_DAY_BACKGROUND);
         }
+        if (isPast()) {
+            return CalendarStyle.color(CalendarStyle.PAST_DAY_BACKGROUND);
+        }
         return workMode == null ? CalendarStyle.color(CalendarStyle.WORKING_DAY_BACKGROUND) : modeBackground(workMode);
     }
 
     private String textColorKey() {
+        if (isPast()) {
+            return CalendarStyle.PAST_DAY_TEXT;
+        }
         if (isNonWorkingDay()) {
             return inVisibleMonth
                     ? CalendarStyle.NON_WORKING_DAY_TEXT
@@ -318,19 +332,24 @@ final class DayCell extends JPanel {
      * {@code Friday, December 11, 2026 — Remote (Today)}.
      *
      * @param date         the date
-     * @param workMode     its work mode, or null for a non-working day or when no hybrid cycle is active
+     * @param workMode     its work mode, or null for a non-working day or when no hybrid cycle assigns one
+     * @param phase        a past date is only called past; a working day before the cycle says so
      * @param today        whether the date is the current system date
      * @param noCycleLabel what a working day without a work mode is called, or null to name nothing
      * @param status       the holiday, company day off, vacation day or day off on the date
      * @param messages     the language of the description
      */
-    static String describe(LocalDate date, WorkMode workMode, boolean today, String noCycleLabel, DayStatus status,
-            Messages messages) {
+    static String describe(LocalDate date, WorkMode workMode, DayPhase phase, boolean today, String noCycleLabel,
+            DayStatus status, Messages messages) {
         String description = messages.longDate(date);
-        if (CalendarMonth.isWeekend(date)) {
+        if (phase == DayPhase.PAST) {
+            description = messages.format("day.past", description);
+        } else if (CalendarMonth.isWeekend(date)) {
             description = messages.format("day.nonWorking", description);
         } else if (workMode != null) {
             description = messages.format("day.withMode", description, modeName(workMode, messages));
+        } else if (phase == DayPhase.BEFORE_CYCLE) {
+            description = messages.format("day.withMode", description, messages.text("cycle.notStarted"));
         } else if (noCycleLabel != null) {
             description = messages.format("day.withMode", description, noCycleLabel);
         }

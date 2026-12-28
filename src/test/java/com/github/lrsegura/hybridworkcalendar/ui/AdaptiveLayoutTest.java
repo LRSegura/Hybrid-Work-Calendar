@@ -21,6 +21,7 @@ import java.util.stream.Stream;
 import javax.swing.JComponent;
 import javax.swing.JFormattedTextField;
 import javax.swing.JLabel;
+import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.SwingUtilities;
 
@@ -39,6 +40,7 @@ import com.github.lrsegura.hybridworkcalendar.config.ApplicationConfigStore;
 import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
 import com.github.lrsegura.hybridworkcalendar.i18n.Messages;
+import com.github.lrsegura.hybridworkcalendar.ui.VacationSummaryPanel.Metric;
 
 import static com.github.lrsegura.hybridworkcalendar.ui.SwingTestSupport.onEdt;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -55,7 +57,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @ExtendWith(FlatLafExtension.class)
 class AdaptiveLayoutTest {
 
-    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-11T12:00:00Z"), ZoneOffset.UTC);
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC);
     /** What the title bar and the menu bar leave of a window, roughly and generously. */
     private static final int BARS = 62;
     private static final String PLAN = "holiday.2026-12-25=Navidad\ncompanyDayOff.2026-12-24=Puente\n"
@@ -142,6 +144,47 @@ class AdaptiveLayoutTest {
                     }
                 }
             }
+        }
+    }
+
+    @ParameterizedTest(name = "{0}%, {1}, {2}")
+    @MethodSource("looks")
+    @DisplayName("Planning from today on (RF-25): vacations in progress, completed and expired, and references that are over, fit too")
+    void statesOfThePresent(int percent, ApplicationTheme theme, ApplicationLanguage language) {
+        LayoutChecks.install(theme, percent);
+        String past = WEEKLY.replace("2026-12-27", "2026-11-15");
+        for (String configuration : List.of(past.replace("2026-12-14", "2026-11-26"), past.replace("2026-12-14", "2026-11-02"),
+                past)) {
+            open(configuration, language);
+            choose(PlanningMode.VACATION_PLANNER, CalendarView.MONTHLY);
+            assertUsableAtTheUsualSizes();
+            // Another count makes it a simulation, whose start is over in the first two.
+            onEdt(() -> panel.getPlanner().getDaysSpinner().setValue(11));
+            assertUsableAtTheUsualSizes();
+        }
+        choose(PlanningMode.WORK_SCHEDULE, CalendarView.MONTHLY);
+        onEdt(() -> panel.getRemoteWeeksSpinner().setValue(2));
+        assertEquals(Messages.of(language).text("schedule.problem.WEEK_PAST"), onEdt(panel::getStatusText));
+        assertUsableAtTheUsualSizes();
+        onEdt(() -> panel.getScheduleTypeComboBox().setSelectedItem(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS));
+        assertUsableAtTheUsualSizes();
+    }
+
+    private void assertUsableAtTheUsualSizes() {
+        for (Dimension size : List.of(content(MainFrame.initialSize()), content(UIScale.scale(new Dimension(800, 600))),
+                new Dimension(1024, 488))) {
+            show(size.width, size.height);
+            assertUsable(CalendarView.MONTHLY);
+            onEdt(() -> {
+                JScrollPane summary = panel.getPlanner().getSummary().getScrollPane();
+                int width = summary.getViewport().getWidth();
+                for (Metric metric : panel.getPlanner().getSummary().isVisible() ? Metric.values() : new Metric[0]) {
+                    JLabel value = panel.getPlanner().getSummary().getValueLabel(metric);
+                    assertTrue(value.getText().isEmpty() || value.getWidth() >= value.getPreferredSize().width
+                            && SwingUtilities.convertPoint(value, value.getWidth(), 0, summary.getViewport()).x <= width,
+                            () -> metric + " is under the scroll bar of the summary at " + size + ", " + width);
+                }
+            });
         }
     }
 
@@ -387,7 +430,7 @@ class AdaptiveLayoutTest {
         onEdt(() -> {
             for (DayCell cell : panel.getCalendarPanel().getCells()) {
                 LocalDate date = cell.getDate();
-                if (date.getDayOfWeek().getValue() <= 5) {
+                if (cell.getWorkMode() != null) {
                     assertTrue(cell.getMarkLabel().getWidth() > 0, () -> "a letter on " + date);
                     assertTrue(List.of("R", "P").contains(cell.getMarkLabel().getText()));
                     assertTrue(cell.getToolTipText().contains(cell.getMarkLabel().getText().equals("R") ? "emot" : "resencial"),

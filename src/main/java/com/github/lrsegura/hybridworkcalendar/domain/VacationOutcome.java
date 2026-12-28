@@ -7,6 +7,8 @@ public sealed interface VacationOutcome permits VacationResult, VacationOutcome.
 
     /** Why a request has no result. The request itself is never adjusted to give one. */
     enum Problem {
+        /** The start is past, and the vacation is a new one; see {@link VacationCalculator#calculateNew}. */
+        START_IN_PAST,
         /** The start is a Saturday or Sunday, registered as a holiday or not. */
         START_ON_WEEKEND,
         /** The start is a registered holiday from Monday to Friday, also a company day off or not. */
