@@ -170,6 +170,35 @@ class AdaptiveLayoutTest {
         assertUsableAtTheUsualSizes();
     }
 
+    @ParameterizedTest(name = "{0}%, {1}, {2}")
+    @MethodSource("looks")
+    @DisplayName("The statistics of the work schedule (RF-26) are whole with values, without days and without a cycle, beside or below")
+    void statistics(int percent, ApplicationTheme theme, ApplicationLanguage language) {
+        LayoutChecks.install(theme, percent);
+        for (String configuration : List.of(WEEKLY, WEEKLY.replace("2026-12-27", "2027-12-05"), WEEKLY.replace("2026-12-27", ""))) {
+            open(configuration, language);
+            onEdt(() -> panel.getNextMonthButton().doClick(0));
+            for (CalendarView view : CalendarView.values()) {
+                choose(PlanningMode.WORK_SCHEDULE, view);
+                for (Dimension size : List.of(content(MainFrame.initialSize()), content(UIScale.scale(new Dimension(800, 600))),
+                        new Dimension(1024, 488), new Dimension(640, 420), UIScale.scale(new Dimension(560, 900)))) {
+                    show(size.width, size.height);
+                    assertUsable(view);
+                    onEdt(() -> {
+                        WorkScheduleStatisticsPanel shown = panel.getStatisticsPanel();
+                        assertTrue(shown.isVisible());
+                        JScrollPane pane = shown.getScrollPane();
+                        assertTrue(pane.getViewport().getWidth() >= pane.getViewport().getView().getPreferredSize().width,
+                                () -> "nothing is under the scroll bar at " + size);
+                        // Below the calendar it takes the height it needs, and the window scrolls to it.
+                        assertTrue(LayoutChecks.in(window, shown).x > 0 || !pane.getVerticalScrollBar().isVisible(),
+                                () -> "whole below the calendar at " + size);
+                    });
+                }
+            }
+        }
+    }
+
     private void assertUsableAtTheUsualSizes() {
         for (Dimension size : List.of(content(MainFrame.initialSize()), content(UIScale.scale(new Dimension(800, 600))),
                 new Dimension(1024, 488))) {

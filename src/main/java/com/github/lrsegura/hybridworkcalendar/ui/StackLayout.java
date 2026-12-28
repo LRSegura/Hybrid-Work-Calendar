@@ -5,11 +5,13 @@ import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.Insets;
 import java.awt.LayoutManager2;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Components one below another, each as wide as the container and as high as it needs to be in that
- * width. At most one is added as {@link #FLEXIBLE}: it takes the height that is left, and can be
- * shortened down to its minimum.
+ * width. At most one visible at a time is added as {@link #FLEXIBLE}: it takes the height that is
+ * left, and can be shortened down to its minimum.
  */
 final class StackLayout implements LayoutManager2, Reflow.WidthAware {
 
@@ -17,7 +19,7 @@ final class StackLayout implements LayoutManager2, Reflow.WidthAware {
     static final Object FLEXIBLE = new Object();
 
     private final int gap;
-    private Component flexible;
+    private final Set<Component> flexible = new HashSet<>();
 
     /** @param gap space between two components, already scaled */
     StackLayout(int gap) {
@@ -27,7 +29,7 @@ final class StackLayout implements LayoutManager2, Reflow.WidthAware {
     @Override
     public void addLayoutComponent(Component component, Object constraints) {
         if (constraints == FLEXIBLE) {
-            flexible = component;
+            flexible.add(component);
         } else if (constraints != null) {
             throw new IllegalArgumentException("Unknown constraint: " + constraints + ".");
         }
@@ -40,9 +42,7 @@ final class StackLayout implements LayoutManager2, Reflow.WidthAware {
 
     @Override
     public void removeLayoutComponent(Component component) {
-        if (component == flexible) {
-            flexible = null;
-        }
+        flexible.remove(component);
     }
 
     @Override
@@ -86,7 +86,7 @@ final class StackLayout implements LayoutManager2, Reflow.WidthAware {
         for (Component component : target.getComponents()) {
             if (component.isVisible()) {
                 int height = Reflow.sizeFor(component, width, false).height;
-                if (component == flexible) {
+                if (flexible.contains(component)) {
                     height = Math.max(height + spare, Reflow.sizeFor(component, width, true).height);
                 }
                 component.setBounds(insets.left, y, width, height);

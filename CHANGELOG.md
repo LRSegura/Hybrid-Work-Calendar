@@ -35,6 +35,9 @@ with its files; see "Releasing a new version" in the README.
   GNOME. Nothing is opened unless you ask for it. Where the system cannot select a file, its folder is
   opened.
 - The calendar shows when a saved vacation is in progress or completed.
+- **Work statistics** in **Work Schedule**: the on-site and remote working days and weeks that the month or year
+  shown has from today on, their total and their percentages, without holidays, company days off and the days
+  of your saved vacation.
 
 ### Changed
 

@@ -604,6 +604,26 @@ type** and press **Generate**. There is no week to select and nothing else to se
   of them in the month or year shown.
 - **Reset** removes the kept cycle too.
 
+### Work statistics
+
+*New in version 0.4.0, in development.*
+
+Beside the calendar, **Work Schedule** shows how the working days of the month or year you are looking at
+are shared out: **On-site days**, **Remote days**, **On-site weeks**, **Remote weeks** and **Total working
+days**, with a bar and both percentages. In a narrow window they are below the legend.
+
+- Only **working days that you still have ahead** count: from today on, once your cycle has begun, from
+  Monday to Friday, without public holidays, company days off, and the days of your **saved** vacation. The
+  present month and year therefore count only what is left of them. A vacation that you are only trying out
+  changes nothing until you save it.
+- A week goes from Sunday to Saturday. It is an **on-site week** if at least one of its days counted is
+  on-site, even if the others are remote, and a **remote week** if all of them are remote. A week with no
+  day that counts is neither.
+- Only the dates of the period shown count. A week that spans two months is in both, but only once in the
+  year, so the weeks of the twelve months can add up to more than those of the year.
+- They follow the cycle you applied, not the settings you are editing. Without an active cycle there are none.
+- They are not part of the exports, and nothing is saved.
+
 ### Annual view
 
 **Monthly** and **Annual**, on the left of the navigation bar, switch the calendar area between

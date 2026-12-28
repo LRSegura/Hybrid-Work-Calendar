@@ -41,7 +41,7 @@ final class VacationSummaryPanel extends JPanel {
     }
 
     private final JLabel stateLabel = new JLabel();
-    private final JTextArea messageArea = new JTextArea();
+    private final JTextArea messageArea = createMessageArea();
     private final JPanel rowsPanel = new JPanel();
     private final JScrollPane scrollPane;
     private final Map<Metric, JLabel> captions = new EnumMap<>(Metric.class);
@@ -60,28 +60,14 @@ final class VacationSummaryPanel extends JPanel {
 
         stateLabel.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HEADING);
         stateLabel.setBorder(CalendarStyle.padding(0, 0, 6, 0));
-        messageArea.setEditable(false);
-        messageArea.setFocusable(false);
-        messageArea.setOpaque(false);
-        messageArea.setLineWrap(true);
-        messageArea.setWrapStyleWord(true);
-        messageArea.setBorder(BorderFactory.createEmptyBorder());
-        // The default caret would scroll the summary whenever the message changes.
-        ((DefaultCaret) messageArea.getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
         rowsPanel.setOpaque(false);
         rowsPanel.setLayout(new BoxLayout(rowsPanel, BoxLayout.PAGE_AXIS));
         for (Metric metric : Metric.values()) {
             JLabel caption = new JLabel();
-            caption.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HINT);
             JLabel value = new JLabel();
-            value.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HEADING);
             captions.put(metric, caption);
             values.put(metric, value);
-            JPanel row = new JPanel(new BorderLayout(CalendarStyle.scale(8), 0));
-            row.setOpaque(false);
-
-            row.add(caption, BorderLayout.CENTER);
-            row.add(value, BorderLayout.LINE_END);
+            JPanel row = createRow(caption, value);
             rows.put(metric, row);
             rowsPanel.add(row);
         }
@@ -98,7 +84,41 @@ final class VacationSummaryPanel extends JPanel {
         top.add(body, BorderLayout.NORTH);
         content.add(top, BorderLayout.CENTER);
 
-        scrollPane = new JScrollPane(content, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+        scrollPane = addSection(this, content);
+        refreshTheme();
+        applyLanguage(messages);
+    }
+
+    // ---- What a summary beside the calendar is made of -------------------------------------
+
+    /** A text that wraps and cannot be edited. */
+    static JTextArea createMessageArea() {
+        JTextArea area = new JTextArea();
+        area.setEditable(false);
+        area.setFocusable(false);
+        area.setOpaque(false);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        area.setBorder(BorderFactory.createEmptyBorder());
+        // The default caret would scroll the summary whenever the message changes.
+        ((DefaultCaret) area.getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
+        return area;
+    }
+
+    /** A line with its value at the end. */
+    static JPanel createRow(JLabel caption, JLabel value) {
+        caption.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HINT);
+        value.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_OPTIONS_HEADING);
+        JPanel row = new JPanel(new BorderLayout(CalendarStyle.scale(8), 0));
+        row.setOpaque(false);
+        row.add(caption, BorderLayout.CENTER);
+        row.add(value, BorderLayout.LINE_END);
+        return row;
+    }
+
+    /** Fills a summary with a framed section whose content scrolls when it does not fit. */
+    static JScrollPane addSection(JPanel summary, JPanel content) {
+        JScrollPane scrollPane = new JScrollPane(content, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
                 JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scrollPane.setBorder(BorderFactory.createEmptyBorder());
         scrollPane.setOpaque(false);
@@ -106,9 +126,8 @@ final class VacationSummaryPanel extends JPanel {
         JPanel section = new JPanel(new BorderLayout());
         section.putClientProperty(FlatClientProperties.STYLE_CLASS, CalendarStyle.STYLE_SECTION);
         section.add(scrollPane, BorderLayout.CENTER);
-        add(section, BorderLayout.CENTER);
-        refreshTheme();
-        applyLanguage(messages);
+        summary.add(section, BorderLayout.CENTER);
+        return scrollPane;
     }
 
     /** Shows the current state. */

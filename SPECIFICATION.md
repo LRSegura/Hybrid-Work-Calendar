@@ -1,6 +1,6 @@
 # Hybrid Work Calendar — Functional and Technical Specification
 
-- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). The vacation planner (RF-17, section 11.25) is included in version 0.3.0, published on 2026-12-26 (tag `v0.3.0`, section 11.26). The source now uses the development version `0.4.0-SNAPSHOT` (section 11.27), whose first two stages add work that is not hybrid, 100% on-site or 100% remote (RF-18, section 11.28), and the selection of the reference week in the annual view (RF-19, section 11.29), whose third stage adds navigation with the mouse wheel (RF-20, section 11.30), whose fourth stage adds the import of days from iCalendar (RF-21) and company days off (RF-22, both in section 11.31), whose fifth stage adds suggested names and a confirmation for exports (RF-23, section 11.32), and whose sixth stage makes the layouts adapt to the room there is and reviews the texts of both languages (RF-24, section 11.33), and whose seventh stage makes it plan from the current date on (RF-25, section 11.34), not yet released.
+- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). The vacation planner (RF-17, section 11.25) is included in version 0.3.0, published on 2026-12-26 (tag `v0.3.0`, section 11.26). The source now uses the development version `0.4.0-SNAPSHOT` (section 11.27), whose first two stages add work that is not hybrid, 100% on-site or 100% remote (RF-18, section 11.28), and the selection of the reference week in the annual view (RF-19, section 11.29), whose third stage adds navigation with the mouse wheel (RF-20, section 11.30), whose fourth stage adds the import of days from iCalendar (RF-21) and company days off (RF-22, both in section 11.31), whose fifth stage adds suggested names and a confirmation for exports (RF-23, section 11.32), and whose sixth stage makes the layouts adapt to the room there is and reviews the texts of both languages (RF-24, section 11.33), whose seventh stage makes it plan from the current date on (RF-25, section 11.34), and whose eighth stage adds the statistics of the work schedule (RF-26, section 11.35), not yet released.
 - **Application type:** desktop, Java Swing.
 - **Objective:** visualize a hybrid work calendar based on a configurable cycle of on-site and remote weeks, or on one on-site day every four weeks (RF-11), and plan a vacation, also for work that is not hybrid (RF-18).
 - **Persistence:** local properties file; no database.
@@ -40,6 +40,7 @@ After the 0.3.0 release, the user requested support for people who do not work a
 - As of RF-23, open a file just exported, or its folder, from a confirmation.
 - As of RF-24, use every window in both languages also with a small screen, a large scale, or a wide font.
 - As of RF-25, plan from the current date on: choose, see, search, and export only dates that are not past, with a cycle that begins at its reference.
+- As of RF-26, see how many on-site and remote working days and weeks the month or year shown has.
 - As of RF-22, register company days off, which are not working days either, apart from public holidays.
 - Restore the last applied cycle when the application restarts (and, as of RF-10, the last saved theme).
 - Calculate the work mode for any date before or after the reference (as of RF-25, the application shows it only from today and the reference on).
@@ -76,6 +77,7 @@ These features may be considered later but must not be implemented as part of th
 | Recurrence week | Single-day schedule only: the reference week and every week a multiple of four weeks before or after it. |
 | Today | The local date of the application's clock (RF-25). It can be planned; the dates before it are past. |
 | Coverage of a cycle | The dates from the later of today and the reference on, the only ones whose work mode is shown, counted, or exported (RF-25). |
+| Planned working day | A date that the statistics of RF-26 count: a working day in the coverage of the cycle that no saved vacation day is spent on. |
 | Selected week | Row chosen as the pending reference; does not change the active cycle by itself. |
 | Visible month | Month and year currently displayed. |
 | Active configuration | Last valid parameters (schedule type and its parameters) applied through `Generate` or recovered from the file. |
@@ -889,6 +891,52 @@ For example, as of June 15, 2027, a 3×1 cycle with its reference on July 4 show
 
 **Out of scope:** a history of work or of earlier cycles, several saved plans, the days left of a vacation, and hiding past days from the list of non-working days or from the import.
 
+### RF-26. Work schedule statistics
+
+Requirement added after RF-25 at the user's explicit request, for version 0.4.0. `Work Schedule` shows how the working days of the period shown are shared out between on-site and remote work. It tells what is planned from today on, not what was worked.
+
+**Period.** In Monthly, from the first to the last day of the month shown, without the dates of other months in its rows. In Annual, from January 1 to December 31 of the year shown, calculated as one period. There is no other range to choose.
+
+**Planned working days.** A date of the period counts if all of these are true:
+
+- the active hybrid cycle gives it a work mode as in RF-25: Monday to Friday, from the later of today and the reference on;
+- it is a working day: neither a public holiday nor a company day off, and a date that is both is left out once;
+- no day of the **saved** vacation is spent on it, also while it is in progress. A simulation, a restored plan that is not saved, and a vacation that is not valid or is completed change nothing.
+
+**Values.**
+
+| Line | Value |
+| --- | --- |
+| `On-site days` | Dates that count and are on-site. |
+| `Remote days` | Dates that count and are remote. |
+| `On-site weeks` | Weeks, Sunday to Saturday, with at least one on-site date that counts. They may have remote ones too. |
+| `Remote weeks` | Weeks with remote dates that count and no on-site one. |
+| `Total working days` | On-site days plus remote days. |
+
+A week is classified by its dates in the period only, and a week without any is neither. One that is in two months counts in each, by its dates there, and once in the year. The weeks of the twelve months can therefore add up to more than those of the year; the days do not. With one on-site day every four weeks, its week is on-site although it has four remote days.
+
+**Distribution.** A bar with the colors of the calendar, in proportion to the days, and below it both percentages, with at most one decimal, in the format of the language shown. The remote one is what the rounded on-site one leaves up to 100%. A work mode without days has no part of the bar.
+
+**Without values.** Without an active hybrid cycle, also while one is being set up from 100% on-site or remote, the panel says `No active cycle` and shows no values. With a cycle but no date that counts, the five lines are 0 and `No planned working days in this period` takes the place of the distribution.
+
+**Examples**, with a 3×1 cycle whose reference is January 31, 2027, in February 2027, as on-site days, remote days, on-site weeks, remote weeks, and total:
+
+| Case | Values |
+| --- | --- |
+| As of January 31 | 5, 15, 1, 3, 20 |
+| As of February 3 | 3, 15, 1, 3, 18 |
+| Holiday on the 1st, company day off on the 2nd, and a saved vacation of 2 days from the 3rd | 1, 15, 1, 3, 16 |
+| Saved vacation of 5 days from the 1st | 0, 15, 0, 3, 15 |
+| Reference on March 7 instead | 0, 0, 0, 0, 0 |
+| One on-site day, Wednesday, instead | 1, 19, 1, 3, 20 |
+| One on-site day, Wednesday, with the 3rd as a company day off | 0, 19, 0, 4, 19 |
+
+**Changes.** The values follow the period shown, the applied schedule, the registered days and the vacation once saved, and the current date. Pending settings, a save in progress, and a save that fails change nothing. Nothing is saved, and the planner keeps its own summary, which takes the place of the statistics in `Vacation Planner`.
+
+**Place.** Beside the calendar, or below the legend in a narrow window, as the summary of the planner (RF-24). Its size does not depend on the values. It has no control to reach with the keyboard; the title and the lines explain in their tooltips and accessible descriptions what counts.
+
+**Out of scope:** statistics in the exports or in `Vacation Planner`, days already worked, hours, averages, other ranges, and saving any of it.
+
 ## 5. Business rules and algorithm
 
 ### 5.1. Principles
@@ -1039,6 +1087,7 @@ These are conceptual sketches, not screenshots or exact layout contracts. With `
 | Date grid | `JPanel` with `GridLayout(6, 7, 4, 4)`. |
 | Individual cell | `DayCell` (`JPanel`) with separate day and work-mode labels, on two lines or on one (RF-24), border, and background according to work mode. |
 | Legend and status | Footer with labels and color swatches; status text area below configuration fields. |
+| Statistics | `WorkScheduleStatisticsPanel`, in the same side area as the summary of the planner; one of them is shown at a time (RF-26). |
 | Validation | Status area for input and persistence messages; dialogs for appearance installation failures. |
 
 Use layout managers rather than absolute positioning. As a proposal, start with a preferred size of approximately 1000×720 pixels and a minimum that prevents controls from being hidden; exact sizes can be adjusted during visual testing. The implementation uses 1000×760 as the initial size and 1000×560 as the minimum, scaled by FlatLaf and constrained to the screen; as of RF-09, the minimum includes the menu bar height (1000×585 at 100%) so that the calendar retains space for its six weeks. The minimum width was 720 until RF-11: it grew so that the schedule type selector, the week counts or on-site day, and the selected week stay on one row next to the actions; wrapping them onto a second row would leave the six weeks too little height. The width leaves room for the longest active summary (`Active: Wednesday every 4 weeks`) next to the weekly fields, also with wider desktop fonts such as DejaVu Sans, the default on many Linux systems and on the CI runner, which need about 980 pixels where Noto Sans needs about 925. Narrower content (larger fonts or a constrained screen) still wraps without overlapping.
@@ -1143,6 +1192,7 @@ hybrid-work-calendar/
     │           │   ├── ScheduleType.java
     │           │   ├── WorkMode.java
     │           │   ├── WorkSchedule.java
+    │           │   ├── WorkScheduleStatistics.java        (RF-26)
     │           │   ├── CalendarMonth.java
     │           │   ├── PlanningHorizon.java               (RF-25)
     │           │   ├── {Holiday,HolidayCalendar,PlannerDates}.java     (RF-17, with the files below)
@@ -1253,6 +1303,7 @@ hybrid-work-calendar/
                 │   ├── HolidayCalendarTest.java
                 │   ├── VacationCalculatorTest.java
                 │   ├── VacationSearchTest.java
+                │   ├── WorkScheduleStatisticsTest.java
                 │   └── CalendarMonthTest.java
                 ├── config/
                 │   ├── ApplicationConfigStoreTest.java
@@ -1317,6 +1368,7 @@ hybrid-work-calendar/
                     ├── VacationSearchPanelTest.java
                     ├── WeekRangeFormatTest.java
                     ├── WheelNavigationTest.java
+                    ├── WorkScheduleStatisticsPanelTest.java
                     └── WrapLayoutTest.java
 ```
 
@@ -1339,6 +1391,7 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | `ScheduleType` | Enum with `WEEKLY`, `SINGLE_DAY_EVERY_FOUR_WEEKS`, `FULLY_ON_SITE`, and `FULLY_REMOTE`, and whether each is hybrid (RF-18); its names are persisted (RF-08). |
 | `WorkSchedule` | Immutable model of the active configuration of any type, invariant validation, work-mode calculation by date, and `hybridCycleOf`, the cycle to show or export, if any (RF-18). Does not depend on Swing. |
 | `PlanningHorizon` | The current date as an immutable value, and all rules that depend on it (RF-25): past dates, periods, new references, phases of a date, and the work mode of a date in the coverage. No clock, no Swing. |
+| `WorkScheduleStatistics` | The planned working days and weeks of a month or a year by work mode (RF-26), as an immutable value, and their only calculation; empty without a hybrid cycle. |
 | `CalendarMonth` | Dates of the visible month: 42 consecutive dates, rows identified by their Sunday, days of the month and adjacent days. Does not depend on Swing or know about work modes. |
 | `Appearance` | Installation of the saved theme at startup (with `Light` as a fallback) and runtime theme switching with validation and recovery; registers resources from `ui/theme`. Does not read or write files. |
 | `ApplicationTheme` | Enum with `LIGHT` and `DARK`, their display name, FlatLaf look and feel, and `ThemePreference`. |
@@ -1400,6 +1453,7 @@ Application icon: `app-icon.svg` is the primary vector source (256-unit grid) an
 | `WheelNavigation` | The mouse wheel over a calendar as steps to the previous or next period (RF-20): adds up parts of a notch and bounds large and fast movements. |
 | `LegendLayout` | The rows of the legend: one if it fits, otherwise two without a single entry on one. |
 | `VacationSummaryPanel`, `HolidayManagerPanel`, `VacationSearchPanel`, `DateField` | The summary, the contents of the two dialogs, and their date input, testable headless. |
+| `WorkScheduleStatisticsPanel` | Shows the statistics it is given beside the calendar of the work schedule (RF-26): lines, bar, percentages, and why there are none. Calculates nothing. |
 | `PlannerDialogs` / `SwingPlannerDialogs`, `PlanMarks` | The planner's dialogs behind an interface that tests script, and the painting of the vacation strips, the holiday diamond, and the company square. |
 | `EventCategory` | What an iCalendar file includes: `WORK_SCHEDULE`, `VACATION`, `HOLIDAYS`, `COMPANY_DAYS_OFF`. In `export`. |
 
@@ -1783,6 +1837,18 @@ The clock is given by the test and moved by it, never by waiting. Expected dates
 | T125 | Appearance | Contrast of past dates in both themes, and an unavailable arrow painted as disabled. |
 | T126 | Choice in a calendar drawn before the day changed | Yesterday refused by click in both views and by keyboard in Annual, whole week accepted by keyboard in Monthly; earlier choice, active cycle, and file unchanged; end of the week, new year, adjacent dates, clock going back, single day, old reference, and vacation start. |
 
+### 9.18. Tests of the statistics (RF-26)
+
+Expected values are counted by hand on the calendar, not taken from the class tested.
+
+| ID | Case | Expected result |
+| --- | --- | --- |
+| T127 | Calculation (`WorkScheduleStatisticsTest`) | The examples of RF-26; other patterns and every on-site day; registered days, both on one date and on weekends; vacations across months and in progress; no hybrid cycle; far years to their last day; counts whose weeks cannot hold their days refused, partial and mixed weeks accepted. |
+| T128 | Weeks | Split between months and years, once in the year, mixed, and without days; months of six rows and a leap day; the days of the months add up to those of the year. |
+| T129 | Window (`WorkScheduleStatisticsPanelTest`) | Arrows, wheel, `Today`, view, and month opened from Annual; pending settings, edits during a save, and failed saves; `Reset`; work that is not hybrid and the way back; both modes; holidays; simulated, saved, replaced, and deleted vacation; change of day; no write. |
+| T130 | Presentation | Decimal sign, texts, and descriptions in both languages; proportions and colors of the bar in both themes; the same size whatever it shows. |
+| T131 | Layout (`AdaptiveLayoutTest`) | With values, without days, and without a cycle, in both views, languages, and themes, at 100%, 150%, and 200%, from 560 to 1100 wide: whole, not under its scroll bar, and complete when it is below the calendar. |
+
 ## 10. MVP acceptance criteria
 
 - [x] Builds with Maven and Java 25 LTS; retains the MIT license.
@@ -1938,6 +2004,16 @@ Acceptance criteria for RF-25 (post-MVP, in development for version 0.4.0; see 1
 - [x] Both exports use one captured day, and hold no past event, mark, or work mode.
 - [x] Configuration format, dependencies, and the behavior of RF-18 are unchanged.
 - [ ] Manual verification on a desktop (checklist in section 11.34).
+
+Acceptance criteria for RF-26 (post-MVP, in development for version 0.4.0; see 11.35):
+
+- [x] The values are those of the month or year shown, for both hybrid types, without adjacent months, past dates, dates before the reference, registered days, and saved vacation days.
+- [x] Each week is on-site, remote, or neither, and counted once in the period.
+- [x] The total and the percentages follow from the two day counts, and no cycle is told from no days.
+- [x] Only what is applied and saved changes them, at once, and showing them writes nothing.
+- [x] They are whole in both languages and themes, at any size and at 100% to 200% scaling.
+- [x] The summary of the planner, exports, configuration, and dependencies are unchanged.
+- [ ] Manual verification on a desktop (checklist in section 11.35).
 
 ## 11. Incremental development plan
 
@@ -2640,6 +2716,35 @@ Manual checks pending on a desktop, with an isolated configuration (`java -Duser
 - [ ] 100% on-site and 100% remote, and the return to the last hybrid cycle.
 - [ ] Both languages and themes, larger fonts and scales: past dates can be read and look unavailable.
 - [ ] A change of day with the window open, if practical (covered only by automated tests otherwise).
+
+### 11.35. Post-0.3.0 iteration — Work schedule statistics (stage 8 of 0.4.0)
+
+**Objective:** show how the planned working days and weeks of the month or year shown are shared out between on-site and remote work (RF-26).
+
+**Decisions:**
+
+- `WorkScheduleStatistics` in the domain does the whole calculation from the period, the schedule, `PlanningHorizon`, and `CalendarOverlay`, so the panel repeats no rule. It returns an empty value without a hybrid cycle, which is not zero.
+- The plan comes from the overlay that `Work Schedule` already shows, which has the saved vacation and never the simulation.
+- The dates of a period are numbered from its first day, so that not even the last supported year needs a date after it.
+- One method of `MainPanel` shows them, called wherever the calendar is already refreshed; there is no listener, timer, or thread for them.
+- The panel shares the side area with the summary of the planner, and reuses its section, lines, and scrolling. At the initial size Annual still shows the whole year.
+
+**Tasks:**
+
+- [x] Calculation in the domain.
+- [x] Panel, texts in both languages, and its place in the window.
+- [x] Automated tests (section 9.18) and documentation; `mvn clean verify` (2,166 tests, no failures, errors, or skips) and the release notes regression checks.
+
+Manual checks pending on a desktop, with an isolated configuration (`java -Duser.home=<temporary folder> -jar ...`):
+
+- [ ] The values of a month and of the year against the calendar, for both hybrid types, with a week in two months.
+- [ ] Arrows, wheel, `Today`, and a month opened from Annual.
+- [ ] Pending settings change nothing; `Generate`, `Reset`, and the way to and from 100% on-site or remote do.
+- [ ] A holiday, a company day off, and both on one date; a vacation simulated, saved, replaced, and deleted.
+- [ ] A month before the cycle, and one without working days.
+- [ ] Both languages and themes, changed while the panel is shown and while it is hidden.
+- [ ] Resizing the window, a small screen, and larger scales.
+- [ ] The same values after a restart, and unchanged exports.
 
 ## 12. Possible future enhancements (not committed)
 
