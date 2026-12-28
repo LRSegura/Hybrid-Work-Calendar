@@ -107,19 +107,20 @@ class WheelNavigationTest {
         panel = onEdt(() -> new MainPanel(CLOCK, store, loaded, executor, Messages.of(ApplicationLanguage.ENGLISH)));
         annual = panel.getAnnualCalendarPanel();
         monthly = panel.getCalendarPanel();
-        layOut(698);
+        layOut(738);
     }
 
     private void openAnnual(String content) throws IOException {
         open(content);
         click(panel.getAnnualViewButton());
-        layOut(698);
+        layOut(738);
     }
 
     private void layOut(int height) {
         onEdt(() -> {
             invalidateTree(panel);
-            panel.setSize(1000, height);
+            // As wide as the window opens: beside the statistics, Annual has its four columns also in a wide font.
+            panel.setSize(1100, height);
             for (int pass = 0; pass < 4; pass++) {
                 layOutTree(panel);
             }
@@ -218,7 +219,7 @@ class WheelNavigationTest {
                 click(panel.getNextMonthButton());
             }
             click(panel.getAnnualViewButton());
-            layOut(698);
+            layOut(738);
             wheel(annualCell(LocalDate.of(2027, 11, 3)), 1);
             assertAll(
                     () -> assertEquals(YearMonth.of(2028, 6), cursor()),
@@ -318,7 +319,7 @@ class WheelNavigationTest {
             click(view == CalendarView.ANNUAL ? panel.getAnnualViewButton() : panel.getMonthlyViewButton());
             click(panel.getModeButton(PlanningMode.VACATION_PLANNER));
             click(panel.getModeButton(PlanningMode.WORK_SCHEDULE));
-            layOut(698);
+            layOut(738);
             List<Component> others = new ArrayList<>();
             onEdt(() -> collectOutside(panel, others));
             assertTrue(others.stream().anyMatch(JSpinner.class::isInstance)
@@ -381,7 +382,7 @@ class WheelNavigationTest {
             wheel(annual.getScrollPane().getViewport(), 1);
             assertEquals(before, cursor());
             click(panel.getAnnualViewButton());
-            layOut(698);
+            layOut(738);
             wheel(monthlyCell(10), 1);
             assertAll(
                     () -> assertEquals(before, cursor()),
@@ -560,7 +561,7 @@ class WheelNavigationTest {
             wheel(cell, 0.6, 1_010, 0);
             assertEquals(before, cursor());
             click(panel.getAnnualViewButton());
-            layOut(698);
+            layOut(738);
             wheel(annualCell(LocalDate.of(2027, 1, 4)), 0.6, 1_020, 0);
             click(panel.getMonthlyViewButton());
             wheel(cell, 0.6, 1_030, 0);
@@ -585,7 +586,7 @@ class WheelNavigationTest {
             onEdt(() -> ((JSpinner.DefaultEditor) panel.getRemoteWeeksSpinner().getEditor()).getTextField().setText("x7"));
             choose(pending);
             click(view == CalendarView.ANNUAL ? panel.getAnnualViewButton() : panel.getMonthlyViewButton());
-            layOut(698);
+            layOut(738);
             String status = onEdt(panel::getStatusText);
             LocalDate week = onEdt(panel::getSelectedWeekStart);
             YearMonth before = cursor();
@@ -626,7 +627,7 @@ class WheelNavigationTest {
                     highlighted(CompactDayCell.Highlight::inSelectedWeek));
 
             click(panel.getMonthlyViewButton());
-            layOut(698);
+            layOut(738);
             DayCell cell = monthlyCell(15);
             onEdt(() -> cell.dispatchEvent(new MouseEvent(cell, MouseEvent.MOUSE_ENTERED, 0, 0, 3, 3, 0, false)));
             assertEquals(LocalDate.of(2027, 1, 10), onEdt(monthly::getHoveredWeekStart));
@@ -651,7 +652,7 @@ class WheelNavigationTest {
                 open(schedule + PLANNER);
                 click(panel.getModeButton(PlanningMode.VACATION_PLANNER));
                 click(view == CalendarView.ANNUAL ? panel.getAnnualViewButton() : panel.getMonthlyViewButton());
-                layOut(698);
+                layOut(738);
                 press(view == CalendarView.ANNUAL ? annualCell(LocalDate.of(2027, 1, 18)) : monthlyCell(22));
                 PlannerState state = panel.getPlanner().getState();
                 LocalDate start = onEdt(state::getDraftStart);
@@ -693,7 +694,7 @@ class WheelNavigationTest {
                     () -> assertEquals(applied, onEdt(panel::getActiveSchedule)),
                     () -> assertEquals(YearMonth.of(2027, 2), cursor()));
             click(panel.getAnnualViewButton());
-            layOut(698);
+            layOut(738);
             wheel(annualCell(LocalDate.of(2027, 2, 2)), 1);
             assertEquals(CalendarExportRequest.forYear(Year.of(2028), applied, Horizons.asOf(CLOCK)), onEdt(panel::exportRequest).orElseThrow());
         }
@@ -718,7 +719,7 @@ class WheelNavigationTest {
                         () -> assertEquals(before.plusYears(1), cursor()),
                         () -> assertEquals(scrolled, onEdt(() -> annual.getScrollPane().getVerticalScrollBar().getValue())));
                 click(panel.getMonthlyViewButton());
-                layOut(698);
+                layOut(738);
                 wheel(monthlyCell(10), 1);
                 assertEquals(before.plusYears(1).plusMonths(1), cursor());
             }

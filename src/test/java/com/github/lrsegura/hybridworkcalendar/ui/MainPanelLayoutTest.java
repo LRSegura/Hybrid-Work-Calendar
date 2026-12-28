@@ -202,7 +202,7 @@ class MainPanelLayoutTest {
     void annualFitsAtInitialSize() {
         onEdt(() -> {
             panel.getAnnualViewButton().doClick(0);
-            layOut(panel, 1000, 698); // the initial size, without a typical title bar and the menu bar
+            layOut(panel, 1100, 738); // the initial size, without a typical title bar and the menu bar
             AnnualCalendarPanel annual = panel.getAnnualCalendarPanel();
             assertEquals(4, annual.getColumnCount());
             assertFalse(annual.getScrollPane().getVerticalScrollBar().isVisible(), "no scroll bar");
@@ -221,7 +221,8 @@ class MainPanelLayoutTest {
             panel.getAnnualViewButton().doClick(0);
             layOut(panel, MINIMUM_WIDTH, 560 - 37);
             AnnualCalendarPanel annual = panel.getAnnualCalendarPanel();
-            assertEquals(4, annual.getColumnCount());
+            // Three in a wide font, beside the statistics.
+            assertTrue(annual.getColumnCount() >= 3, "columns: " + annual.getColumnCount());
             assertTrue(annual.getScrollPane().getVerticalScrollBar().isVisible(), "scroll bar");
             assertOutsideScrolling(annual);
             // Every month can be scrolled into view, December included.

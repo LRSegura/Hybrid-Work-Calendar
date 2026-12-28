@@ -70,6 +70,7 @@ import com.github.lrsegura.hybridworkcalendar.domain.ScheduleType;
 import com.github.lrsegura.hybridworkcalendar.domain.VacationRequest;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkMode;
 import com.github.lrsegura.hybridworkcalendar.domain.WorkSchedule;
+import com.github.lrsegura.hybridworkcalendar.domain.WorkScheduleStatistics;
 import com.github.lrsegura.hybridworkcalendar.export.CalendarExportRequest;
 import com.github.lrsegura.hybridworkcalendar.export.ExportScope;
 import com.github.lrsegura.hybridworkcalendar.i18n.ApplicationLanguage;
@@ -233,6 +234,7 @@ final class MainPanel extends JPanel {
     /** What the calendars are used for; the application always starts with the work schedule. */
     private PlanningMode mode = PlanningMode.WORK_SCHEDULE;
     private final VacationPlanner planner;
+    private final WorkScheduleStatisticsPanel statisticsPanel;
     /** Pending reference chosen in the calendar; it does not change the active cycle by itself. */
     private LocalDate selectedWeekStart;
     /** Schedule applied by the last successful Generate or restored at startup, or null. */
@@ -327,6 +329,7 @@ final class MainPanel extends JPanel {
                 createNumberSpinner(VacationRequest.DEFAULT_DAYS, VacationRequest.MIN_DAYS, VacationRequest.MAX_DAYS),
                 new PlannerHost(), new SwingPlannerDialogs(this), messages);
 
+        statisticsPanel = new WorkScheduleStatisticsPanel(messages);
         scheduleSection = createConfigurationPanel();
         planner.getSection().setVisible(false);
         planner.getSummary().setVisible(false);
@@ -341,14 +344,15 @@ final class MainPanel extends JPanel {
         calendarViews.add(calendarPanel, CalendarView.MONTHLY.name());
         calendarViews.add(annualPanel, CalendarView.ANNUAL.name());
         plannerScheduleSection = createPlannerScheduleSection();
-        JPanel plannerSide = new JPanel(new StackLayout(0));
-        plannerSide.add(plannerScheduleSection);
-        plannerSide.add(planner.getSummary(), StackLayout.FLEXIBLE);
+        JPanel sidePanel = new JPanel(new StackLayout(0));
+        sidePanel.add(plannerScheduleSection);
+        sidePanel.add(planner.getSummary(), StackLayout.FLEXIBLE);
+        sidePanel.add(statisticsPanel, StackLayout.FLEXIBLE);
         JPanel footerPanel = createFooterPanel();
         // The width that Monthly needs in both views, so that switching them moves nothing.
         setLayout(new MainLayout(headerPanel, calendarViews, this::calendarMinimumSize,
-                () -> calendarPanel.getMinimumSize().width, plannerSide, footerPanel));
-        for (JPanel part : List.of(headerPanel, calendarViews, plannerSide, footerPanel)) {
+                () -> calendarPanel.getMinimumSize().width, sidePanel, footerPanel));
+        for (JPanel part : List.of(headerPanel, calendarViews, sidePanel, footerPanel)) {
             add(part);
         }
         applyTexts();
@@ -401,6 +405,7 @@ final class MainPanel extends JPanel {
         calendarPanel.applyLanguage(messages);
         annualPanel.applyLanguage(messages);
         planner.applyLanguage(messages);
+        statisticsPanel.applyLanguage(messages);
         updateNavigationLabels();
         showScheduleTypeControls();
         updateModeAvailability();
@@ -519,6 +524,7 @@ final class MainPanel extends JPanel {
             entry.getValue().setIcon(entry.getKey().swatch());
         }
         planner.refreshTheme();
+        statisticsPanel.refreshTheme();
         updateLabels();
         updateMeasuredSizes();
         calendarPanel.refreshTheme();
@@ -1036,6 +1042,26 @@ final class MainPanel extends JPanel {
         legendEntries.get(LegendItem.REMOTE).setVisible(!isNotHybrid(activeSchedule));
         legendEntries.get(LegendItem.ON_SITE).setVisible(!isNotHybrid(activeSchedule));
         updateSelectedWeekLegend();
+        showStatistics();
+    }
+
+    /**
+     * Shows the statistics (RF-26) of the period shown in the work schedule, and hides them in the
+     * planner, which has its own summary. They follow only from what is applied: the active schedule,
+     * the current date, and the registered days and the saved plan of the file. Whatever changes one
+     * of these, the period or the mode ends here.
+     */
+    private void showStatistics() {
+        boolean shown = mode == PlanningMode.WORK_SCHEDULE;
+        statisticsPanel.setVisible(shown);
+        if (!shown) {
+            return;
+        }
+        CalendarOverlay applied = planner.getState().overlay(PlanningMode.WORK_SCHEDULE);
+        YearMonth cursor = visibleMonth.getYearMonth();
+        statisticsPanel.show(view == CalendarView.MONTHLY
+                ? WorkScheduleStatistics.ofMonth(cursor, activeSchedule, horizon, applied)
+                : WorkScheduleStatistics.ofYear(Year.of(cursor.getYear()), activeSchedule, horizon, applied));
     }
 
     /** Both calendars draw the selected week, while weeks can be selected. */
@@ -1317,6 +1343,7 @@ final class MainPanel extends JPanel {
         if (view == CalendarView.ANNUAL) {
             showAnnualYear();
         }
+        showStatistics();
         updateNavigationLabels();
     }
 
@@ -1398,6 +1425,7 @@ final class MainPanel extends JPanel {
             (shown == CalendarView.MONTHLY ? monthlyViewButton : annualViewButton).requestFocusInWindow();
         }
         updateSelectedWeekLegend();
+        showStatistics();
         updateNavigationLabels();
         showScheduleTypeControls();
         updateLabels();
@@ -2224,6 +2252,10 @@ final class MainPanel extends JPanel {
 
     VacationPlanner getPlanner() {
         return planner;
+    }
+
+    WorkScheduleStatisticsPanel getStatisticsPanel() {
+        return statisticsPanel;
     }
 
     AnnualCalendarPanel getAnnualCalendarPanel() {
