@@ -1843,7 +1843,7 @@ Expected values are counted by hand on the calendar, not taken from the class te
 
 | ID | Case | Expected result |
 | --- | --- | --- |
-| T127 | Calculation (`WorkScheduleStatisticsTest`) | The examples of RF-26; other patterns and every on-site day; registered days, both on one date and on weekends; vacations across months and in progress; no hybrid cycle; far years to their last day; refused input. |
+| T127 | Calculation (`WorkScheduleStatisticsTest`) | The examples of RF-26; other patterns and every on-site day; registered days, both on one date and on weekends; vacations across months and in progress; no hybrid cycle; far years to their last day; counts whose weeks cannot hold their days refused, partial and mixed weeks accepted. |
 | T128 | Weeks | Split between months and years, once in the year, mixed, and without days; months of six rows and a leap day; the days of the months add up to those of the year. |
 | T129 | Window (`WorkScheduleStatisticsPanelTest`) | Arrows, wheel, `Today`, view, and month opened from Annual; pending settings, edits during a save, and failed saves; `Reset`; work that is not hybrid and the way back; both modes; holidays; simulated, saved, replaced, and deleted vacation; change of day; no write. |
 | T130 | Presentation | Decimal sign, texts, and descriptions in both languages; proportions and colors of the bar in both themes; the same size whatever it shows. |
@@ -2733,7 +2733,7 @@ Manual checks pending on a desktop, with an isolated configuration (`java -Duser
 
 - [x] Calculation in the domain.
 - [x] Panel, texts in both languages, and its place in the window.
-- [x] Automated tests (section 9.18) and documentation; `mvn clean verify` (2,145 tests, no failures, errors, or skips) and the release notes regression checks.
+- [x] Automated tests (section 9.18) and documentation; `mvn clean verify` (2,166 tests, no failures, errors, or skips) and the release notes regression checks.
 
 Manual checks pending on a desktop, with an isolated configuration (`java -Duser.home=<temporary folder> -jar ...`):
 

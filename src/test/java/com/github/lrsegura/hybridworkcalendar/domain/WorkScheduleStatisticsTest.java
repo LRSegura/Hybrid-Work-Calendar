@@ -217,10 +217,34 @@ class WorkScheduleStatisticsTest {
     }
 
     @ParameterizedTest(name = "{0} on-site and {1} remote")
-    @CsvSource({"5, 15, 250", "5, 10, 333", "10, 5, 667", "1, 5, 167", "0, 7, 0", "7, 0, 1000", "1, 261, 4", "261, 1, 996"})
+    @CsvSource({"5, 15, 1, 3, 250", "5, 10, 1, 2, 333", "10, 5, 2, 1, 667", "1, 5, 1, 1, 167", "0, 7, 0, 2, 0",
+            "7, 0, 2, 0, 1000", "1, 261, 1, 52, 4", "261, 1, 53, 0, 996"})
     @DisplayName("The on-site part in thousandths")
-    void share(int onSite, int remote, int thousandths) {
-        assertEquals(thousandths, counts(onSite, remote, Math.min(onSite, 1), 0).onSiteThousandths());
+    void share(int onSiteDays, int remoteDays, int onSiteWeeks, int remoteWeeks, int thousandths) {
+        assertEquals(thousandths, counts(onSiteDays, remoteDays, onSiteWeeks, remoteWeeks).onSiteThousandths());
+    }
+
+    @ParameterizedTest(name = "{0}, {1}, {2}, {3}: {4}")
+    @CsvSource({"0, 7, 0, 0, days without weeks", "0, 1, 0, 0, one day without a week",
+            "6, 0, 1, 0, six on-site days in a week", "0, 6, 0, 1, six remote days in a week",
+            "5, 1, 1, 0, six days in a mixed week", "6, 4, 1, 1, six on-site days in one of two weeks",
+            "1, 1, 1, 2, more remote weeks than days", "0, 0, 0, 1, a week without days",
+            // Wrapped around, the total would be negative, and five times the weeks a small number.
+            "2147483647, 1, 429496730, 1, a total beyond an int", "1, 2147483647, 1, 429496730, a total beyond an int",
+            "2147483647, 0, 1, 0, a week of all days", "-1, 1, 0, 1, a negative count hidden in the total"})
+    @DisplayName("Weeks that cannot hold their days, of which each has five at most, are refused")
+    void weeksWithoutRoom(int onSiteDays, int remoteDays, int onSiteWeeks, int remoteWeeks, String reason) {
+        assertThrows(IllegalArgumentException.class, () -> counts(onSiteDays, remoteDays, onSiteWeeks, remoteWeeks), reason);
+    }
+
+    @ParameterizedTest(name = "{0}, {1}, {2}, {3}: {4}")
+    @CsvSource({"0, 0, 0, 0, nothing counts", "1, 0, 1, 0, a partial on-site week", "0, 1, 0, 1, a partial remote week",
+            "1, 4, 1, 0, a mixed week", "1, 3, 1, 0, a partial mixed week", "5, 15, 1, 3, a month of 3x1",
+            "1, 19, 1, 3, a month with one on-site day", "131, 130, 27, 26, a year of 2x2",
+            "2147483647, 0, 429496730, 0, the largest total"})
+    @DisplayName("Partial and mixed weeks are accepted: remote days may all be in on-site weeks")
+    void weeksWithRoom(int onSiteDays, int remoteDays, int onSiteWeeks, int remoteWeeks, String reason) {
+        assertEquals(onSiteDays + remoteDays, counts(onSiteDays, remoteDays, onSiteWeeks, remoteWeeks).totalDays(), reason);
     }
 
     @Test

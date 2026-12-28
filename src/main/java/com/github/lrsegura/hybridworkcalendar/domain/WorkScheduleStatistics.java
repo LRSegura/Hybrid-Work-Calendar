@@ -27,9 +27,24 @@ import com.github.lrsegura.hybridworkcalendar.domain.CalendarOverlay.VacationDay
  */
 public record WorkScheduleStatistics(int onSiteDays, int remoteDays, int onSiteWeeks, int remoteWeeks) {
 
+    /** Monday to Friday. */
+    private static final long WORKING_DAYS_PER_WEEK = 5;
+
+    /**
+     * Refuses counts that cannot be of the same days: every week has at least one day of its own
+     * kind, and no week has more than its working days. Remote days need no remote week, as they
+     * may all be in on-site ones.
+     *
+     * @throws IllegalArgumentException if a count is negative or the weeks cannot hold the days
+     */
     public WorkScheduleStatistics {
-        if (onSiteWeeks < 0 || onSiteWeeks > onSiteDays || onSiteDays > 0 && onSiteWeeks == 0
-                || remoteWeeks < 0 || remoteWeeks > remoteDays) {
+        // As long values, so that no sum or product wraps around.
+        long totalDays = (long) onSiteDays + remoteDays;
+        long totalWeeks = (long) onSiteWeeks + remoteWeeks;
+        // With no fewer days than weeks, the days are not negative either, and no days have no weeks.
+        if (onSiteWeeks < 0 || onSiteWeeks > onSiteDays || remoteWeeks < 0 || remoteWeeks > remoteDays
+                || onSiteDays > WORKING_DAYS_PER_WEEK * onSiteWeeks || totalDays > WORKING_DAYS_PER_WEEK * totalWeeks
+                || totalDays > Integer.MAX_VALUE) {
             throw new IllegalArgumentException("Not the weeks of these days: " + onSiteDays + " on-site in " + onSiteWeeks
                     + ", " + remoteDays + " remote in " + remoteWeeks + ".");
         }
