@@ -1,6 +1,6 @@
 # Hybrid Work Calendar — Functional and Technical Specification
 
-- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). The vacation planner (RF-17, section 11.25) is included in version 0.3.0, published on 2026-12-26 (tag `v0.3.0`, section 11.26). The source now uses the development version `0.4.0-SNAPSHOT` (section 11.27), whose first two stages add work that is not hybrid, 100% on-site or 100% remote (RF-18, section 11.28), and the selection of the reference week in the annual view (RF-19, section 11.29), whose third stage adds navigation with the mouse wheel (RF-20, section 11.30), whose fourth stage adds the import of days from iCalendar (RF-21) and company days off (RF-22, both in section 11.31), whose fifth stage adds suggested names and a confirmation for exports (RF-23, section 11.32), and whose sixth stage makes the layouts adapt to the room there is and reviews the texts of both languages (RF-24, section 11.33), whose seventh stage makes it plan from the current date on (RF-25, section 11.34), and whose eighth stage adds the statistics of the work schedule (RF-26, section 11.35), not yet released.
+- **Status:** MVP completed (phases 1 through 8) and released as version 0.1.0 on 2026-12-14. RF-11 to RF-16 are included in version 0.2.0, published on 2026-12-24 (tag `v0.2.0`, section 11.23). The vacation planner (RF-17, section 11.25) is included in version 0.3.0, published on 2026-12-26 (tag `v0.3.0`, section 11.26). The eight stages of version 0.4.0 are implemented: work that is not hybrid, 100% on-site or 100% remote (RF-18, section 11.28), the selection of the reference week in the annual view (RF-19, section 11.29), navigation with the mouse wheel (RF-20, section 11.30), the import of days from iCalendar (RF-21) and company days off (RF-22, both in section 11.31), suggested names and a confirmation for exports (RF-23, section 11.32), adaptive layouts and reviewed texts (RF-24, section 11.33), planning from the current date on (RF-25, section 11.34), and the statistics of the work schedule (RF-26, section 11.35). Version 0.4.0 is being prepared for release (section 11.36): the source sets `0.4.0`, while manual checks and the publication are pending.
 - **Application type:** desktop, Java Swing.
 - **Objective:** visualize a hybrid work calendar based on a configurable cycle of on-site and remote weeks, or on one on-site day every four weeks (RF-11), and plan a vacation, also for work that is not hybrid (RF-18).
 - **Persistence:** local properties file; no database.
@@ -385,7 +385,7 @@ Requirement added after the 0.1.0 release at the user's explicit request. It sup
 
   ```text
   Hybrid Work Calendar
-  Application version: 0.4.0-SNAPSHOT
+  Application version: 0.4.0
   Java version: 25.0.1
   Operating system: Linux 6.8.0
   Architecture: amd64
@@ -1937,7 +1937,7 @@ Acceptance criteria for RF-17 (post-MVP, included in the published version 0.3.0
 - [x] Follow-up manual checklist of the planner in a desktop session, confirmed by the maintainer (scope in section 11.26).
 - [ ] The rest of the manual verification of section 9.4, including a manual import of an exported file into a calendar application.
 
-Acceptance criteria for RF-18 (post-MVP, in development for version 0.4.0; see 11.28):
+Acceptance criteria for RF-18 (post-MVP, included in the 0.4.0 release candidate; see 11.28 and 11.36):
 
 - [x] 100% on-site and 100% remote are applied without a reference, saved, and restored at startup, where the planner is shown.
 - [x] Neither calendar nor export shows a work cycle with them, and on-site measures and searches are not offered.
@@ -1946,7 +1946,7 @@ Acceptance criteria for RF-18 (post-MVP, in development for version 0.4.0; see 1
 - [x] The behavior with a hybrid cycle and without a schedule is unchanged, covered by the existing tests.
 - [ ] Manual graphical verification in a desktop session (checklist in section 11.28).
 
-Acceptance criteria for RF-19 (post-MVP, in development for version 0.4.0; see 11.29):
+Acceptance criteria for RF-19 (post-MVP, included in the 0.4.0 release candidate; see 11.29 and 11.36):
 
 - [x] The reference week is selected in the annual view with the mouse and the keyboard, for both hybrid types, and is the same in the monthly view.
 - [x] Hover and selection mark the whole week across months, without marking empty slots or covering other marks.
@@ -1954,7 +1954,7 @@ Acceptance criteria for RF-19 (post-MVP, in development for version 0.4.0; see 1
 - [x] `Generate`, `Reset`, the configuration file, and the exports behave as before.
 - [ ] Manual graphical verification in a desktop session (checklist in section 11.29).
 
-Acceptance criteria for RF-20 (post-MVP, in development for version 0.4.0; see 11.30):
+Acceptance criteria for RF-20 (post-MVP, included in the 0.4.0 release candidate; see 11.30 and 11.36):
 
 - [x] The wheel over the calendar shown goes to the previous or next month or year, in both planning modes, without focus or modifier keys.
 - [x] Every component of the calendars gives one step, and nothing outside them or in the hidden view gives any.
@@ -1963,7 +1963,7 @@ Acceptance criteria for RF-20 (post-MVP, in development for version 0.4.0; see 1
 - [x] No schedule, setting, selection, vacation, or file changes.
 - [ ] Manual verification with a real wheel and a touchpad (checklist in section 11.30).
 
-Acceptance criteria for RF-21 and RF-22 (post-MVP, in development for version 0.4.0; see 11.31):
+Acceptance criteria for RF-21 and RF-22 (post-MVP, included in the 0.4.0 release candidate; see 11.31 and 11.36):
 
 - [x] Public holidays and company days off are apart in the dialog, storage, measures, marks, and exports, and each date is excluded once from the vacation.
 - [x] Days are added, changed, and removed by hand in both categories, one by one or as a range, and saved together by `Apply`.
@@ -1973,7 +1973,7 @@ Acceptance criteria for RF-21 and RF-22 (post-MVP, in development for version 0.
 - [x] Both languages and themes, both views and modes, all schedule types, and no schedule.
 - [ ] Manual verification on a desktop (checklist in section 11.31).
 
-Acceptance criteria for RF-23 (post-MVP, in development for version 0.4.0; see 11.32):
+Acceptance criteria for RF-23 (post-MVP, included in the 0.4.0 release candidate; see 11.32 and 11.36):
 
 - [x] The suggested name tells the mode the export started in, its language, and its period, in both formats and in the iCalendar options, and can be changed.
 - [x] Each published file, and nothing else, is confirmed once with its real path, next to the message on the status line.
@@ -1984,7 +1984,7 @@ Acceptance criteria for RF-23 (post-MVP, in development for version 0.4.0; see 1
 - [x] Eligibility, content, safe publication, configuration, and dependencies are unchanged.
 - [ ] Manual verification on a desktop (checklist in section 11.32).
 
-Acceptance criteria for RF-24 (post-MVP, in development for version 0.4.0; see 11.33):
+Acceptance criteria for RF-24 (post-MVP, included in the 0.4.0 release candidate; see 11.33 and 11.36):
 
 - [x] No control or text of the main window is cut in either language, theme, mode, or view, at any size and at 100% to 200% scaling; what does not fit is reached by scrolling.
 - [x] Settings, toolbar, legend, and summary move in whole groups, and applying, navigating, and selecting move nothing.
@@ -1994,7 +1994,7 @@ Acceptance criteria for RF-24 (post-MVP, in development for version 0.4.0; see 1
 - [x] Schedule rules, export contents apart from the two legend names, configuration, and dependencies are unchanged.
 - [ ] Manual verification on a desktop (checklist in section 11.33).
 
-Acceptance criteria for RF-25 (post-MVP, in development for version 0.4.0; see 11.34):
+Acceptance criteria for RF-25 (post-MVP, included in the 0.4.0 release candidate; see 11.34 and 11.36):
 
 - [x] A new vacation starts today or later; a new reference is a week with a workday left, and a new single-day schedule has its on-site day ahead.
 - [x] No way of navigating reaches an earlier month or year; Annual keeps the twelve months of the current year.
@@ -2005,7 +2005,7 @@ Acceptance criteria for RF-25 (post-MVP, in development for version 0.4.0; see 1
 - [x] Configuration format, dependencies, and the behavior of RF-18 are unchanged.
 - [ ] Manual verification on a desktop (checklist in section 11.34).
 
-Acceptance criteria for RF-26 (post-MVP, in development for version 0.4.0; see 11.35):
+Acceptance criteria for RF-26 (post-MVP, included in the 0.4.0 release candidate; see 11.35 and 11.36):
 
 - [x] The values are those of the month or year shown, for both hybrid types, without adjacent months, past dates, dates before the reference, registered days, and saved vacation days.
 - [x] Each week is on-site, remote, or neither, and counted once in the period.
@@ -2553,7 +2553,7 @@ The vacation planner had been merged with [pull request #19](https://github.com/
 - [x] Align README.md, AGENTS.md, and SPECIFICATION.md with the published 0.3.0 and the current development build.
 - [x] Run automated validation and review the changes, with JDK 25: `mvn clean verify` (1,436 tests, no failures, errors, or skips); release notes regression checks (10 of 10); `project-version.sh` reports `0.4.0-SNAPSHOT`; `validate-release-version.sh v0.4.0` rejects the SNAPSHOT, as intended; the development `.deb` (`0.4.0~SNAPSHOT`), `.tar.gz`, and JAR built and verified with their checksums; the release notes say `No changes documented yet. This is a development build.`; and About, opened from the JAR in a desktop session with an isolated configuration, shows `0.4.0-SNAPSHOT` and `Development build`.
 
-At that time, no feature scope or release date for version 0.4.0 had been defined. The maintainer later requested work that is not hybrid (RF-18, section 11.28), the reference week in the annual view (RF-19, section 11.29), the mouse wheel (RF-20, section 11.30), the import of days and company days off (RF-21 and RF-22, section 11.31), suggested names and a confirmation for exports (RF-23, section 11.32), adaptive layouts (RF-24, section 11.33), and planning from the current date on (RF-25, section 11.34); any other functionality requires an explicit request (section 12).
+At that time, no feature scope or release date for version 0.4.0 had been defined. The maintainer later requested work that is not hybrid (RF-18, section 11.28), the reference week in the annual view (RF-19, section 11.29), the mouse wheel (RF-20, section 11.30), the import of days and company days off (RF-21 and RF-22, section 11.31), suggested names and a confirmation for exports (RF-23, section 11.32), adaptive layouts (RF-24, section 11.33), planning from the current date on (RF-25, section 11.34), and the statistics of the work schedule (RF-26, section 11.35); any other functionality requires an explicit request (section 12).
 
 ### 11.28. Post-0.3.0 iteration — Work that is not hybrid (stage 1 of 0.4.0)
 
@@ -2745,6 +2745,31 @@ Manual checks pending on a desktop, with an isolated configuration (`java -Duser
 - [ ] Both languages and themes, changed while the panel is shown and while it is hidden.
 - [ ] Resizing the window, a small screen, and larger scales.
 - [ ] The same values after a restart, and unchanged exports.
+
+### 11.36. Release 0.4.0 preparation
+
+**Objective:** turn the completed 0.4.0 development (RF-18 to RF-26, sections 11.28 to 11.35) into a stable release candidate on `release/0.4.0`, without changing the application, its dependencies, the configuration format, the workflows, or the release scripts. The maintainer reviews, merges, tags, and publishes it.
+
+**Decisions:**
+
+- The base is `main` at `e6c34fb`, the merge of [pull request #29](https://github.com/LRSegura/Hybrid-Work-Calendar/pull/29), with successful CI ([run 52208975621](https://github.com/LRSegura/Hybrid-Work-Calendar/actions/runs/52208975621)).
+- POM version `0.4.0`, still the single source of the version. The filtered `application-info.properties` therefore gives About `0.4.0` without `Development build`, and the Debian package version is `0.4.0`.
+- `CHANGELOG.md`: the `Unreleased` changes move to `## [0.4.0] - 2026-12-28` (the proposed release date, to be corrected before tagging if publication moves), with a summary and a compatibility warning right after it. `Unreleased` stays empty and compares `v0.4.0` with `HEAD`.
+- Compatibility, unchanged by this preparation: files of schema versions 1 and 2 load and are not rewritten at startup, and `Generate` and `Reset` write version 3 (section 11.28). Versions 0.1.0 to 0.3.0 refuse version 3, and ignore the company days off of a file that they can read. Going back to them is not supported, and the changelog and README recommend a copy of the file before upgrading.
+- README and `AGENTS.md`: build, run, packaging, and About examples use `0.4.0`; download instructions keep 0.3.0 as the current public release and name the planned 0.4.0 files without describing them as published; SNAPSHOT examples remain where they explain version qualifiers. The README review also corrected statements that RF-23 and RF-25 had left out of date: the name of an exported PDF depends on the language, and weeks before the selected one have no work mode.
+- The public download references and the next development version belong to a separate change after publication.
+
+**Tasks:**
+
+- [x] POM version, `CHANGELOG.md` entry and links, README, `AGENTS.md`, and this specification.
+- [x] Local validation with JDK 25: `mvn clean verify` (2,166 tests, no failures, errors, or skips), the same tests with only DejaVu Sans, release notes regression checks (10 of 10), and version validation, which accepts `v0.4.0` and refuses `v0.3.0`.
+- [x] Release files built and verified with their checksums (`hybrid-work-calendar_0.4.0_amd64.deb`, `hybrid-work-calendar_0.4.0_linux_amd64.tar.gz`, `hybrid-work-calendar-0.4.0.jar`, and `SHA256SUMS`), and the release notes generated from the dated 0.4.0 entry.
+- [x] Smoke check in a private, headless GNOME session with disposable configurations, which is not a check on the maintainer's desktop: About of the stable JAR shows `Version 0.4.0` without `Development build`; a version 1 file (weekly, Dark) and a version 2 file (single day, Spanish, a holiday, and a saved vacation) are restored and stay byte for byte the same after a start; the native launcher of the portable archive opens the application.
+- [ ] CI and the automatic release dry run on the pull request, and a manual dry run of `release/0.4.0` with the tag input `v0.4.0`.
+- [ ] Manual verification of the candidate by the maintainer in a desktop session: the pending checklists of sections 11.28 to 11.35, both exports opened in other applications, the installation, the upgrade from the 0.3.0 Debian package with the settings kept, and the removal.
+- [ ] Merge into `main` with successful CI on that commit, tag `v0.4.0`, publication, and check of the published files, by the maintainer.
+
+**Out of scope:** new features, dependency upgrades, configuration format changes, workflow or script changes, and the next development version.
 
 ## 12. Possible future enhancements (not committed)
 

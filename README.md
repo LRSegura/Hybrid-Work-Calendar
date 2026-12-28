@@ -27,20 +27,22 @@ months of a year at a glance with the same colors, and opens any of them in the 
 The month or year shown can be **exported to PDF**, as a one-page A4 document ready to print or
 share, or **exported to iCalendar** to import into another calendar. A **vacation planner** shows,
 in the same calendars, when a vacation would end, which on-site days it avoids and which dates are
-best (new in 0.3.0). **Help → About** tells which
+best. **Work statistics** count the on-site and remote days and weeks that the month or year shown
+still has ahead. **Help → About** tells which
 version is running. The interface is available in **English** and **Spanish**. It runs entirely
 offline and keeps only the last applied schedule, the chosen theme and language, and the holidays,
-company days off and vacation plan you save in a small local file.
+company days off and vacation plan you save in a small local file. Holidays and company days off are
+entered by hand or imported from an iCalendar file of your computer.
 
-If your work is not hybrid, choose **100% on-site** or **100% remote** instead (in development for
-0.4.0): there is no cycle to set up, and the application is your vacation planner.
+If your work is not hybrid, choose **100% on-site** or **100% remote** instead (new in
+0.4.0, not yet published): there is no cycle to set up, and the application is your vacation planner.
 
 It is not an appointment, attendance or HR tool: there are no vacation balances or approvals,
 holidays downloaded from the Internet, exceptions to the cycle, accounts or synchronization.
 
 ## Download and install
 
-The latest public release is [0.3.0](https://github.com/LRSegura/Hybrid-Work-Calendar/releases/tag/v0.3.0), published on 2026-12-26; earlier releases stay on the [Releases page](https://github.com/LRSegura/Hybrid-Work-Calendar/releases). The source on `main` is the next development version, `0.4.0-SNAPSHOT`, which is not a release (see [Build and test](#build-and-test) to build it). The 0.3.0 release provides these files:
+The latest public release is [0.3.0](https://github.com/LRSegura/Hybrid-Work-Calendar/releases/tag/v0.3.0), published on 2026-12-26; earlier releases stay on the [Releases page](https://github.com/LRSegura/Hybrid-Work-Calendar/releases). The source now sets version `0.4.0`, the candidate for the next release; it is not published until the maintainer tags it (see [Build and test](#build-and-test) to build it), and its planned files have the same names with 0.4.0 (`hybrid-work-calendar_0.4.0_amd64.deb`, `hybrid-work-calendar_0.4.0_linux_amd64.tar.gz`, `hybrid-work-calendar-0.4.0.jar` and `SHA256SUMS`). What this document describes as new in 0.4.0 is not in the 0.3.0 files. The 0.3.0 release provides these files:
 
 | File | For |
 | --- | --- |
@@ -123,9 +125,9 @@ mvn clean verify
 ```
 
 This compiles the code, runs all automated tests and builds
-`target/hybrid-work-calendar-0.4.0-SNAPSHOT.jar`, a self-contained executable JAR that includes
+`target/hybrid-work-calendar-0.4.0.jar`, a self-contained executable JAR that includes
 FlatLaf, PDFBox and their licenses (the Maven Shade plugin also leaves the JAR without dependencies as
-`target/original-hybrid-work-calendar-0.4.0-SNAPSHOT.jar`). Once Maven has downloaded the
+`target/original-hybrid-work-calendar-0.4.0.jar`). Once Maven has downloaded the
 dependencies, later builds also work offline (`mvn -o clean verify`). The build fails early with a
 clear message if it is not run on JDK 25 or newer. Tests run headless (`java.awt.headless=true`), never open windows,
 and never touch your real configuration: every file test uses a temporary directory.
@@ -144,7 +146,7 @@ The [CI workflow](#continuous-integration) runs exactly the same build,
 After building:
 
 ```bash
-java -jar target/hybrid-work-calendar-0.4.0-SNAPSHOT.jar
+java -jar target/hybrid-work-calendar-0.4.0.jar
 ```
 
 or, from the compiled classes, with the dependencies from the local Maven repository:
@@ -167,7 +169,7 @@ FlatLaf follows the scale factor of the desktop. To force one, for example on Li
 do not report it, start the application with `-Dflatlaf.uiScale`:
 
 ```bash
-java -Dflatlaf.uiScale=1.5 -jar target/hybrid-work-calendar-0.4.0-SNAPSHOT.jar
+java -Dflatlaf.uiScale=1.5 -jar target/hybrid-work-calendar-0.4.0.jar
 ```
 
 Window sizes grow with the scale factor: at 100% the window opens at 1100×800 and can be made as
@@ -249,8 +251,8 @@ packaging/linux/build-deb.sh
 ```
 
 The result is `target/jpackage/deb/hybrid-work-calendar_<version>_<architecture>.deb`, for example
-`hybrid-work-calendar_0.4.0~SNAPSHOT_amd64.deb` for the current development version
-(`hybrid-work-calendar_0.3.0_amd64.deb` for the stable 0.3.0). Other files of the process stay in
+`hybrid-work-calendar_0.4.0_amd64.deb` (`hybrid-work-calendar_0.4.0~SNAPSHOT_amd64.deb` for a
+development version). Other files of the process stay in
 `target/jpackage/`: `input/` holds only the executable JAR given to `jpackage` (never the whole
 `target/` folder, which also holds classes, test reports and the JAR without dependencies), and
 `resources/` the desktop entry template. Everything is under `target/`, which Git ignores.
@@ -283,7 +285,7 @@ services or reflection are not always detected, and stability comes first.
 ### Installation
 
 ```bash
-sudo apt install ./target/jpackage/deb/hybrid-work-calendar_0.4.0~SNAPSHOT_amd64.deb
+sudo apt install ./target/jpackage/deb/hybrid-work-calendar_0.4.0_amd64.deb
 ```
 
 `apt` also installs the few system libraries the runtime needs (X11, ALSA and `xdg-utils`). The
@@ -297,7 +299,8 @@ Installing, upgrading or reinstalling never creates, changes or removes the
 [configuration file](#configuration-file): `~/.hybrid-work-calendar/config.properties` is created by
 the application itself, on its first start, and the package does not touch home folders. A new
 version therefore starts with the saved cycle, reference week and theme. To upgrade, install the new
-package the same way.
+package the same way. Going back to an earlier version is not supported: if you may need to, first copy the
+configuration file (see [Files of earlier versions](#files-of-earlier-versions)).
 
 ### Uninstallation
 
@@ -410,9 +413,9 @@ The version in `pom.xml` is the only source of the application version:
   (`0.4.0~SNAPSHOT`), carry it.
 - A release is the commit that sets the plain version (`<version>0.4.0</version>`) and is tagged
   `v` plus that version (`v0.4.0`). Pre-release versions such as `0.4.0-rc.1` are not used.
-- The source now sets `0.4.0-SNAPSHOT`, the development version that follows the 0.3.0 release. It
-  has no planned features or release date. Published versions and their tags (`v0.1.0`, `v0.2.0`,
-  `v0.3.0`) are never changed or tagged again.
+- The source now sets `0.4.0`, the release candidate; it becomes the release only when the
+  maintainer tags it and the release workflow publishes it. Published versions and their tags
+  (`v0.1.0`, `v0.2.0`, `v0.3.0`) are never changed or tagged again.
 
 The build never changes the version and never creates tags: every version change is a reviewed
 commit, and every tag is created by hand.
@@ -469,8 +472,7 @@ A dry run builds and checks the release files without publishing anything:
   The first command runs both packaging scripts, so it takes about as long as both, and replaces
   only the release files in `dist/` (ignored by Git; any folder outside `target/` can be given
   instead). The last one only checks; it fails, as it should, while the version is a SNAPSHOT, and
-  passes only for a stable version with its dated changelog entry, such as `0.4.0` once its release
-  commit sets it.
+  passes only for a stable version with its dated changelog entry, such as `0.4.0`.
 
 The release notes take the changes from `CHANGELOG.md`. For a development (SNAPSHOT) version they
 come from the entry of the version it leads to (`0.4.0` for `0.4.0-SNAPSHOT`) or, if it has none,
@@ -546,7 +548,7 @@ day also has a tooltip describing its date and work mode.
 
 ### Dates ahead
 
-*In development for version 0.4.0; the published versions also show and select past dates.*
+*New in version 0.4.0, not yet published; version 0.3.0 also shows and selects past dates.*
 
 Hybrid Work Calendar plans what is ahead; it is not a record of what you worked.
 
@@ -584,7 +586,7 @@ left in the hidden week counts does not prevent a single-day **Generate**.
 
 ### 100% on-site or 100% remote
 
-*In development for version 0.4.0; the published versions do not have it.*
+*New in version 0.4.0, not yet published; version 0.3.0 does not have it.*
 
 If every working day is the same for you, choose **100% on-site** or **100% remote** in **Schedule
 type** and press **Generate**. There is no week to select and nothing else to set.
@@ -606,7 +608,7 @@ type** and press **Generate**. There is no week to select and nothing else to se
 
 ### Work statistics
 
-*New in version 0.4.0, in development.*
+*New in version 0.4.0, not yet published; version 0.3.0 does not have it.*
 
 Beside the calendar, **Work Schedule** shows how the working days of the month or year you are looking at
 are shared out: **On-site days**, **Remote days**, **On-site weeks**, **Remote weeks** and **Total working
@@ -645,7 +647,7 @@ and switching views changes, applies and saves nothing.
 - **Click a month name** (or move to it with Tab and press Enter or Space) to open that month in
   the monthly view. Opening a month selects nothing.
 - **Click a date to select its whole week**, Sunday to Saturday, as in the monthly view (*new in
-  version 0.4.0, in development*). A week that spans two months is outlined in both, and one that
+  version 0.4.0, not yet published*). A week that spans two months is outlined in both, and one that
   spans two years continues in the next one: July 1, 2027 selects June 27 – July 3. It is the same
   selection in both views, and nothing is applied until you press **Generate**, which colors the
   year being shown and never jumps to the selected week. With one on-site day every 4 weeks, the
@@ -663,7 +665,7 @@ view of the current month.
 
 ### Mouse wheel
 
-*In development for version 0.4.0; the published versions do not have it.*
+*New in version 0.4.0, not yet published; version 0.3.0 does not have it.*
 
 With the pointer over the calendar, turn the wheel, or make the same gesture on a touchpad, to change
 the period as the arrows of the navigation bar do. No click is needed, and it works in **Work
@@ -718,7 +720,7 @@ name, and does not repeat the next year. Nothing changes until **Apply**. Holida
 diamond in both calendars; one on a weekend changes no calculation. If a holiday falls on the start
 of your plan, the plan is kept but not shown until you choose another start or remove the holiday.
 
-**Company days off** (*new in version 0.4.0, in development*) are the days your company does not work
+**Company days off** (*new in version 0.4.0, not yet published*) are the days your company does not work
 although they are not public holidays, such as a closure between two of them. They have their own tab
 in **Non-working days...** and a pink square in both calendars. They work like holidays: they spend no
 vacation days and cannot start a vacation. A date can be both, and still counts once; the summary
@@ -731,7 +733,7 @@ To add several days in a row, check **Through** and enter the last one: every da
 added with the same name. If some are already registered, you are told which ones; press **Add** again
 to add only the others. **Apply** saves both tabs, and **Cancel** discards the changes of both.
 
-**Import days from a calendar** (*new in version 0.4.0, in development*). Many calendars and web sites
+**Import days from a calendar** (*new in version 0.4.0, not yet published*). Many calendars and web sites
 offer holidays as an iCalendar file (`.ics`). Download it yourself: the application only reads a file
 of your computer or text that you paste, and never connects to an address.
 
@@ -781,8 +783,8 @@ holidays; the legend tells them apart.
 
 The document is in the language the application shows when you choose **Export to PDF...** (see
 [Language](#language)): in Spanish, `Remoto`, `Presencial` and `Día no laborable`, and `R` or `P`
-in the annual view, with Spanish month and weekday names and schedule lines. The file name is the
-same in both languages.
+in the annual view, with Spanish month and weekday names and schedule lines. The
+[suggested file name](#file-names-and-confirmation) follows the language too.
 
 The document is an A4 landscape page with white background and the light colors, whatever the
 theme. It names the period, describes the active schedule and its reference (for example
@@ -878,8 +880,8 @@ connect to any calendar service. In Google Calendar, use **Settings → Import &
 
 ### File names and confirmation
 
-Both exports suggest a file name that tells where you started the export and the period (in development
-for 0.4.0):
+Both exports suggest a file name that tells where you started the export and the period (new
+in 0.4.0, not yet published):
 
 | Export started in | English | Spanish |
 | --- | --- | --- |
@@ -911,26 +913,26 @@ It is available at any time, with or without a schedule, in both views and while
 being exported, and it changes nothing: closing it returns to the calendar exactly as it was.
 
 - It shows the icon, the name, the **version** of the running build, such as `Version
-  0.4.0-SNAPSHOT` for a build of the current source, with `Development build` underneath for a development version (one ending in
-  `-SNAPSHOT`; a released version such as `0.3.0` has no such line), and the description, author,
+  0.4.0`, with `Development build` underneath for a development version (one ending in
+  `-SNAPSHOT`; a stable version such as `0.4.0` has no such line), and the description, author,
   copyright and license (`MIT License`).
 - **GitHub** opens the project page and **Report an issue** its issue list in your default
   browser. Nothing is opened until you click; if no browser can be opened from the application,
   the address is shown, so that you can select it and open it yourself.
 - **System information**, collapsed at first, lists the application version, the Java version,
   the operating system, the architecture and the FlatLaf version. **Copy information** copies them
-  as text for an issue report, for example from the 0.3.0 release:
+  as text for an issue report, for example:
 
   ```text
   Hybrid Work Calendar
-  Application version: 0.3.0
+  Application version: 0.4.0
   Java version: 25.0.1
   Operating system: Linux 6.8.0-generic
   Architecture: amd64
   FlatLaf version: 3.8
   ```
 
-  In Spanish, the labels are in Spanish (`Versión de la aplicación: 0.3.0`, and
+  In Spanish, the labels are in Spanish (`Versión de la aplicación: 0.4.0`, and
   `Desconocido` for an unknown version), with the same facts in the same order. It holds no user
   name, folder, host name or schedule, and is copied only when you ask and never sent anywhere. If the clipboard is unavailable, the text is shown so that you can select it.
 - **Third-party licenses**, collapsed at first, lists the libraries the application includes and
@@ -1011,13 +1013,14 @@ opens **Archivo** and Alt+Y **Ayuda**).
 ### Example patterns
 
 The notation **R×O** means *R remote weeks × O on-site weeks*. The cycle always starts with the
-on-site block, so the selected row is the first on-site week. The dates below are only an example.
+on-site block, so the selected row is the first on-site week. The dates below are only an example, and
+weeks before the selected one have no work mode.
 
 **3×1**: select one row; it is on-site, the next three weeks are remote, and so on.
 
 | Week starting | Mode (Monday–Friday) |
 | --- | --- |
-| Sun, Dec 6, 2026 | Remote |
+| Sun, Dec 6, 2026 | None (before the cycle) |
 | **Sun, Dec 13, 2026** (selected) | **On-site** |
 | Sun, Dec 20, 2026 | Remote |
 | Sun, Dec 27, 2026 | Remote |
@@ -1028,7 +1031,7 @@ on-site block, so the selected row is the first on-site week. The dates below ar
 
 | Week starting | Mode (Monday–Friday) |
 | --- | --- |
-| Sun, Dec 6, 2026 | Remote |
+| Sun, Dec 6, 2026 | None (before the cycle) |
 | **Sun, Dec 13, 2026** (selected) | **On-site** |
 | Sun, Dec 20, 2026 | On-site |
 | Sun, Dec 27, 2026 | Remote |
@@ -1048,8 +1051,7 @@ in both months.
 | Sun, Dec 20, 2026 | Remote | Remote | Remote | Remote | Remote |
 | Sun, Dec 27, 2026 | Remote | Remote | On-site (Dec 30) | Remote | Remote |
 
-The next on-site days are Jan 27 and Feb 24, 2027, and the previous one was Nov 4, 2026; December
-2026 has two of them.
+The next on-site days are Jan 27 and Feb 24, 2027; December 2026 has two of them.
 
 ## Configuration file
 
@@ -1116,7 +1118,7 @@ theme=DARK
   file without it uses English and is not rewritten for that reason.
 - `holiday.<date>` (since 0.3.0) is one registered holiday, such as `holiday.2027-01-21=Example`; its
   value is its name, or nothing.
-- `companyDayOff.<date>` (in development for 0.4.0) is one company day off, such as
+- `companyDayOff.<date>` (new in 0.4.0, not yet published) is one company day off, such as
   `companyDayOff.2027-12-24=Closure`, in the same way. Earlier versions ignore these entries and would
   count those dates as working days.
 - `vacation.start` and `vacation.days` (since 0.3.0) are the saved vacation plan, such as
@@ -1127,19 +1129,6 @@ theme=DARK
   `theme=LIGHT` and `language=ENGLISH`. **Reset** writes the same cycle values and keeps the saved
   theme and language, so after **Reset** in Dark the file holds `referenceWeekStart=` and
   `theme=DARK`, whichever type was active.
-
-**Files of version 0.1.0** have `schemaVersion=1` and no `scheduleType`; they always hold a weekly
-cycle. They keep working without any change: the saved cycle and theme are restored, and the file
-is not rewritten at startup. Choosing a theme keeps it in version 1; the next **Generate** or
-**Reset** converts it to version 3, keeping the theme.
-
-**Files of versions 0.2.0 and 0.3.0** have `schemaVersion=2`, with the first two types only. They keep
-working in the same way, and are converted by the next **Generate** or **Reset**.
-
-Earlier versions do not understand the files of later ones: if you go back after saving with a newer
-version, the application reports an unknown `schemaVersion` and starts without a cycle, leaving the
-file unchanged until you press **Generate** or **Reset** there. Going back is not supported: if you
-may need an earlier version again, keep a copy of the file before upgrading and restore it instead.
 
 The file is written by **Generate**, **Reset**, **Save plan**, **Delete saved plan...**, **Apply** in
 **Non-working days**, a theme change and a language change, immediately, and never when the
@@ -1153,6 +1142,25 @@ requested, so quick theme changes or a theme change during **Generate** lose not
 window lets queued saves finish. **Generate** and **Reset** are disabled while one of them is in
 progress. Navigation, the calendar view (monthly or annual), the month or year shown and the annual
 scroll position are never saved.
+
+### Files of earlier versions
+
+Version 0.4.0 reads the files of every earlier version, and starting it does not rewrite them.
+
+**Files of version 0.1.0** have `schemaVersion=1` and no `scheduleType`; they always hold a weekly
+cycle. They keep working without any change: the saved cycle and theme are restored, and the file
+is not rewritten at startup. Choosing a theme keeps it in version 1; the next **Generate** or
+**Reset** converts it to version 3, keeping the theme.
+
+**Files of versions 0.2.0 and 0.3.0** have `schemaVersion=2`, with the first two types only. They keep
+working in the same way, and are converted by the next **Generate** or **Reset**.
+
+**Going back is not supported.** Versions 0.1.0 to 0.3.0 cannot read a file with `schemaVersion=3`: they
+report an unknown `schemaVersion` and start without a cycle, leaving the file unchanged until you press
+**Generate** or **Reset** there. A file that still has an earlier `schemaVersion` can be read, but if you
+have saved company days off in it, those versions count them as working days. If you may need an earlier
+version again, copy `~/.hybrid-work-calendar/config.properties` before upgrading and restore that copy
+instead.
 
 ### Errors and recovery
 
