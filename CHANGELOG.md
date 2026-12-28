@@ -9,6 +9,18 @@ with its files; see "Releasing a new version" in the README.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
+Fourth public release: work that is not hybrid, the first week of the cycle chosen in the annual view,
+navigation with the mouse wheel, imported non-working days and company days off, a confirmation after each
+export, layouts that adapt to the window, planning from today on, and monthly and annual work statistics.
+
+**Compatibility:** 0.4.0 reads the configuration of every earlier release and does not rewrite it at startup.
+What it saves may have the new `schemaVersion=3` and company days off: versions 0.1.0 to 0.3.0 cannot read a
+file of that version, and ignore company days off in one that they can read. Going back to an earlier version
+is not supported: back up `~/.hybrid-work-calendar/config.properties` before upgrading if you may need to
+return to one.
+
 ### Added
 
 - **100% on-site** and **100% remote** in **Schedule type**, for work that is not hybrid. They need no
@@ -59,7 +71,7 @@ with its files; see "Releasing a new version" in the README.
 - Exports suggest a file name that tells where they started: `work-calendar-2027-01.pdf` from **Work
   Schedule** and `vacation-calendar-2027-01.pdf` from **Vacation Planner**, or `calendario-laboral-` and
   `calendario-vacaciones-` in Spanish, instead of `hybrid-work-calendar-`. You can still type any name.
-- **Reset** also removes that last hybrid cycle. Its tooltip now says what it removes and what it keeps.
+- **Reset** also removes the last hybrid cycle, kept with **100% on-site** or **100% remote**. Its tooltip now says what it removes and what it keeps.
 - **Manage holidays...** is now **Non-working days...**, with a tab for each kind of day. **Apply** saves both.
 - The configuration file has a new version (`schemaVersion=3`), written by **Generate** and **Reset**.
   Files of earlier versions keep working and are not rewritten at startup, but versions 0.1.0 to 0.3.0
@@ -206,7 +218,8 @@ First public release.
   checks of the release notes script.
 - Dependabot, which opens weekly pull requests that update the GitHub Actions of the workflows.
 
-[Unreleased]: https://github.com/LRSegura/Hybrid-Work-Calendar/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/LRSegura/Hybrid-Work-Calendar/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/LRSegura/Hybrid-Work-Calendar/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/LRSegura/Hybrid-Work-Calendar/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/LRSegura/Hybrid-Work-Calendar/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/LRSegura/Hybrid-Work-Calendar/releases/tag/v0.1.0
