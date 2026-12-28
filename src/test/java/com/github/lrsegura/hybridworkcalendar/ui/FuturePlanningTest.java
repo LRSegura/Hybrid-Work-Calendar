@@ -744,6 +744,212 @@ class FuturePlanningTest {
         }
     }
 
+    /**
+     * The day changes and the user acts on a calendar drawn before it, which nothing has refreshed:
+     * neither the timer nor the focus of the window. What counts is the date they acted on.
+     */
+    @Nested
+    @DisplayName("F11: a choice in a calendar drawn before the day changed")
+    class StaleChoice {
+
+        private static final String UNAVAILABLE = "Choose the current week with remaining workdays or a future week.";
+        private static final LocalDate JUNE_15 = LocalDate.of(2027, 6, 15);
+        private static final LocalDate JUNE_16 = LocalDate.of(2027, 6, 16);
+
+        private void openAt(String dateTime, String content, CalendarView view) throws IOException {
+            clock.set(dateTime);
+            open(content);
+            showView(view);
+        }
+
+        private void assertRefused(LocalDate today, LocalDate pending, String content) {
+            assertAll(
+                    () -> assertEquals(today, onEdt(() -> planner.getState().getHorizon().asOf())),
+                    () -> assertEquals(pending, selected()),
+                    () -> assertEquals(pending, onEdt(monthly::getSelectedWeekStart)),
+                    () -> assertEquals(pending, onEdt(annual::getSelectedWeekStart)),
+                    () -> assertEquals(UNAVAILABLE, status()),
+                    () -> assertEquals(0, executor.pendingCount()),
+                    () -> assertEquals(content, config()));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(CalendarView.class)
+        @DisplayName("A click on yesterday selects nothing although its week goes on; one on today then selects it")
+        void yesterday(CalendarView view) throws IOException {
+            openAt("2027-06-15T23:59", NO_CYCLE, view);
+            clock.set("2027-06-16T00:00");
+            press(JUNE_15);
+            assertRefused(JUNE_16, null, NO_CYCLE);
+            assertFalse(onEdt(panel.getGenerateButton()::isEnabled));
+            press(JUNE_16);
+            assertAll(
+                    () -> assertEquals(JUNE_13, selected()),
+                    () -> assertEquals("Press Generate to apply the cycle.", status()),
+                    () -> assertTrue(onEdt(panel.getGenerateButton()::isEnabled)));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(CalendarView.class)
+        @DisplayName("The keyboard acts on a date in Annual, which is over, and on a week in Monthly, which is not")
+        void keyboard(CalendarView view) throws IOException {
+            openAt("2027-06-15T23:59", NO_CYCLE, view);
+            clock.set("2027-06-16T00:00");
+            if (view == CalendarView.ANNUAL) {
+                assertEquals(JUNE_15, onEdt(annual::getFocusedDate));
+                key(KeyEvent.VK_ENTER);
+                assertRefused(JUNE_16, null, NO_CYCLE);
+                assertEquals(JUNE_16, onEdt(annual::getFocusedDate), "the focus goes on, but chooses nothing by itself");
+                key(KeyEvent.VK_SPACE);
+            } else {
+                assertEquals(JUNE_13, onEdt(monthly::getFocusedWeekStart));
+                key(KeyEvent.VK_ENTER);
+            }
+            assertEquals(JUNE_13, selected());
+        }
+
+        @Test
+        @DisplayName("In Annual the keyboard selects the week of a date that is still ahead, and the focus stays on it")
+        void keyboardAhead() throws IOException {
+            openAt("2027-06-15T23:59", NO_CYCLE, CalendarView.ANNUAL);
+            key(KeyEvent.VK_RIGHT);
+            key(KeyEvent.VK_RIGHT);
+            clock.set("2027-06-16T00:00");
+            key(KeyEvent.VK_ENTER);
+            assertAll(
+                    () -> assertEquals(JUNE_13, selected()),
+                    () -> assertEquals(LocalDate.of(2027, 6, 17), onEdt(annual::getFocusedDate)),
+                    () -> assertTrue(onEdt(() -> annual.getMonthGrid().getAccessibleContext().getAccessibleDescription())
+                            .startsWith("Thursday, June 17, 2027")));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(CalendarView.class)
+        @DisplayName("A refused date keeps the week chosen before in both views; its own week can still be chosen")
+        void earlierChoice(CalendarView view) throws IOException {
+            openAt("2027-06-15T23:59", JULY_4, view);
+            LocalDate june20 = LocalDate.of(2027, 6, 20);
+            press(LocalDate.of(2027, 6, 23));
+            clock.set("2027-06-16T00:00");
+            press(JUNE_15);
+            assertRefused(JUNE_16, june20, JULY_4);
+            assertAll(
+                    () -> assertEquals("Jun 20 – Jun 26, 2027", onEdt(panel::getSelectedWeekText)),
+                    () -> assertTrue(onEdt(panel.getGenerateButton()::isEnabled), "for the week chosen before"),
+                    () -> assertEquals(new WorkSchedule(LocalDate.of(2027, 7, 4), 3, 1), onEdt(panel::getActiveSchedule)));
+            press(LocalDate.of(2027, 6, 23));
+            assertEquals("Press Generate to apply the cycle.", status(), "the same week again takes the refusal away");
+            press(LocalDate.of(2027, 6, 18));
+            assertEquals(JUNE_13, selected());
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(CalendarView.class)
+        @DisplayName("Friday to Saturday: the week is over for a date and for a row; the next one can be chosen")
+        void endOfTheWeek(CalendarView view) throws IOException {
+            openAt("2027-06-18T23:59", NO_CYCLE, view);
+            clock.set("2027-06-19T00:00");
+            key(KeyEvent.VK_ENTER);
+            assertRefused(LocalDate.of(2027, 6, 19), null, NO_CYCLE);
+            press(LocalDate.of(2027, 6, 19));
+            assertNull(selected(), "today is Saturday");
+            key(KeyEvent.VK_ENTER);
+            assertEquals(LocalDate.of(2027, 6, 20), selected());
+
+            openAt("2027-06-18T23:59", NO_CYCLE, view);
+            clock.set("2027-06-19T00:00");
+            press(LocalDate.of(2027, 6, 18));
+            assertRefused(LocalDate.of(2027, 6, 19), null, NO_CYCLE);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(CalendarView.class)
+        @DisplayName("A new year moves the calendar while a date of the old one is clicked: that date counts, not its place")
+        void newYear(CalendarView view) throws IOException {
+            openAt("2026-12-31T23:59", NO_CYCLE, view);
+            clock.set("2027-01-01T00:00");
+            press(LocalDate.of(2026, 12, 31));
+            assertRefused(LocalDate.of(2027, 1, 1), null, NO_CYCLE);
+            assertEquals(YearMonth.of(2027, 1), cursor());
+            press(LocalDate.of(2027, 1, 1));
+            assertEquals(LocalDate.of(2026, 12, 27), selected(), "its Sunday is in the year before");
+        }
+
+        @Test
+        @DisplayName("A date of the next month, clicked as that month begins, selects its week in the month now shown")
+        void adjacentDate() throws IOException {
+            openAt("2026-12-31T23:59", NO_CYCLE, CalendarView.MONTHLY);
+            clock.set("2027-01-01T00:00");
+            press(LocalDate.of(2027, 1, 5));
+            assertAll(
+                    () -> assertEquals(YearMonth.of(2027, 1), cursor()),
+                    () -> assertEquals(LocalDate.of(2027, 1, 3), selected()),
+                    () -> assertEquals(LocalDate.of(2027, 1, 3), onEdt(monthly::getFocusedWeekStart)));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(CalendarView.class)
+        @DisplayName("After the clock goes back, a date still drawn as past can be chosen")
+        void clockGoesBack(CalendarView view) throws IOException {
+            openAt("2027-06-16T00:01", NO_CYCLE, view);
+            clock.set("2027-06-15T23:59");
+            press(JUNE_15);
+            assertAll(
+                    () -> assertEquals(JUNE_15, onEdt(() -> planner.getState().getHorizon().asOf())),
+                    () -> assertEquals(JUNE_13, selected()),
+                    () -> assertEquals("Press Generate to apply the cycle.", status()));
+        }
+
+        @Test
+        @DisplayName("Single day: a refused date changes neither week nor day, and a day that is over still prevents Generate")
+        void singleDay() throws IOException {
+            openAt("2027-06-15T23:59", NO_CYCLE, CalendarView.MONTHLY);
+            onEdt(() -> panel.getScheduleTypeComboBox().setSelectedItem(ScheduleType.SINGLE_DAY_EVERY_FOUR_WEEKS));
+            onEdt(() -> panel.getOnSiteDayComboBox().setSelectedItem(DayOfWeek.TUESDAY));
+            clock.set("2027-06-16T00:00");
+            press(JUNE_15);
+            assertRefused(JUNE_16, null, NO_CYCLE);
+            press(JUNE_16);
+            assertAll(
+                    () -> assertEquals(JUNE_13, selected()),
+                    () -> assertEquals("The selected on-site day has already passed. Choose another day or a later week.", status()),
+                    () -> assertFalse(onEdt(panel.getGenerateButton()::isEnabled)));
+            onEdt(() -> panel.getOnSiteDayComboBox().setSelectedItem(DayOfWeek.THURSDAY));
+            assertTrue(onEdt(panel.getGenerateButton()::isEnabled));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(CalendarView.class)
+        @DisplayName("A saved cycle with an old reference stays as it is and can still be applied after a refused date")
+        void oldReference(CalendarView view) throws IOException {
+            String old = JULY_4.replace("2027-07-04", "2025-01-05");
+            openAt("2027-06-15T23:59", old, view);
+            clock.set("2027-06-16T00:00");
+            press(JUNE_15);
+            assertRefused(JUNE_16, LocalDate.of(2025, 1, 5), old);
+            assertAll(
+                    () -> assertEquals(new WorkSchedule(LocalDate.of(2025, 1, 5), 3, 1), onEdt(panel::getActiveSchedule)),
+                    () -> assertTrue(onEdt(panel.getGenerateButton()::isEnabled)));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(CalendarView.class)
+        @DisplayName("Vacations: yesterday is refused as a start and the saved vacation that goes on is kept")
+        void vacationStart(CalendarView view) throws IOException {
+            String content = NO_CYCLE + "vacation.start=2027-06-14\nvacation.days=5\n";
+            clock.set("2027-06-15T23:59");
+            openPlanner(content);
+            showView(view);
+            clock.set("2027-06-16T00:00");
+            press(JUNE_15);
+            assertAll(
+                    () -> assertEquals("A vacation cannot start before today.", status()),
+                    () -> assertEquals(LocalDate.of(2027, 6, 14), onEdt(() -> planner.getState().getDraftStart())),
+                    () -> assertEquals("Vacation in progress", onEdt(planner.getSummary()::getStateText)),
+                    () -> assertEquals(content, config()));
+        }
+    }
+
     // ---- F12 -------------------------------------------------------------------------------
 
     @Nested

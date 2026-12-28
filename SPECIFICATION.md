@@ -854,6 +854,8 @@ Requirement added after RF-24 at the user's explicit request, for version 0.4.0.
 - It is the same with the mouse and the keyboard, in both views, and in the adjacent dates of Monthly. On Wednesday, the present week is chosen from Wednesday to Saturday; on Saturday, the first one is the next. On Friday, January 1, 2027, the week of December 27, 2026 can be chosen through January 1 or 2.
 - A date that cannot be chosen has no hover, and choosing it changes nothing and says why. The keyboard starts on the first date or week that can be chosen and does not go before it. The outline and the hover of a week cover only its dates from today on.
 
+- What counts is the date the user acted on and the day it is then, not the day the calendar was drawn: just after midnight, a click on yesterday, or `Enter` on it in Annual, selects nothing, although its week can still be chosen through today. The arrow keys of Monthly act on a whole week, so there `Enter` still selects the present one. If the clock went back, a date still drawn as past can be chosen.
+
 **Periods.** The first one is the current month in Monthly and the current year in Annual. There the previous arrow is disabled, and its tooltip says why; the wheel does nothing. Going back to the current year in Annual moves the cursor from a month that is over to the current one. Annual keeps the twelve months of the current year, but the names of those that are over do not open them. The next arrow is disabled at the last period that can be shown.
 
 **What the dates show.**
@@ -1779,6 +1781,7 @@ The clock is given by the test and moved by it, never by waiting. Expected dates
 | T123 | Change of day | Midnight, new year, days of clock changes, pending week, simulation, accepted save, no write, check only while in a window. |
 | T124 | Exports (`FutureExportTest`) | Periods that are over, availability by period, captured day, events of the months equal to those of the year, vacation in progress, one PDF page with neutral dates, legend, and labels in both languages. |
 | T125 | Appearance | Contrast of past dates in both themes, and an unavailable arrow painted as disabled. |
+| T126 | Choice in a calendar drawn before the day changed | Yesterday refused by click in both views and by keyboard in Annual, whole week accepted by keyboard in Monthly; earlier choice, active cycle, and file unchanged; end of the week, new year, adjacent dates, clock going back, single day, old reference, and vacation start. |
 
 ## 10. MVP acceptance criteria
 
@@ -2613,6 +2616,7 @@ At that time, no feature scope or release date for version 0.4.0 had been define
 - A candidate equal to the active schedule or to the last hybrid cycle is a restoration. Comparing whole schedules leaves no way to change an old cycle while keeping its reference.
 - A saved vacation in progress is told from an expired simulation by being the saved plan, unchanged.
 - The search puts unknown counts after every known one in a single order, so that the comparison stays transitive.
+- The calendars give the controller the date the user acted on, or the row for the keyboard in Monthly, before they change anything; it takes the current date and accepts or refuses. A Sunday alone would not tell a date that has just passed from one that is left in the same week.
 - A Swing timer once a minute, plus a check before each action, is enough and leaves nothing running when the window is closed.
 - In Annual the names of the months that are over are disabled buttons without the chevron, so the months keep their places.
 
@@ -2621,7 +2625,7 @@ At that time, no feature scope or release date for version 0.4.0 had been define
 - [x] Date policy in the domain, vacations, and search.
 - [x] Calendars, navigation, `Generate`, planner, and change of day.
 - [x] PDF and iCalendar exports.
-- [x] Texts in both languages, automated tests (section 9.17), and documentation; `mvn clean verify` (2,069 tests, no failures, errors, or skips) and the release notes regression checks.
+- [x] Texts in both languages, automated tests (section 9.17), and documentation; `mvn clean verify` (2,088 tests, no failures, errors, or skips) and the release notes regression checks.
 
 Manual checks pending on a desktop, with an isolated configuration (`java -Duser.home=<temporary folder> -jar ...`):
 

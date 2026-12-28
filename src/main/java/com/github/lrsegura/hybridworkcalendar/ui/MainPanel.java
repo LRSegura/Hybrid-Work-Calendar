@@ -257,6 +257,8 @@ final class MainPanel extends JPanel {
     private boolean settingControls;
     /** True while the status area shows a pending hint, which is cleared once nothing is pending. */
     private boolean pendingHintShown;
+    /** The last message about a week that cannot be selected, which the next accepted choice takes away. */
+    private LocalizedMessage weekRefusal;
     /**
      * Theme the configuration file holds once the queued file operations complete, or null when
      * that is not known (the file could not be read, holds an invalid theme or a save failed).
@@ -354,8 +356,8 @@ final class MainPanel extends JPanel {
 
         calendarPanel.setWeekSelectionListener(this::onWeekSelected);
         annualPanel.setWeekSelectionListener(this::onWeekSelected);
-        calendarPanel.setUnavailableWeekListener(this::onUnavailableWeek);
-        annualPanel.setUnavailableWeekListener(this::onUnavailableWeek);
+        calendarPanel.setWeekChecks(this::acceptsWeekOf, this::acceptsWeek);
+        annualPanel.setWeekCheck(this::acceptsWeekOf);
         calendarPanel.setWheelListener(step -> navigateFrom(CalendarView.MONTHLY, step));
         annualPanel.setWheelListener(step -> navigateFrom(CalendarView.ANNUAL, step));
         annualPanel.setMonthOpenedListener(this::openMonth);
@@ -1210,29 +1212,46 @@ final class MainPanel extends JPanel {
         showError(message);
     }
 
-    /** The user selected a week in either calendar. */
-    private void onWeekSelected(LocalDate weekStart) {
+    /**
+     * Whether a date the user acted on in either calendar selects its week today, which may not be
+     * the day the calendar was drawn on: a date that has just passed does not, although its week can
+     * still be selected from another date.
+     */
+    private boolean acceptsWeekOf(LocalDate date) {
         refreshDate();
-        if (!horizon.isReferenceWeek(weekStart)) {
-            // The day changed since the calendar was drawn.
-            onUnavailableWeek();
-        } else if (mode == PlanningMode.WORK_SCHEDULE && selectedScheduleType().isHybrid()) {
+        return acceptOrTell(horizon.canSelectWeekOf(date));
+    }
+
+    /** The same for a whole row, which the keyboard acts on in the monthly view: its Sunday may be past. */
+    private boolean acceptsWeek(LocalDate weekStart) {
+        refreshDate();
+        return acceptOrTell(horizon.isReferenceWeek(weekStart));
+    }
+
+    /** Tells that a week cannot be selected, or takes that message away. The pending week stays. */
+    private boolean acceptOrTell(boolean accepted) {
+        if (!accepted) {
+            weekRefusal = LocalizedMessage.of("hint.week.unavailable");
+            showInfo(PlanningMode.WORK_SCHEDULE, weekRefusal);
+            // The next choice, or a change that leaves nothing pending, replaces it.
+            pendingHintShown = true;
+        } else if (statusMessage != null && statusMessage == weekRefusal) {
+            // Also when the week accepted is the one already selected, which reports no selection.
+            showPendingHint();
+        }
+        return accepted;
+    }
+
+    /** The user selected another week in either calendar, which one of the checks above has just accepted. */
+    private void onWeekSelected(LocalDate weekStart) {
+        if (mode == PlanningMode.WORK_SCHEDULE && selectedScheduleType().isHybrid()) {
             selectedWeekStart = weekStart;
             editedTypes.add(selectedScheduleType());
         }
-        // The other calendar follows; after a selection that came too late, both go back.
+        // The other calendar follows.
         showSelectedWeek();
         updateLabels();
-        if (horizon.isReferenceWeek(weekStart)) {
-            showPendingHint();
-        }
-    }
-
-    /** The user clicked a date that cannot select its week any more; the pending week stays. */
-    private void onUnavailableWeek() {
-        showInfo(PlanningMode.WORK_SCHEDULE, LocalizedMessage.of("hint.week.unavailable"));
-        // The next choice, or a change that leaves nothing pending, replaces it.
-        pendingHintShown = true;
+        showPendingHint();
     }
 
     /** A pending control was changed: by the user, or by a restore or reset (no hint then). */

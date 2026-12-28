@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.function.Predicate;
 
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
@@ -86,8 +87,7 @@ final class AnnualCalendarPanel extends JPanel {
     private LocalDate selectedWeekStart;
     private Consumer<LocalDate> weekSelectionListener = weekStart -> {
     };
-    private Runnable unavailableWeekListener = () -> {
-    };
+    private Predicate<LocalDate> dateCheck = date -> horizon.canSelectWeekOf(date);
     private IntConsumer wheelListener = step -> {
     };
     private final WheelNavigation wheelNavigation;
@@ -237,9 +237,13 @@ final class AnnualCalendarPanel extends JPanel {
         weekSelectionListener = Objects.requireNonNull(listener, "Listener must not be null.");
     }
 
-    /** Sets the listener told when the user clicks a date whose week cannot be selected any more. */
-    void setUnavailableWeekListener(Runnable listener) {
-        unavailableWeekListener = Objects.requireNonNull(listener, "Listener must not be null.");
+    /**
+     * Sets who decides whether the date the user acted on, with the mouse or the keyboard, selects
+     * its week, before anything changes. The day may have changed since the calendar was drawn, so
+     * the check may show another date or year here first; it is given the date the user acted on.
+     */
+    void setWeekCheck(Predicate<LocalDate> ofDate) {
+        dateCheck = Objects.requireNonNull(ofDate, "Check must not be null.");
     }
 
     /** Whether a date selects its week. The vacation planner always goes first. */
@@ -391,30 +395,24 @@ final class AnnualCalendarPanel extends JPanel {
             @Override
             public void mousePressed(MouseEvent event) {
                 LocalDate date = dateUnder(event);
-                if (date == null || !SwingUtilities.isLeftMouseButton(event) || !weekSelectable && !plan.selectable()) {
+                // A press that reaches a hidden view does nothing.
+                if (date == null || !isVisible() || !SwingUtilities.isLeftMouseButton(event)
+                        || !weekSelectable && !plan.selectable()) {
                     return;
                 }
-                if (isSelectingWeeks() ? !horizon.canSelectWeekOf(date) : !horizon.includes(date)) {
-                    refuse(date);
-                } else {
+                // The focus does not move to a date that cannot be chosen; who is asked tells why.
+                if (isSelectingWeeks()) {
+                    if (dateCheck.test(date)) {
+                        monthGrid.requestFocusInWindow(FocusEvent.Cause.MOUSE_EVENT);
+                        selectWeekOf(date);
+                    }
+                    return;
+                }
+                if (horizon.includes(date)) {
                     monthGrid.requestFocusInWindow(FocusEvent.Cause.MOUSE_EVENT);
-                    focusedDate = date;
-                    refreshHighlights();
-                    applyAccessibleName();
-                    chooseFocusedDate();
+                    focusDate(date);
                 }
-            }
-
-            /** Tells why a date cannot be chosen; the focus does not move to it. */
-            private void refuse(LocalDate date) {
-                if (!isVisible()) {
-                    return;
-                }
-                if (plan.selectable()) {
-                    dateListener.accept(date);
-                } else {
-                    unavailableWeekListener.run();
-                }
+                dateListener.accept(date);
             }
 
             /** A vacation starts on the date of a cell; a week also takes the gaps between its dates. */
@@ -478,10 +476,14 @@ final class AnnualCalendarPanel extends JPanel {
                 || !horizon.includes(focusedDate.plusDays(days))) {
             return;
         }
-        focusedDate = focusedDate.plusDays(days);
+        focusDate(focusedDate.plusDays(days));
+        scrollToFocusedDate();
+    }
+
+    private void focusDate(LocalDate date) {
+        focusedDate = date;
         refreshHighlights();
         applyAccessibleName();
-        scrollToFocusedDate();
     }
 
     private void scrollToFocusedDate() {
@@ -498,14 +500,21 @@ final class AnnualCalendarPanel extends JPanel {
         if (plan.selectable()) {
             dateListener.accept(focusedDate);
         } else if (weekSelectable) {
-            LocalDate weekStart = WorkSchedule.weekStartOf(focusedDate);
-            if (!horizon.canSelectWeekOf(focusedDate)) {
-                unavailableWeekListener.run();
-            } else if (!weekStart.equals(selectedWeekStart)) {
-                selectedWeekStart = weekStart;
-                refreshHighlights();
-                weekSelectionListener.accept(weekStart);
+            LocalDate date = focusedDate;
+            if (dateCheck.test(date)) {
+                selectWeekOf(date);
             }
+        }
+    }
+
+    /** Selects the week of a date for the user, once it has been accepted, and gives the date the keyboard focus. */
+    private void selectWeekOf(LocalDate date) {
+        LocalDate weekStart = WorkSchedule.weekStartOf(date);
+        boolean another = !weekStart.equals(selectedWeekStart);
+        selectedWeekStart = weekStart;
+        focusDate(date);
+        if (another) {
+            weekSelectionListener.accept(weekStart);
         }
     }
 

@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.function.Predicate;
 
 import javax.swing.AbstractAction;
 import javax.swing.ActionMap;
@@ -91,8 +92,8 @@ public final class CalendarPanel extends JPanel {
     private LocalDate focusedWeekStart;
     private Consumer<LocalDate> weekSelectionListener = weekStart -> {
     };
-    private Runnable unavailableWeekListener = () -> {
-    };
+    private Predicate<LocalDate> dateCheck = date -> horizon.canSelectWeekOf(date);
+    private Predicate<LocalDate> rowCheck = weekStart -> horizon.isReferenceWeek(weekStart);
     private CalendarPlan plan = CalendarPlan.NONE;
     private LocalDate hoveredDate;
     private LocalDate focusedDate;
@@ -322,9 +323,17 @@ public final class CalendarPanel extends JPanel {
         weekSelectionListener = Objects.requireNonNull(listener, "Listener must not be null.");
     }
 
-    /** Sets the listener told when the user clicks a date whose week cannot be selected any more. */
-    void setUnavailableWeekListener(Runnable listener) {
-        unavailableWeekListener = Objects.requireNonNull(listener, "Listener must not be null.");
+    /**
+     * Sets who decides whether what the user acted on selects a week, before anything changes. The
+     * day may have changed since the calendar was drawn, so a check may show another date or month
+     * here first; it is given what the user acted on, not what took its place.
+     *
+     * @param ofDate accepts the date that was clicked
+     * @param ofRow  accepts the Sunday of the row the keyboard acts on, which may itself be past
+     */
+    void setWeekChecks(Predicate<LocalDate> ofDate, Predicate<LocalDate> ofRow) {
+        dateCheck = Objects.requireNonNull(ofDate, "Check must not be null.");
+        rowCheck = Objects.requireNonNull(ofRow, "Check must not be null.");
     }
 
     /**
@@ -421,21 +430,22 @@ public final class CalendarPanel extends JPanel {
         Reveal.show(cellOf(date));
     }
 
-    /** Selects the week that currently has the keyboard focus. */
+    /** Selects the week that currently has the keyboard focus. A hidden view does not: the annual one is shown then. */
     void selectFocusedWeek() {
-        if (focusedWeekStart != null && weekSelectable) {
-            selectWeek(focusedWeekStart);
+        LocalDate weekStart = focusedWeekStart;
+        if (weekStart != null && weekSelectable && isVisible() && rowCheck.test(weekStart)) {
+            selectWeek(weekStart);
         }
     }
 
-    /** Selects a week for the user, which a hidden view does not: the annual one is shown then. */
+    /** Selects a week for the user, once it has been accepted, and gives it the keyboard focus. */
     private void selectWeek(LocalDate weekStart) {
-        if (!isVisible() || !horizon.isReferenceWeek(weekStart) || weekStart.equals(selectedWeekStart)) {
-            return;
-        }
-        selectedWeekStart = weekStart;
+        focusedWeekStart = weekStart;
         gridPanel.repaint();
-        weekSelectionListener.accept(weekStart);
+        if (!weekStart.equals(selectedWeekStart)) {
+            selectedWeekStart = weekStart;
+            weekSelectionListener.accept(weekStart);
+        }
     }
 
     private void setHoveredWeekStart(LocalDate weekStart) {
@@ -763,17 +773,10 @@ public final class CalendarPanel extends JPanel {
                 return;
             }
             LocalDate date = weekSelectable ? dateAt(toGrid(event)) : null;
-            if (date == null) {
-                return;
+            if (date != null && dateCheck.test(date)) {
+                gridPanel.requestFocusInWindow(FocusEvent.Cause.MOUSE_EVENT);
+                selectWeek(WorkSchedule.weekStartOf(date));
             }
-            if (!horizon.canSelectWeekOf(date)) {
-                unavailableWeekListener.run();
-                return;
-            }
-            gridPanel.requestFocusInWindow(FocusEvent.Cause.MOUSE_EVENT);
-            focusedWeekStart = WorkSchedule.weekStartOf(date);
-            selectWeek(focusedWeekStart);
-            gridPanel.repaint();
         }
 
         private Point toGrid(MouseEvent event) {

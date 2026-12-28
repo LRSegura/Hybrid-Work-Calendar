@@ -189,6 +189,7 @@ Do not duplicate the date classification algorithm in the UI or the export. `Cal
     - Reading the file applies none of this. A candidate equal to the active schedule or to `lastHybrid` is a restoration and is accepted; any other needs a new reference. A saved vacation keeps its dates while in progress, and once completed it stays saved but is not marked or exported. An expired simulation stays, with its reason, and cannot be saved.
     - On-site and remote days are all or nothing: unavailable unless the coverage has every vacation day. The search leaves unknown counts out of `ON_SITE_DAYS`, and in the other objectives puts them after every known count.
     - `MainPanel.refreshDate()` is the only change of the date: once a minute while in a window, on focus, and before each action that depends on it. It never writes.
+    - A calendar asks `MainPanel` (`setWeekChecks`, `setWeekCheck`) before it selects a week, with the date the user acted on, taken before the refresh: `canSelectWeekOf` for a click in either view and the keyboard in Annual, `isReferenceWeek` only for a whole row, the keyboard in Monthly. Never pass on just the Sunday of a date to be checked, nor paint a choice before it is accepted.
     - An export captures the horizon in its request before the first dialog; the writers never read the clock for it. Eligibility depends on what the period has from that date on.
 
 ### 6.1. Local persistence
