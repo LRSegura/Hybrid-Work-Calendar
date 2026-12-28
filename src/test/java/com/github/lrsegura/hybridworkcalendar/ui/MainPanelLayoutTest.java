@@ -431,11 +431,10 @@ class MainPanelLayoutTest {
     }
 
     @ParameterizedTest(name = "{0} {1}x{2}")
-    @CsvSource({"MONTHLY, 1000, 523", "MONTHLY, 1000, 698", "ANNUAL, 1000, 523", "ANNUAL, 1000, 698"})
+    @CsvSource({"MONTHLY, 1000, 523", "MONTHLY, 1100, 738", "ANNUAL, 1000, 523", "ANNUAL, 1100, 738"})
     @DisplayName("In Spanish, no text of the window is cut at the minimum and initial sizes")
     void spanishTextsAreNotCut(CalendarView view, int width, int height) {
         onEdt(() -> showSpanish(panel));
-        boolean oneRow = settingsFitOnOneRow(CAPTIONS_ES);
         onEdt(() -> {
             if (view == CalendarView.ANNUAL) {
                 panel.getAnnualViewButton().doClick(0);
@@ -461,7 +460,7 @@ class MainPanelLayoutTest {
             AnnualCalendarPanel annual = panel.getAnnualCalendarPanel();
             if (view == CalendarView.ANNUAL) {
                 assertFalse(annual.getScrollPane().getHorizontalScrollBar().isVisible(), "no horizontal scrolling");
-                if (oneRow && height == 698) {
+                if (height == 738) {
                     assertEquals(4, annual.getColumnCount(), "four by three, as in English");
                     assertFalse(annual.getScrollPane().getVerticalScrollBar().isVisible());
                 }
